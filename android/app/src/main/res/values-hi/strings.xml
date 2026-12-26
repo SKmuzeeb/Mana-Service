@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_title">कनेक्ट नहीं हो सका</string>
+    <string name="offline_body">अपना इंटरनेट देखें और फिर कोशिश करें।</string>
+    <string name="retry">फिर कोशिश करें</string>
+    <string name="no_app">इस लिंक को खोलने वाला ऐप फ़ोन में नहीं है</string>
+    <string name="test_help">यह टेस्ट वर्शन है। इसे उसी Wi-Fi की ज़रूरत है जिस पर Mana Services वाला कंप्यूटर है। कंप्यूटर का पता बदला हो तो नया डालें।</string>
+    <string name="test_address">सर्वर का पता</string>
+</resources>

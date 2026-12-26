@@ -1,0 +1,19 @@
+import { lazy } from 'react';
+import { createBrowserRouter, RouterProvider } from 'react-router';
+import { Crash, NotFound, SignedIn, start } from '@/public/shell';
+import { ResetPage, SignInPage } from '@/public/sign-in';
+import { GetAppPage } from '@/public/get-app';
+import { Layout } from './components/layout';
+import { PlaceProvider } from './lib/site';
+import Home from './pages/home';
+import { SignUpPage } from './pages/sign-up';
+import './index.css';
+
+const Services = lazy(() => import('./pages/services')), Service = lazy(() => import('./pages/service')), Book = lazy(() => import('./pages/book')), Bookings = lazy(() => import('./pages/bookings')), Booking = lazy(() => import('./pages/booking')), Account = lazy(() => import('./pages/account'));
+const router = createBrowserRouter([{ element: <Layout />, errorElement: <Crash />, children: [
+  { index: true, element: <Home /> }, { path: 'services', element: <Services /> }, { path: 'services/:slug', element: <Service /> }, { path: 'sign-in', element: <SignInPage /> }, { path: 'sign-up', element: <SignUpPage /> }, { path: 'app', element: <GetAppPage /> }, { path: 'reset-password', element: <ResetPage /> },
+  { element: <SignedIn />, children: [{ path: 'book/:slug', element: <Book /> }, { path: 'bookings', element: <Bookings /> }, { path: 'bookings/:id', element: <Booking /> }, { path: 'account', element: <Account /> }] },
+  { path: '*', element: <NotFound /> },
+] }]);
+
+start('customer', <PlaceProvider><RouterProvider router={router} /></PlaceProvider>);

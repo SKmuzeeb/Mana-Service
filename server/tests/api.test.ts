@@ -1,0 +1,421 @@
+import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import sharp from 'sharp';
+import { config } from '../src/config.ts';
+import { one, pool, rows } from '../src/db.ts';
+import { outbox } from '../src/lib/sms.ts';
+import { app_, client, codeFor, day, http, PASSWORD, resetDatabase, service, staff, stateId, type Client } from './helpers.ts';
+
+let root: Client, manager: Client, support: Client, category: string, svc: any, village: any, otherVillage: any;
+beforeAll(async () => {
+  await resetDatabase();
+  root = await staff('super_admin'); manager = await staff('service_manager'); support = await staff('support_staff');
+});
+afterAll(() => pool.end());
+const ok = (r: any, status = 200) => { if (r.status !== status) throw new Error(`Expected ${status}, got ${r.status}: ${JSON.stringify(r.body)}`); return r.body.data; };
+
+describe('sign-in and sessions', () => {
+  it('rejects wrong passwords and unknown accounts identically', async () => {
+    const a = await http().post('/api/v1/auth/login').send({ email: 'super_admin@test.example', password: 'nope' });
+    const b = await http().post('/api/v1/auth/login').send({ email: 'nobody@test.example', password: 'nope' });
+    expect([a.status, a.body]).toEqual([b.status, b.body]);
+    expect(a.status).toBe(401);
+  });
+  it('locks an account after repeated failures', async () => {
+    const victim = await staff('admin');
+    expect((await victim.get('/admin/me')).status).toBe(200);
+    for (let i = 0; i < 8; i++) await http().post('/api/v1/auth/login').send({ email: 'admin@test.example', password: 'nope' });
+    expect((await http().post('/api/v1/auth/login').send({ email: 'admin@test.example', password: PASSWORD })).status).toBe(429);
+    await pool.query('UPDATE users SET locked_until = NULL, failed_attempts = 0');
+  });
+  it('rotates refresh tokens and revokes the session when an old one is replayed', async () => {
+    const login = await http().post('/api/v1/auth/login').send({ email: 'super_admin@test.example', password: PASSWORD });
+    const cookie = login.headers['set-cookie']![0]!;
+    expect(cookie).toMatch(/HttpOnly/); expect(cookie).toMatch(/SameSite=Strict/);
+    const next = await http().post('/api/v1/auth/refresh').set('Cookie', cookie.split(';')[0]!);
+    expect(next.status).toBe(200);
+    await pool.query(`UPDATE sessions SET rotated_at = now() - interval '5 minutes'`);
+    expect((await http().post('/api/v1/auth/refresh').set('Cookie', cookie.split(';')[0]!)).status).toBe(401);
+    expect((await http().post('/api/v1/auth/refresh').set('Cookie', next.headers['set-cookie']![0]!.split(';')[0]!)).status).toBe(401);
+    expect((await client(next.body.data.accessToken).get('/admin/me')).status).toBe(401);
+  });
+  it('blocks anonymous and forged requests', async () => {
+    expect((await http().get('/api/v1/admin/services')).status).toBe(401);
+    expect((await client('abc.def.ghi').get('/admin/services')).status).toBe(401);
+  });
+});
+
+describe('catalogue', () => {
+  it('creates nested categories in three languages', async () => {
+    const top = ok(await manager.post('/admin/categories', { translations: { en: { name: 'Home Services' }, te: { name: 'గృహ సేవలు' }, hi: { name: 'घरेलू सेवाएँ' } } }), 201);
+    const sub = ok(await manager.post('/admin/categories', { parentId: top.id, translations: { en: { name: 'Plumbing' } } }), 201);
+    expect(sub.slug).toBe('plumbing');
+    category = sub.id;
+    const loop = await manager.put(`/admin/categories/${top.id}`, { parentId: sub.id, translations: { en: { name: 'Home Services' } } });
+    expect(loop.status).toBe(422);
+    expect((await manager.del(`/admin/categories/${top.id}`)).status).toBe(409);
+  });
+  it('imports locations, previews first, and saves nothing when a row is wrong', async () => {
+    const head = 'state,district,mandal,name,type,pincode,latitude,longitude,parent_place\n';
+    const bad = ok(await manager.post('/admin/locations/import', { csv: `${head}Telangana,Warangal,,Good,village,,,,\nNowhere,X,,Bad,village,,,,` }));
+    expect(bad).toMatchObject({ imported: false, errors: [{ row: 3 }] });
+    expect(await one(`SELECT 1 FROM locations WHERE name = 'Good'`)).toBeUndefined();
+    const csv = `${head}Telangana,Warangal,Wardhannapet,Illanda,village,506313,,,\nTelangana,Nalgonda,Miryalaguda,Alagadapa,village,,,,\nTelangana,Warangal,Wardhannapet,"Ward 1, East",locality,,,,Illanda`;
+    expect(ok(await manager.post('/admin/locations/import', { csv, dryRun: true }))).toMatchObject({ created: 7, imported: false });
+    expect(ok(await manager.post('/admin/locations/import', { csv }))).toMatchObject({ created: 7, imported: true });
+    expect(ok(await manager.post('/admin/locations/import', { csv }))).toMatchObject({ created: 0, unchanged: 3 });
+    [village] = ok(await manager.get('/admin/locations?search=Illanda')); [otherVillage] = ok(await manager.get('/admin/locations?search=Alagadapa'));
+    expect(village.place).toBe('Illanda, Wardhannapet, Warangal');
+  });
+  it('refuses a location placed under a lower level', async () => {
+    expect((await manager.post('/admin/locations', { parentId: village.id, type: 'district', name: 'Wrong' })).status).toBe(422);
+    ok(await manager.post('/admin/locations', { parentId: await stateId('Kerala'), type: 'district', name: 'Idukki' }), 201);
+  });
+  it('saves an incomplete draft but does not publish it', async () => {
+    const draft = ok(await manager.post('/admin/services', { categoryId: category, serviceType: 'home', status: 'draft', translations: { en: { name: 'Half done' } } }), 201);
+    const r = await manager.patch(`/admin/services/${draft.id}/status`, { status: 'published' });
+    expect(r.status).toBe(422);
+    expect(Object.keys(r.body.error.fields)).toEqual(expect.arrayContaining(['translations.en.description', 'pricing.amount', 'availability']));
+    expect((await http().get('/api/v1/public/services/half-done')).status).toBe(404);
+    const bulk = ok(await manager.post('/admin/services/bulk', { ids: [draft.id], action: 'publish' }));
+    expect(bulk).toMatchObject({ succeeded: 0, failed: [{ id: draft.id }] });
+    ok(await manager.post('/admin/services/bulk', { ids: [draft.id], action: 'delete' }));
+  });
+  it('publishes to the public API with translation and fallback', async () => {
+    svc = ok(await manager.post('/admin/services', service(category, { allLocations: false, locationIds: [village.id] })), 201);
+    expect(svc.slug).toBe('tap-repair');
+    const te = ok(await http().get('/api/v1/public/services/tap-repair?lang=te'));
+    expect(te).toMatchObject({ name: 'కుళాయి మరమ్మతు', description: 'Fixes leaking taps.', categoryName: 'Plumbing', pricing: { model: 'fixed', amount: 500 } });
+    const parent = (await one('SELECT parent_id FROM service_categories WHERE id = $1', [category]))!.parent_id;
+    expect(ok(await http().get(`/api/v1/public/services?categoryId=${parent}&search=${encodeURIComponent('కుళాయి')}`))).toHaveLength(1);
+    expect(ok(await http().get(`/api/v1/public/services?locationId=${village.id}`))).toHaveLength(1);
+    expect(ok(await http().get(`/api/v1/public/services?locationId=${otherVillage.id}`))).toHaveLength(0);
+  });
+  it('hides services when any parent category is switched off', async () => {
+    const parent = (await one('SELECT parent_id FROM service_categories WHERE id = $1', [category]))!.parent_id;
+    ok(await manager.patch(`/admin/categories/${parent}/status`, { isActive: false }));
+    expect((await http().get('/api/v1/public/services/tap-repair')).status).toBe(404);
+    ok(await manager.patch(`/admin/categories/${parent}/status`, { isActive: true }));
+  });
+  it('validates pricing and time slots', async () => {
+    const range = await manager.post('/admin/services', service(category, { pricing: { model: 'range', amount: 500, maxAmount: 100 } }));
+    expect(range.body.error.fields['pricing.maxAmount']).toBeTruthy();
+    const overlap = await manager.post('/admin/services', service(category, { availability: [{ weekday: 1, startTime: '09:00', endTime: '12:00' }, { weekday: 1, startTime: '11:00', endTime: '13:00' }] }));
+    expect(overlap.body.error.fields.availability).toMatch(/overlap/);
+  });
+  it('copies a service as a draft', async () => {
+    const copy = ok(await manager.post(`/admin/services/${svc.id}/duplicate`), 201);
+    expect(copy).toMatchObject({ status: 'draft', slug: 'tap-repair-copy', name: 'Tap repair (copy)' });
+    expect((await manager.del(`/admin/services/${copy.id}`)).status).toBe(204);
+  });
+  it('accepts real images only', async () => {
+    const send = (buf: Buffer, name: string) => http().post('/api/v1/admin/uploads').set('Authorization', `Bearer ${manager.token}`).attach('file', buf, name);
+    const png = await sharp({ create: { width: 20, height: 20, channels: 3, background: '#287A43' } }).png().toBuffer();
+    const up = ok(await send(png, 'a.png'), 201);
+    expect(up.url).toMatch(/^\/uploads\/.+\.webp$/);
+    expect((await http().get(up.url)).headers['content-type']).toBe('image/webp');
+    expect((await send(Buffer.from('<svg onload="alert(1)"/>'), 'a.png')).status).toBe(400);
+    expect((await http().post('/api/v1/admin/uploads').attach('file', png, 'a.png')).status).toBe(401);
+  });
+});
+
+describe('roles', () => {
+  it('keeps service managers away from money, people and security', async () => {
+    for (const p of ['/admin/team', '/admin/audit', '/admin/customers', `/admin/reports/revenue?from=${day(-30)}&to=${day(0)}`]) expect((await manager.get(p)).status, p).toBe(403);
+    expect((await manager.put('/admin/settings', {})).status).toBe(403);
+    expect(ok(await manager.get('/admin/dashboard')).revenue).toBeNull();
+    const r = ok(await manager.get(`/admin/reports/services?from=${day(-30)}&to=${day(0)}`));
+    expect(r.columns.map((c: any) => c.key)).not.toContain('revenue');
+  });
+  it('stops an admin from promoting anyone above themselves', async () => {
+    const admin = await staff('admin');
+    const top = (await one(`SELECT id FROM roles WHERE key = 'super_admin'`))!.id;
+    expect((await admin.post('/admin/team', { fullName: 'X', email: 'x@test.example', roleId: top, password: PASSWORD })).status).toBe(403);
+    const boss = (await one(`SELECT id FROM users WHERE email = 'super_admin@test.example'`))!.id;
+    expect((await admin.patch(`/admin/team/${boss}`, { password: 'Taken-over-123' })).status).toBe(403);
+    expect((await admin.put(`/admin/roles/${top}`, { name: 'x', permissions: [] })).status).toBe(403);
+  });
+  it('applies permission changes immediately', async () => {
+    const role = (await rows(`SELECT id FROM roles WHERE key = 'support_staff'`))[0]!.id;
+    const now = ok(await root.get('/admin/roles')).find((r: any) => r.id === role);
+    expect((await support.get('/admin/promotions')).status).toBe(403);
+    ok(await root.put(`/admin/roles/${role}`, { name: now.name, permissions: [...now.permissions, 'promotions.view'] }));
+    expect((await support.get('/admin/promotions')).status).toBe(200);
+    ok(await root.put(`/admin/roles/${role}`, { name: now.name, permissions: now.permissions }));
+  });
+  it('does not accept mobile tokens on admin routes', async () => {
+    const c = await app_('customer', '9000099001');
+    expect((await c.get('/admin/services')).status).toBe(403);
+    expect((await c.get('/provider/me')).status).toBe(403);
+  });
+});
+
+describe('customer website sessions', () => {
+  const pass = 'Test-password-1', who = { fullName: 'Site Customer', phone: '9000000401', password: pass };
+  const jar = (r: any) => String(r.headers['set-cookie']?.[0] ?? '');
+  it('keeps the refresh token in its own httpOnly cookie, never in the body', async () => {
+    const r = await http().post('/api/v1/auth/site/register').send({ ...who, code: await codeFor(who.phone) });
+    expect(r.status).toBe(201);
+    expect(r.body.data.refreshToken).toBeUndefined();
+    expect(jar(r)).toMatch(/^mana_customer=.*HttpOnly.*SameSite=Strict/);
+    const cookie = jar(r).split(';')[0]!;
+    expect((await http().post('/api/v1/auth/refresh').set('Cookie', cookie)).status).toBe(401); // not an admin session
+    const next = await http().post('/api/v1/auth/site/refresh').set('Cookie', cookie);
+    expect(next.status).toBe(200);
+    const renewed = jar(next).split(';')[0]!;
+    expect((await http().post('/api/v1/auth/site/logout').set('Cookie', renewed)).status).toBe(204);
+    expect((await http().post('/api/v1/auth/site/refresh').set('Cookie', renewed)).status).toBe(401);
+  });
+  it('rejects a second account on the same phone', async () => { expect((await http().post('/api/v1/auth/site/register').send({ ...who, code: await codeFor(who.phone) })).status).toBe(409); });
+  it('lets a customer change their password only with the current one', async () => {
+    const login = (password: string) => http().post('/api/v1/auth/site/login').send({ phone: who.phone, password });
+    const c = client((await login(pass)).body.data.accessToken);
+    expect((await c.post('/customer/me/password', { currentPassword: 'wrong-pass-1', newPassword: 'Another-pass-2' })).status).toBe(422);
+    expect((await c.post('/customer/me/password', { currentPassword: pass, newPassword: 'Another-pass-2' })).status).toBe(204);
+    expect((await login(pass)).status).toBe(401);
+    expect((await login('Another-pass-2')).status).toBe(200);
+  });
+});
+
+describe('phone codes and password reset', () => {
+  const post = (path: string, body: object) => http().post(`/api/v1${path}`).send(body);
+  const form = (phone: string, code: string) => ({ fullName: 'Code Test', phone, password: PASSWORD, code });
+  const wrong = (code: string) => (code === '000000' ? '111111' : '000000');
+  const forget = () => pool.query('DELETE FROM phone_codes');
+  const login = (phone: string, password: string) => post('/auth/site/login', { phone, password });
+
+  it('needs the code that was sent, and accepts it once', async () => {
+    expect((await post('/auth/site/register', { ...form('9000000501', ''), code: undefined })).status).toBe(422);
+    expect((await post('/auth/site/register', form('9000000501', '123456'))).body.error.fields.code).toBeTruthy(); // nothing was sent yet
+    const code = await codeFor('9000000501');
+    expect((await post('/auth/site/register', form('9000000502', code))).status).toBe(422); // another number
+    expect((await post('/auth/site/register', form('9000000501', wrong(code)))).status).toBe(422);
+    expect((await post('/auth/site/register', form('9000000501', code))).status).toBe(201);
+    expect((await one(`SELECT phone_verified_at FROM users WHERE phone = '9000000501'`))!.phone_verified_at).toBeTruthy();
+    expect((await post('/auth/site/register', form('9000000501', code))).status).toBe(422); // used
+  });
+  it('never stores or returns the code, and stops after five wrong tries even with the right one', async () => {
+    const code = await codeFor('9000000503');
+    expect(JSON.stringify(await rows('SELECT * FROM phone_codes'))).not.toContain(`"${code}"`);
+    for (let i = 0; i < 5; i++) expect((await post('/auth/site/register', form('9000000503', wrong(code)))).status).toBe(422);
+    expect((await post('/auth/site/register', form('9000000503', code))).status).toBe(422);
+  });
+  it('rejects expired codes and codes replaced by a newer one', async () => {
+    const first = await codeFor('9000000504'); let second = await codeFor('9000000504');
+    while (second === first) second = await codeFor('9000000504');
+    expect((await post('/auth/site/register', form('9000000504', first))).status).toBe(422);
+    await pool.query("UPDATE phone_codes SET expires_at = now() - interval '1 second'");
+    expect((await post('/auth/site/register', form('9000000504', second))).status).toBe(422);
+  });
+  it('limits how often one number can be texted', async () => {
+    await forget();
+    const ask = () => post('/auth/code', { phone: '9000000505', purpose: 'register' });
+    const both = await Promise.all([ask(), ask()]);
+    expect(both.map((r) => r.status).sort()).toEqual([200, 429]);
+    expect(JSON.stringify(both.map((r) => r.body))).not.toContain(outbox.at(-1)!.code);
+    for (let i = 0; i < 4; i++) await codeFor('9000000505');
+    await pool.query("UPDATE phone_codes SET created_at = created_at - interval '1 minute'");
+    expect((await ask()).status).toBe(429);
+    await forget();
+  });
+  it('resets a password, signs out other devices, and does not reveal who has an account', async () => {
+    const c = await app_('customer', '9000000506'); await forget();
+    const n = outbox.length;
+    const [unknown, known] = [await post('/auth/code', { phone: '9000000599', purpose: 'reset' }), await post('/auth/code', { phone: '9000000506', purpose: 'reset' })];
+    expect([unknown.status, unknown.body]).toEqual([known.status, known.body]);
+    expect(outbox.slice(n).map((x) => x.phone)).toEqual(['9000000506']);
+    const body = { phone: '9000000506', newPassword: 'Fresh-pass-22' };
+    expect((await post('/auth/site/register', form('9000000506', outbox.at(-1)!.code))).status).toBe(422); // a reset code cannot register
+    expect((await post('/auth/password/reset', { ...body, code: wrong(outbox.at(-1)!.code) })).status).toBe(422);
+    expect((await post('/auth/password/reset', { ...body, code: outbox.at(-1)!.code })).status).toBe(204);
+    expect((await c.get('/customer/me')).status).toBe(401);
+    expect((await login('9000000506', PASSWORD)).status).toBe(401);
+    expect((await login('9000000506', 'Fresh-pass-22')).status).toBe(200);
+  });
+  it('gives a customer added by staff their existing profile once the number is proved', async () => {
+    const made = ok(await root.post('/admin/customers', { fullName: 'Phone Booking', phone: '9000000507', address: '5-1, Temple Street' }), 201);
+    const c = await app_('customer', '9000000507');
+    expect(ok(await c.get('/customer/me'))).toMatchObject({ id: made.id, address: '5-1, Temple Street' });
+  });
+  it('moves the login when staff change a phone number', async () => {
+    const c = await app_('customer', '9000000508'); const { id } = ok(await c.get('/customer/me'));
+    ok(await root.put(`/admin/customers/${id}`, { fullName: 'Moved', phone: '9000000509' }));
+    expect((await c.get('/customer/me')).status).toBe(401);
+    expect((await login('9000000508', PASSWORD)).status).toBe(401);
+    expect((await login('9000000509', PASSWORD)).status).toBe(200);
+  });
+});
+
+describe('provider website', () => {
+  const form = async (phone: string) => ({ fullName: 'Web Provider', phone, password: PASSWORD, code: await codeFor(phone, 'register', 'provider') });
+  const register = async (phone: string) => http().post('/api/v1/auth/partner/register').send(await form(phone));
+  it('keeps its session apart from the customer site', async () => {
+    const r = await register('9000000601');
+    expect(r.status).toBe(201); expect(r.body.data.refreshToken).toBeUndefined();
+    const cookie = String(r.headers['set-cookie']?.[0]); expect(cookie).toMatch(/^mana_provider=.*HttpOnly.*SameSite=Strict/);
+    expect((await http().post('/api/v1/auth/site/refresh').set('Cookie', cookie.split(';')[0]!)).status).toBe(401);
+    expect((await http().post('/api/v1/auth/partner/refresh').set('Cookie', cookie.split(';')[0]!)).status).toBe(200);
+    expect((await http().post('/api/v1/auth/site/login').send({ phone: '9000000601', password: PASSWORD })).status).toBe(401); // not a customer
+    expect(ok(await client(r.body.data.accessToken).get('/provider/me')).status).toBe('pending');
+  });
+  it('lets a provider added by staff sign up, even while applications are closed', async () => {
+    const made = ok(await root.post('/admin/providers', { fullName: 'Added By Staff', phone: '9000000602' }), 201);
+    await pool.query(`INSERT INTO settings (key, value) VALUES ('acceptNewProviders', 'false') ON CONFLICT (key) DO UPDATE SET value = 'false'`);
+    try {
+      expect((await register('9000000603')).status).toBe(403);
+      const r = await register('9000000602'); expect(r.status).toBe(201);
+      expect(ok(await client(r.body.data.accessToken).get('/provider/me'))).toMatchObject({ id: made.id, fullName: 'Added By Staff', status: made.status });
+    } finally { await pool.query(`DELETE FROM settings WHERE key = 'acceptNewProviders'`); }
+  });
+});
+
+describe('android apps', () => {
+  it('offers a download only once an app is built, and shows QR addresses to managers', async () => {
+    await rm(config.appsDir, { recursive: true, force: true });
+    expect(ok(await http().get('/api/v1/public/apps/customer')).build).toBeNull();
+    expect((await http().get('/api/v1/public/apps/customer/download')).status).toBe(404);
+    expect((await http().get('/api/v1/public/apps/..%2F..%2F.env/download')).status).toBe(404);
+    await mkdir(config.appsDir, { recursive: true }); await writeFile(join(config.appsDir, 'customer.apk'), 'PK test');
+    await writeFile(join(config.appsDir, 'apps.json'), JSON.stringify({ customer: { version: '1.0.0', versionCode: 1, bytes: 7, builtAt: new Date().toISOString(), opens: 'http://x' } }));
+    const r = await http().get('/api/v1/public/apps/customer/download');
+    expect(r.status).toBe(200); expect(r.headers['content-type']).toBe('application/vnd.android.package-archive'); expect(r.headers['content-disposition']).toContain('mana-services.apk');
+    expect(ok(await root.get('/admin/apps')).map((a: any) => [a.app, a.page.endsWith('/app'), !!a.build])).toEqual([['customer', true, true], ['provider', true, false]]);
+    expect((await http().get('/api/v1/admin/apps')).status).toBe(401);
+  });
+  it('accepts only Google Play links', async () => {
+    const s = ok(await root.get('/admin/settings'));
+    expect((await root.put('/admin/settings', { ...s, customerStoreUrl: 'https://evil.example/app' })).status).toBe(422);
+    ok(await root.put('/admin/settings', { ...s, customerStoreUrl: 'https://play.google.com/store/apps/details?id=x' }));
+    expect(ok(await http().get('/api/v1/public/apps/customer')).storeUrl).toContain('play.google.com');
+    ok(await root.put('/admin/settings', s));
+  });
+});
+
+describe('booking lifecycle across both apps', () => {
+  let customer: Client, stranger: Client, provider: Client, providerId: string, booking: any;
+  const book = (over = {}) => ({ serviceId: svc.id, scheduledDate: day(3), startTime: '10:00', locationId: village.id, address: '1-23, Main Road', ...over });
+  beforeAll(async () => {
+    customer = await app_('customer', '9000000101'); stranger = await app_('customer', '9000000102');
+    provider = await app_('provider', '+91 90000 00103', { experienceYears: 4 });
+    providerId = ok(await provider.get('/provider/me')).id;
+  });
+  it('takes a provider from application to approval', async () => {
+    expect((await provider.post(`/provider/bookings/${svc.id}/start`)).status).toBe(403);
+    expect(ok(await provider.post(`/provider/services/${svc.id}`), 201).status).toBe('pending');
+    ok(await provider.patch('/provider/me', { areaIds: [village.id] }));
+    expect((await root.post(`/admin/providers/${providerId}/status`, { status: 'rejected' })).status).toBe(422);
+    ok(await root.post(`/admin/providers/${providerId}/status`, { status: 'approved' }));
+    ok(await root.patch(`/admin/providers/${providerId}/services/${svc.id}`, { status: 'approved' }));
+  });
+  it('encrypts bank details, masks them, and logs every reveal', async () => {
+    expect((await provider.put('/provider/me/bank', { accountHolder: 'Test', bankName: 'Bank', ifsc: 'SBIN0001234', accountNumber: '123456789012' })).status).toBe(204);
+    const raw = (await one('SELECT * FROM provider_payment_details WHERE provider_id = $1', [providerId]))!;
+    expect(JSON.stringify(raw)).not.toContain('123456789012');
+    const seen = await support.get(`/admin/providers/${providerId}`);
+    expect(seen.body.data.paymentDetails.accountLast4).toBe('9012');
+    expect(JSON.stringify(seen.body)).not.toMatch(/123456789012|ncrypted/);
+    expect((await support.post(`/admin/providers/${providerId}/reveal`, { what: 'bank' })).status).toBe(403);
+    expect(ok(await root.post(`/admin/providers/${providerId}/reveal`, { what: 'bank' })).accountNumber).toBe('123456789012');
+    expect(await one(`SELECT 1 FROM audit_logs WHERE action = 'reveal' AND entity_id = $1`, [providerId])).toBeTruthy();
+  });
+  it('enforces the service rules when booking', async () => {
+    const field = async (over: object) => Object.keys((await customer.post('/customer/bookings', book(over))).body.error.fields)[0];
+    expect(await field({ startTime: '20:00' })).toBe('startTime');
+    expect(await field({ scheduledDate: day(-1) })).toBe('scheduledDate');
+    expect(await field({ scheduledDate: day(60) })).toBe('startTime');
+    expect(await field({ locationId: otherVillage.id })).toBe('locationId');
+    expect(await field({ address: '' })).toBe('address');
+    expect(await field({ couponCode: 'NOPE' })).toBe('couponCode');
+  });
+  it('applies a coupon once per customer', async () => {
+    ok(await manager.post('/admin/promotions', { name: 'Welcome', type: 'coupon', startsAt: day(-1), endsAt: day(10), discountType: 'percent', discountValue: 20, maxDiscount: 80, couponCode: 'welcome20', perCustomerLimit: 1 }), 201);
+    booking = ok(await customer.post('/customer/bookings', book({ couponCode: 'WELCOME20' })), 201);
+    expect(booking).toMatchObject({ status: 'requested', price: 500, discount: 80, total: 420 });
+    expect((await customer.post('/customer/bookings', book({ couponCode: 'WELCOME20', startTime: '14:00' }))).body.error.fields.couponCode).toBeTruthy();
+  });
+  it('keeps bookings private to their owner', async () => {
+    expect((await stranger.get(`/customer/bookings/${booking.id}`)).status).toBe(404);
+    expect((await stranger.post(`/customer/bookings/${booking.id}/cancel`, { reason: 'x' })).status).toBe(404);
+    expect((await provider.get(`/provider/bookings/${booking.id}`)).status).toBe(404);
+  });
+  it('follows the status flow and prevents double-booking', async () => {
+    expect((await support.post(`/admin/bookings/${booking.id}/status`, { status: 'completed' })).status).toBe(409);
+    ok(await support.post(`/admin/bookings/${booking.id}/status`, { status: 'confirmed' }));
+    const [best] = ok(await support.get(`/admin/bookings/${booking.id}/candidates`));
+    expect(best).toMatchObject({ id: providerId, blockers: [], warnings: [] });
+    ok(await support.post(`/admin/bookings/${booking.id}/assign`, { providerId }));
+    const second = ok(await stranger.post('/customer/bookings', book({ startTime: '10:30' })), 201);
+    expect((await support.post(`/admin/bookings/${second.id}/assign`, { providerId })).status).toBe(422);
+    expect((await stranger.post(`/customer/bookings/${second.id}/cancel`, { reason: 'Changed my mind' })).status).toBe(204);
+  });
+  it('keeps staff notes out of the apps', async () => {
+    ok(await support.post(`/admin/bookings/${booking.id}/messages`, { body: 'Internal: VIP', isInternal: true }), 201);
+    const own = ok(await customer.get(`/customer/bookings/${booking.id}`));
+    expect(own).toMatchObject({ canCancel: true, canReschedule: true, cancelFee: 0, service: { published: true } });
+    expect(ok(await customer.get(`/public/services?ids=${svc.id}`)).map((x: any) => x.id)).toEqual([svc.id]);
+    expect((await customer.post(`/customer/bookings/${booking.id}/messages`, { body: 'Please bring a ladder' })).status).toBe(204);
+    expect(ok(await provider.get(`/provider/bookings/${booking.id}`)).messages.map((m: any) => m.body)).toEqual(['Please bring a ladder']);
+  });
+  it('limits rescheduling and records it', async () => {
+    expect((await customer.post(`/customer/bookings/${booking.id}/reschedule`, { scheduledDate: day(4), startTime: '11:00' })).status).toBe(204);
+    const b = ok(await support.get(`/admin/bookings/${booking.id}`));
+    expect(b).toMatchObject({ scheduledDate: day(4), startTime: '11:00', endTime: '12:00', rescheduleCount: 1 });
+  });
+  it('completes, takes payment and accepts one review', async () => {
+    expect((await customer.post(`/customer/bookings/${booking.id}/review`, { rating: 5 })).status).toBe(409);
+    expect((await provider.post(`/provider/bookings/${booking.id}/start`)).status).toBe(204);
+    expect(ok(await provider.get('/provider/bookings?sort=soonest'))[0]).toMatchObject({ address: '1-23, Main Road', customerName: 'Test customer' });
+    expect((await provider.post('/provider/me/activity', { active: false })).status).toBe(204); // paused, but may finish this job
+    expect((await provider.post(`/provider/bookings/${booking.id}/complete`)).status).toBe(204);
+    expect(ok(await provider.get(`/provider/bookings/${booking.id}`))).toMatchObject({ address: '', customerNotes: '', customer: { phone: null } });
+    expect((await provider.post('/provider/me/activity', { active: true })).status).toBe(204);
+    expect((await support.post(`/admin/bookings/${booking.id}/payments`, { kind: 'payment', amount: 420, method: 'cash' })).status).toBe(403);
+    expect((await root.post(`/admin/bookings/${booking.id}/payments`, { kind: 'payment', amount: 421, method: 'cash' })).status).toBe(422);
+    expect(ok(await root.post(`/admin/bookings/${booking.id}/payments`, { kind: 'payment', amount: 420, method: 'cash' }), 201).paymentStatus).toBe('paid');
+    ok(await customer.post(`/customer/bookings/${booking.id}/review`, { rating: 2, comment: 'Late' }), 201);
+    expect((await customer.post(`/customer/bookings/${booking.id}/review`, { rating: 5 })).status).toBe(409);
+    const events = ok(await root.get(`/admin/bookings/${booking.id}`)).history.map((h: any) => h.toStatus);
+    expect(events).toEqual(['requested', 'confirmed', 'provider_assigned', 'provider_assigned', 'in_progress', 'completed', 'completed']);
+  });
+  it('drops hidden reviews from ratings', async () => {
+    const [r] = ok(await support.get('/admin/reviews'));
+    expect((await one('SELECT rating_avg FROM providers WHERE id = $1', [providerId]))!.rating_avg).toBe(2);
+    ok(await support.patch(`/admin/reviews/${r.id}`, { status: 'hidden', reason: 'Abusive' }));
+    expect((await one('SELECT rating_count FROM providers WHERE id = $1', [providerId]))!.rating_count).toBe(0);
+  });
+  it('locks suspended accounts out at once', async () => {
+    const id = ok(await stranger.get('/customer/me')).id;
+    ok(await root.patch(`/admin/customers/${id}/status`, { status: 'suspended' }));
+    expect((await stranger.get('/customer/bookings')).status).toBe(403);
+  });
+});
+
+describe('every read endpoint answers', () => {
+  it('lists, sorts, filters and exports', async () => {
+    const r = `from=${day(-200)}&to=${day(0)}`;
+    const paths = ['/admin/me', '/admin/me/sessions', '/admin/dashboard', '/admin/services?sort=-price&status=published&search=tap', '/admin/services/counts', '/admin/services/export', `/admin/services/${svc.id}/stats`, '/admin/providers?sort=bookings&search=test', '/admin/providers/counts', '/admin/providers/export', '/admin/customers?sort=-bookings', '/admin/customers/counts', '/admin/customers/export', '/admin/issues',
+      '/admin/bookings?sort=-scheduled&search=tap&unassigned=true', '/admin/bookings/counts', '/admin/bookings/export', '/admin/locations?sort=children&active=true', '/admin/locations/summary', '/admin/locations/export', `/admin/locations/${village.id}`, '/admin/reviews?rating=1,2&responded=false', '/admin/reviews/summary', '/admin/promotions?state=live', '/admin/languages',
+      '/admin/translations/service?language=te&missing=true', '/admin/translations/category?language=hi&search=plumb', '/admin/translations/interface?language=te&missing=false', '/admin/roles', '/admin/permissions', '/admin/team', '/admin/audit?search=tap', '/admin/settings', '/admin/notifications', '/admin/search?q=tap',
+      ...['bookings', 'revenue', 'services', 'providers', 'customers', 'locations', 'cancellations'].flatMap((x) => [`/admin/reports/${x}?${r}`, `/admin/reports/${x}/export?${r}`])];
+    for (const p of paths) { const x = await root.get(p); expect(x.status, `${p}: ${JSON.stringify(x.body)}`).toBe(200); }
+    for (const p of ['/public/config', '/public/categories', '/public/home?lang=hi', '/public/locations?search=illa', `/public/services/tap-repair/slots?date=${day(2)}`, '/public/i18n/te', '/openapi.json']) { const x = await http().get(`/api/v1${p}`); expect(x.status, `${p}: ${JSON.stringify(x.body)}`).toBe(200); }
+  });
+  it('saves translations', async () => {
+    ok(await manager.put(`/admin/translations/service/${svc.id}/hi`, { name: 'नल मरम्मत', shortDescription: 'नल', description: 'नल ठीक करना' }));
+    expect(ok(await http().get('/api/v1/public/services/tap-repair').set('Accept-Language', 'hi')).name).toBe('नल मरम्मत');
+    expect((await manager.put(`/admin/translations/service/${svc.id}/xx`, { name: 'x' })).status).toBe(400);
+  });
+  it('escapes spreadsheet formulas and keeps the audit log append-only', async () => {
+    ok(await root.post('/admin/customers', { fullName: '=HYPERLINK("x")', phone: '9000000199' }), 201);
+    expect((await root.get('/admin/customers/export')).text).toContain(`"'=HYPERLINK(""x"")"`);
+    await expect(pool.query('DELETE FROM audit_logs')).rejects.toThrow(/append-only/);
+  });
+  it('reports bad input clearly and hides internals', async () => {
+    expect((await root.get('/admin/services/not-a-uuid')).status).toBe(404);
+    expect((await root.get('/admin/services?page=0')).status).toBe(422);
+    expect((await root.get('/admin/services?sort=drop')).status).toBe(200);
+    expect((await http().post('/api/v1/auth/login').set('Content-Type', 'application/json').send('{bad')).body.error.message).toMatch(/valid JSON/);
+    expect((await http().get('/api/v1/nope')).status).toBe(404);
+  });
+});

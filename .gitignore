@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+server/.pgdata/
+server/uploads/
+*.log
+.DS_Store
+# Android
+server/apps/
+android/.gradle/
+android/**/build/
+android/local.properties
+# The signing key and its password. Back these up somewhere safe; never commit them.
+android/signing/

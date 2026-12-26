@@ -1,0 +1,22 @@
+@import '../index.css';
+@source '../components';
+@source '.';
+
+/* Same colours as the admin console. Larger text and touch targets, because most customers and providers are on a phone. */
+@theme {
+  --spacing-control: 44px;
+  --text-2xs: 12.5px;
+  --text-xs: 13.5px;
+  --text-sm: 15px;
+  --text-base: 16.5px;
+  --color-muted: #5f6e65;
+}
+@utility wrap { margin-inline: auto; width: 100%; max-width: 1120px; padding-inline: 20px; @media (width >= 48rem) { padding-inline: 32px; } }
+@layer base {
+  html { background: #fff; scroll-padding-top: 88px; }
+  /* Room for AM and PM at the larger text size. The whole box opens the time picker on a phone. */
+  input[type='time'] { width: 118px !important; }
+  @media (width < 48rem) { input[type='time'] { width: 106px !important; } input[type='time']::-webkit-calendar-picker-indicator { display: none; } }
+  /* iOS zooms into inputs with text under 16px. */
+  @media (width < 48rem) { input, textarea, select { font-size: 16px !important; } }
+}

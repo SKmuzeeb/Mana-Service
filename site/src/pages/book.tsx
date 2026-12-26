@@ -1,0 +1,100 @@
+import { useQuery } from '@tanstack/react-query';
+import { Minus, Plus, SearchX, Tag, X } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { FormProvider } from 'react-hook-form';
+import { Link, useNavigate, useParams } from 'react-router';
+import { z } from 'zod';
+import { FormField } from '@/components/form-field';
+import { Thumb } from '@/components/icons';
+import { Picker } from '@/components/pickers';
+import { Button } from '@/components/ui/button';
+import { DetailSkeleton, Empty, ErrorState, Skeleton } from '@/components/ui/display';
+import { Checkbox, Input, Textarea } from '@/components/ui/fields';
+import { api, ApiError } from '@/lib/api';
+import { useApiForm, useGet } from '@/lib/hooks';
+import { useI18n } from '@/lib/i18n';
+import type { Ref } from '@/lib/types';
+import { clock, inr, price, weekdayDate } from '@/lib/utils';
+import { When } from '~/components/when';
+import { useAuth } from '~/lib/auth';
+import { usePlace, useTitle, useWhere } from '~/lib/site';
+import type { Me, Service } from '~/lib/types';
+import { PriceNote } from './service';
+
+interface Form { scheduledDate: string; startTime: string; hours: number | null; locationId: Ref | null; address: string; landmark: string; altPhone: string; notes: string; keep: boolean }
+interface Quote { price: number | null; discount: number; total: number | null; offer: string | null }
+const Part = ({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) => <section className="rounded-panel border p-5 sm:p-6"><h2 className="text-lg font-semibold">{title}</h2>{hint && <p className="mt-1 text-sm text-muted">{hint}</p>}<div className="mt-5 space-y-4">{children}</div></section>;
+
+export default function Book() {
+  const { slug } = useParams(), { t, lang } = useI18n();
+  const { data: s, error, refetch } = useGet<Service>(`/public/services/${slug}?lang=${lang}`);
+  useTitle(s && `${t('Book')} ${s.name}`);
+  if (error) return <div className="wrap py-10"><ErrorState error={error} retry={() => refetch()} /></div>;
+  if (!s) return <div className="wrap py-10"><DetailSkeleton /></div>;
+  if (!s.onlineBooking) return <div className="wrap py-10"><Empty icon={<SearchX />} title={t('This service cannot be booked online yet.')} action={<Button asChild variant="outline"><Link to="/services">{t('See all services')}</Link></Button>} /></div>;
+  return <BookForm s={s} />;
+}
+function BookForm({ s }: { s: Service }) {
+  const { t } = useI18n(), { user, setUser } = useAuth(), { place } = usePlace(), go = useNavigate(), where = useWhere();
+  const home = s.serviceType === 'home', asks = (k: string) => s.requiredCustomerInfo.includes(k), hourly = s.pricing?.model === 'hourly', min = Math.max(1, s.pricing?.minimumHours ?? 1);
+  const saved: Ref | null = user!.locationId ? { id: user!.locationId, name: user!.place?.split(', ')[0] ?? '' } : null;
+  const schema = z.object({
+    scheduledDate: z.string().min(1, 'Choose a date'), startTime: z.string().min(1, 'Choose a time'), hours: z.any(), keep: z.boolean(),
+    locationId: home ? z.any().refine((v) => v?.id, 'Choose your village, town or city') : z.any(),
+    address: home ? z.string().trim().min(5, 'Enter your house number and street').max(200, 'Keep this under 200 characters') : z.string(),
+    landmark: asks('landmark') && home ? z.string().trim().min(2, 'Name a place nearby, such as a temple or school').max(80) : z.string().max(80),
+    altPhone: asks('alternate_phone') ? z.string().trim().min(10, 'Enter another number we can call').max(15) : z.string(),
+    notes: asks('problem_description') ? z.string().trim().min(5, 'Tell us a little about the work').max(800) : z.string().max(800),
+  });
+  const [code, setCode] = useState(''), [coupon, setCoupon] = useState(''), [couponError, setCouponError] = useState(''), [checking, setChecking] = useState(false);
+  const { form, onSubmit, pending } = useApiForm<Form>(schema, { scheduledDate: '', startTime: '', hours: hourly ? min : null, locationId: place ?? saved, address: user!.address ?? '', landmark: '', altPhone: '', notes: '', keep: !user!.address }, async (v) => {
+    const address = home ? [v.address.trim(), v.landmark.trim() && `Near ${v.landmark.trim()}`].filter(Boolean).join(', ') : '';
+    const customerNotes = [v.notes.trim(), v.altPhone.trim() && `Alternate phone: ${v.altPhone.trim()}`, asks('preferred_language') && `Preferred language: ${{ te: 'Telugu', hi: 'Hindi' }[document.documentElement.lang] ?? 'English'}`].filter(Boolean).join('\n');
+    try {
+      const b = await api.post<{ id: string }>('/customer/bookings', { serviceId: s.id, scheduledDate: v.scheduledDate, startTime: v.startTime, hours: v.hours, locationId: home ? v.locationId!.id : null, address, customerNotes, couponCode: coupon || null });
+      // The booking already exists, so a failure to save the address must not look like a failed booking.
+      if (home && v.keep) await api.patch<Me>('/customer/me', { address: v.address.trim(), locationId: v.locationId!.id }).then(setUser).catch(() => {});
+      go(`/bookings/${b.id}?new=1`, { replace: true });
+    } catch (e) { if (e instanceof ApiError && e.fields.couponCode) { setCoupon(''); setCouponError(e.fields.couponCode); } throw e; }
+  });
+  const v = form.watch(), { errors } = form.formState;
+  const quote = useQuery({ queryKey: ['/customer/quote', s.id, v.hours, coupon], queryFn: () => api.post<Quote>('/customer/quote', { serviceId: s.id, hours: v.hours, couponCode: coupon || null }) });
+  const apply = async () => {
+    if (!code.trim()) return; setChecking(true); setCouponError('');
+    try { await api.post('/customer/quote', { serviceId: s.id, hours: v.hours, couponCode: code.trim() }); setCoupon(code.trim().toUpperCase()); setCode(''); } catch (e) { setCouponError((e as ApiError).fields?.couponCode ?? (e as Error).message); } finally { setChecking(false); }
+  };
+  const q = quote.data, open = s.pricing?.model === 'starting' || s.pricing?.model === 'range';
+  const summary = <>
+    <div className="flex items-center gap-3"><Thumb src={s.thumbnailUrl} icon={s.categoryIcon} className="size-12" /><div className="min-w-0"><p className="text-base font-semibold leading-snug">{s.name}</p><p className="text-xs text-muted">{where(s.serviceType)}</p></div></div>
+    <p className="mt-4 border-t pt-4 text-sm">{v.scheduledDate ? <><span className="font-medium">{weekdayDate(v.scheduledDate)}</span>{v.startTime && <>, {clock(v.startTime)}</>}</> : <span className="text-muted">{t('No date chosen yet')}</span>}</p>
+    <div className="mt-4 border-t pt-4">{coupon ? <p className="flex items-center gap-2 rounded-lg bg-brand-soft px-3 py-2 text-sm text-brand-deep"><Tag className="size-4" /><span className="font-medium">{coupon}</span>{t('applied')}<button type="button" onClick={() => setCoupon('')} aria-label={t('Remove coupon')} className="ml-auto rounded p-1 hover:bg-brand/10"><X className="size-4" /></button></p>
+      : <div><label htmlFor="coupon" className="mb-1.5 block text-sm font-medium">{t('Coupon')}</label><div className="flex gap-2"><Input id="coupon" value={code} maxLength={20} aria-invalid={couponError ? true : undefined} aria-describedby="coupon-n" onChange={(e) => { setCode(e.target.value.toUpperCase()); setCouponError(''); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void apply(); } }} /><Button variant="outline" loading={checking} onClick={apply}>{t('Apply')}</Button></div></div>}
+      {couponError && <p id="coupon-n" role="alert" className="mt-1.5 text-xs text-danger">{t(couponError)}</p>}</div>
+    <dl className="mt-4 space-y-2 border-t pt-4 text-sm">{quote.error ? <p className="text-danger">{t('The price could not be loaded.')} <button type="button" className="font-medium underline" onClick={() => quote.refetch()}>{t('Try again')}</button></p> : !q ? <><Skeleton /><Skeleton className="w-2/3" /></> : q.price == null ? <p>{t('We send you a price after seeing the details.')}</p> : <>
+      <div className="flex justify-between"><dt className="text-muted">{t('Price')}{hourly && ` (${t('{n} hours', { n: v.hours ?? min })})`}</dt><dd className="tnum">{open ? price(s.pricing, t) : inr(q.price)}</dd></div>
+      {q.discount > 0 && <div className="flex justify-between text-brand"><dt>{q.offer}</dt><dd className="tnum">−{inr(q.discount)}</dd></div>}
+      <div className="flex items-baseline justify-between border-t pt-3 text-base font-semibold"><dt>{t(open ? 'From' : 'Total')}</dt><dd className="tnum">{inr(q.total)}</dd></div></>}</dl>
+    {open && <PriceNote s={s} />}
+  </>;
+  const send = <Button type="submit" form="book" size="lg" className="w-full" loading={pending}>{t(s.confirmationType === 'instant' ? 'Confirm booking' : 'Send booking request')}</Button>;
+  return <div className="wrap pt-8"><Link to={`/services/${s.slug}`} className="text-sm text-muted hover:text-brand">← {s.name}</Link><h1 className="mt-2 text-[28px] font-semibold tracking-tight">{t('Book a visit')}</h1>
+    <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-8"><FormProvider {...form}><form id="book" onSubmit={onSubmit} noValidate className="min-w-0 space-y-5">
+      <Part title={t('When should we come?')} hint={s.durationMinutes && !hourly ? undefined : hourly ? t('Choose how long you need, then a date and time.') : undefined}>
+        {hourly && <div className="flex items-center gap-4"><span className="text-sm font-medium">{t('Hours')}</span><Button variant="outline" size="icon" aria-label={t('Fewer hours')} disabled={(v.hours ?? min) <= min} onClick={() => form.setValue('hours', (v.hours ?? min) - 1)}><Minus /></Button><span className="tnum w-6 text-center font-semibold" aria-live="polite">{v.hours}</span><Button variant="outline" size="icon" aria-label={t('More hours')} disabled={(v.hours ?? min) >= 12} onClick={() => form.setValue('hours', (v.hours ?? min) + 1)}><Plus /></Button></div>}
+        <When slug={s.slug} availability={s.availability} rules={s.rules} date={v.scheduledDate} time={v.startTime} dateError={errors.scheduledDate?.message} timeError={v.scheduledDate ? errors.startTime?.message : undefined} onChange={(d, x) => { form.setValue('scheduledDate', d); form.setValue('startTime', x); form.clearErrors(x ? ['scheduledDate', 'startTime'] : 'scheduledDate'); }} />
+      </Part>
+      {home && <Part title={t('Where is the work?')}>
+        <FormField name="locationId" label={t('Village, town or city')} required>{(f, a) => <Picker {...a} source="place" value={f.value} onChange={f.onChange} placeholder={t('Search by name or PIN code')} />}</FormField>
+        <FormField name="address" label={t('House number and street')} required>{(f, a) => <Input {...a} {...f} autoComplete="street-address" />}</FormField>
+        <FormField name="landmark" label={t('Nearby landmark')} required={asks('landmark')} hint={t('A temple, school or shop that is easy to find.')}>{(f, a) => <Input {...a} {...f} />}</FormField>
+        <FormField name="keep" label="" className="[&>label]:hidden">{(f, a) => <label className="flex items-center gap-2.5 text-sm"><Checkbox id={a.id} checked={f.value} onChange={f.onChange} />{t('Save this address for next time')}</label>}</FormField>
+      </Part>}
+      <Part title={t('Tell us about the work')}>
+        <FormField name="notes" label={t('What needs doing?')} required={asks('problem_description')} hint={s.bookingRequirements || undefined}>{(f, a) => <Textarea {...a} {...f} rows={4} />}</FormField>
+        {asks('alternate_phone') && <FormField name="altPhone" label={t('Another phone number')} required>{(f, a) => <Input {...a} {...f} type="tel" inputMode="tel" />}</FormField>}
+      </Part>
+    </form></FormProvider>
+    <aside><div className="rounded-panel border p-5 lg:sticky lg:top-24">{summary}<div className="mt-5 hidden lg:block">{send}<p className="mt-3 text-center text-xs text-muted">{t('Nothing to pay online.')}</p></div></div></aside></div>
+    <div className="fixed inset-x-0 bottom-0 z-40 border-t bg-white px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden">{send}</div>
+  </div>;
+}

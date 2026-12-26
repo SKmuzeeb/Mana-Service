@@ -1,0 +1,62 @@
+const BASE = '/api/v1';
+let token: string | null = null;
+let authPath = '/auth';
+/** The customer site signs in through its own endpoints and cookie. */
+export const setAuthPath = (p: string) => { authPath = p; };
+let onSignedOut = () => {};
+export const setToken = (t: string | null) => { token = t; };
+export const whenSignedOut = (fn: () => void) => { onSignedOut = fn; };
+
+export class ApiError extends Error {
+  status: number; code: string; fields: Record<string, string>;
+  constructor(status: number, code: string, message: string, fields: Record<string, string> = {}) { super(message); this.status = status; this.code = code; this.fields = fields; }
+}
+export interface Paged<T> { data: T[]; meta: { page: number; pageSize: number; total: number } }
+
+let refreshing: Promise<boolean> | null = null;
+/** The refresh token is an httpOnly cookie, so scripts never see it. The access token lives only in memory. */
+export function refresh() {
+  refreshing ??= fetch(`${BASE}${authPath}/refresh`, { method: 'POST', credentials: 'same-origin' })
+    .then(async (r) => { if (!r.ok) { token = null; return false; } token = (await r.json()).data.accessToken; return true; })
+    .finally(() => { refreshing = null; });
+  return refreshing;
+}
+async function send(method: string, path: string, body?: unknown, retry = true): Promise<Response> {
+  const form = body instanceof FormData;
+  let res: Response;
+  try {
+    res = await fetch(BASE + path, {
+      method, credentials: 'same-origin', body: body === undefined ? undefined : form ? body : JSON.stringify(body),
+      headers: { 'X-Language': document.documentElement.lang || 'en', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body !== undefined && !form ? { 'Content-Type': 'application/json' } : {}) },
+    });
+  } catch { throw new ApiError(0, 'offline', 'Cannot reach the server. Check your connection and try again.'); }
+  if (res.status === 401 && retry && !path.startsWith('/auth/')) {
+    if (await refresh()) return send(method, path, body, false);
+    onSignedOut();
+  }
+  if (!res.ok) {
+    const e = (await res.json().catch(() => null))?.error;
+    throw new ApiError(res.status, e?.code ?? 'error', e?.message ?? 'The server is not responding. Please try again shortly.', e?.fields);
+  }
+  return res;
+}
+const data = async <T>(r: Response) => (r.status === 204 ? undefined : (await r.json()).data) as T;
+export const api = {
+  get: async <T = any>(p: string) => data<T>(await send('GET', p)),
+  page: async <T = any>(p: string) => (await (await send('GET', p)).json()) as Paged<T>,
+  post: async <T = any>(p: string, b?: unknown) => data<T>(await send('POST', p, b)),
+  put: async <T = any>(p: string, b?: unknown) => data<T>(await send('PUT', p, b)),
+  patch: async <T = any>(p: string, b?: unknown) => data<T>(await send('PATCH', p, b)),
+  del: async <T = any>(p: string) => data<T>(await send('DELETE', p)),
+  async download(p: string) {
+    const r = await send('GET', p);
+    const name = /filename="?([^"]+)"?/.exec(r.headers.get('content-disposition') ?? '')?.[1] ?? 'export.csv';
+    const url = URL.createObjectURL(await r.blob());
+    Object.assign(document.createElement('a'), { href: url, download: name }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  },
+};
+export const qs = (o: Record<string, unknown>) => {
+  const s = new URLSearchParams(Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => [k, String(v)])).toString();
+  return s ? `?${s}` : '';
+};

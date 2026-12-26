@@ -1,0 +1,43 @@
+// Builds both signed Android apps and puts them where the API serves them. Run with `npm run apps`.
+import { execFileSync, spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { config } from '../server/src/config.ts';
+import { APPS, siteUrls } from '../server/src/lib/addresses.ts';
+
+const here = import.meta.dirname, win = process.platform === 'win32', signing = join(here, 'signing');
+const sdk = [process.env.ANDROID_HOME, 'C:/Android/Sdk', join(process.env.LOCALAPPDATA ?? '', 'Android/Sdk'), join(homedir(), 'Android/Sdk'), join(homedir(), 'Library/Android/sdk')].find((p) => p && existsSync(join(p, 'platforms')));
+if (!sdk) { console.error('The Android SDK was not found. Open Android Studio once, or set ANDROID_HOME.'); process.exit(1); }
+writeFileSync(join(here, 'local.properties'), `sdk.dir=${sdk.replaceAll('\\', '/').replace(':', '\\:')}\n`);
+
+// Every update must be signed with the same key, or phones refuse it. It is made once and never replaced.
+if (!existsSync(join(signing, 'signing.properties'))) {
+  mkdirSync(signing, { recursive: true });
+  const password = randomBytes(24).toString('hex');
+  execFileSync(process.env.JAVA_HOME ? join(process.env.JAVA_HOME, 'bin/keytool') : 'keytool', ['-genkeypair', '-keystore', join(signing, 'mana.p12'), '-storetype', 'PKCS12', '-alias', 'mana', '-keyalg', 'RSA', '-keysize', '4096', '-validity', '10950', '-dname', 'CN=Mana Services', '-storepass:env', 'MANA_KEY'], { stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, MANA_KEY: password } });
+  writeFileSync(join(signing, 'signing.properties'), `storeFile=mana.p12\nalias=mana\npassword=${password}\n`, { mode: 0o600 });
+  console.log('Made a signing key in android/signing. Back that folder up: without it, installed apps can never be updated.');
+}
+
+const urls = await siteUrls(), buildNumber = Math.floor(Date.now() / 60_000);
+const store = process.argv.includes('--store');
+for (const app of APPS) {
+  if (store && !urls[app].startsWith('https://')) { console.error('Google Play needs the real websites. Set SITE_URL and PROVIDER_URL in server/.env to their https addresses first.'); process.exit(1); }
+  console.log(`${app}: opens ${urls[app]}`);
+}
+const tasks = store ? ['bundleCustomerRelease', 'bundleProviderRelease'] : ['assembleCustomerRelease', 'assembleProviderRelease'];
+const r = spawnSync(win ? 'cmd.exe' : join(here, 'gradlew'), [...(win ? ['/c', join(here, 'gradlew.bat')] : []), ...tasks, `-PcustomerUrl=${urls.customer}`, `-PproviderUrl=${urls.provider}`, `-PbuildNumber=${buildNumber}`, '--console=plain', '-q'], { cwd: here, stdio: 'inherit' });
+if (r.status) process.exit(r.status);
+if (store) { for (const app of APPS) console.log(`Upload to Google Play: android/app/build/outputs/bundle/${app}Release/app-${app}-release.aab`); process.exit(); }
+
+mkdirSync(config.appsDir, { recursive: true });
+const version = /versionName = '([^']+)'/.exec(readFileSync(join(here, 'app/build.gradle'), 'utf8'))![1]!;
+const made = Object.fromEntries(APPS.map((app) => {
+  const to = join(config.appsDir, `${app}.apk`);
+  copyFileSync(join(here, `app/build/outputs/apk/${app}/release/app-${app}-release.apk`), to);
+  return [app, { version, versionCode: buildNumber, bytes: statSync(to).size, builtAt: new Date().toISOString(), opens: urls[app] }];
+}));
+writeFileSync(join(config.appsDir, 'apps.json'), JSON.stringify(made, null, 2));
+for (const app of APPS) console.log(`Built ${app}.apk, ${(made[app]!.bytes / 1024 / 1024).toFixed(1)} MB`);

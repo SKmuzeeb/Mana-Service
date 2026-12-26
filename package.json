@@ -1,0 +1,33 @@
+{
+  "name": "mana-services",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "workspaces": [
+    "server",
+    "web",
+    "site",
+    "provider"
+  ],
+  "scripts": {
+    "setup": "node server/scripts/setup.ts",
+    "dev": "concurrently -k -n db,api,admin,site,provider -c gray,green,cyan,magenta,yellow \"npm run db:start\" \"npm run dev -w server\" \"npm run dev -w web\" \"npm run dev -w site\" \"npm run dev -w provider\"",
+    "db:start": "npm run db:start -w server",
+    "db:migrate": "npm run db:migrate -w server",
+    "db:seed": "npm run db:seed -w server",
+    "db:demo": "npm run db:demo -w server",
+    "db:reset": "npm run db:reset -w server",
+    "build": "npm run build -w web && npm run build -w site && npm run build -w provider",
+    "start": "npm run start -w server",
+    "apps": "npm run build && node android/build-apps.ts",
+    "apps:store": "node android/build-apps.ts --store",
+    "typecheck": "npm run typecheck -w server && npm run typecheck -w web && npm run typecheck -w site && npm run typecheck -w provider",
+    "test": "npm run test -w server"
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0"
+  }
+}

@@ -1,0 +1,21 @@
+state,district,mandal,name,type,pincode,latitude,longitude,parent_place
+Andhra Pradesh,Guntur,Tenali,Tenali,town,,,,
+Andhra Pradesh,Guntur,Tenali,Angalakuduru,village,,,,
+Andhra Pradesh,Guntur,Tenali,Kolakaluru,village,,,,
+Andhra Pradesh,Guntur,Tenali,Nandivelugu,village,,,,
+Andhra Pradesh,Guntur,Mangalagiri,Mangalagiri,town,,,,
+Andhra Pradesh,Guntur,Mangalagiri,Kaza,village,,,,
+Andhra Pradesh,Guntur,Mangalagiri,Chinakakani,village,,,,
+Andhra Pradesh,Guntur,,Guntur,city,,,,
+Andhra Pradesh,Guntur,,Brodipet,locality,,,,Guntur
+Andhra Pradesh,Guntur,,Arundelpet,locality,,,,Guntur
+Andhra Pradesh,Krishna,Gudivada,Gudivada,town,,,,
+Andhra Pradesh,Krishna,Gudivada,Bommuluru,village,,,,
+Telangana,Karimnagar,Huzurabad,Huzurabad,town,,,,
+Telangana,Karimnagar,Huzurabad,Chelpur,village,,,,
+Telangana,Karimnagar,Huzurabad,Singapur,village,,,,
+Telangana,Karimnagar,,Karimnagar,city,,,,
+Telangana,Warangal,Wardhannapet,Wardhannapet,town,,,,
+Telangana,Warangal,Wardhannapet,Illanda,village,,,,
+Telangana,Nalgonda,Miryalaguda,Miryalaguda,town,,,,
+Telangana,Nalgonda,Miryalaguda,Alagadapa,village,,,,

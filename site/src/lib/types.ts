@@ -1,0 +1,23 @@
+import type { Pricing, Slot } from '@/lib/types';
+
+export interface Me { id: string; fullName: string; phone: string; email: string | null; address: string; locationId: string | null; place: string | null }
+export interface Category { id: string; parentId: string | null; slug: string; icon: string; name: string; description: string | null; serviceCount: number }
+export interface Card {
+  id: string; slug: string; name: string; shortDescription: string | null; categoryId: string; categoryName: string; categoryIcon: string; serviceType: string; offeringType: string;
+  durationMinutes: number | null; thumbnailUrl: string | null; onlineBooking: boolean; isFeatured: boolean; isPopular: boolean; ratingAvg: number; ratingCount: number; pricing: Pricing;
+}
+export interface Rules { cancellationAllowed: boolean; cancellationWindowHours: number; cancellationFeePercent: number; rescheduleAllowed: boolean; rescheduleWindowHours: number; maxReschedules: number; minAdvanceHours: number; maxAdvanceDays: number }
+export interface Service extends Card {
+  description: string | null; bookingRequirements: string | null; inclusions: string[] | null; seoTitle: string | null; seoDescription: string | null; requiredCustomerInfo: string[]; confirmationType: string; allLocations: boolean;
+  rules: Rules; gallery: string[]; availability: Slot[]; reviews: { rating: number; comment: string; adminResponse: string | null; createdAt: string; customerName: string }[];
+}
+export interface Promotion { id: string; name: string; description: string; bannerUrl: string | null; discountType: string | null; discountValue: number | null; maxDiscount: number | null; minOrder: number; endsAt: string; allServices: boolean; serviceIds: string[] }
+export interface Booking {
+  id: string; code: string; status: string; paymentStatus: string; scheduledDate: string; startTime: string; endTime: string; address: string; customerNotes: string; price: number | null; discount: number; total: number | null;
+  cancelReason: string | null; cancellationFee: number; createdAt: string; serviceId: string; serviceName: string; place: string | null; service: { slug: string; thumbnailUrl: string | null; icon: string; published: boolean };
+}
+export interface BookingDetail extends Booking {
+  provider: { name: string; photoUrl: string | null; ratingAvg: number; phone: string | null } | null; reviewed: boolean; canCancel: boolean; cancelFee: number; canReschedule: boolean;
+  review: { rating: number; comment: string; adminResponse: string | null } | null; issues: { id: string; subject: string; status: string; resolution: string | null }[];
+  history: { event: string; from: string | null; to: string; at: string }[]; messages: { id: string; senderType: string; senderName: string; body: string; createdAt: string }[];
+}
