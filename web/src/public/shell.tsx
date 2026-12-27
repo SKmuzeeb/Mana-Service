@@ -15,7 +15,7 @@ import { useSplash } from '@/lib/splash';
 import { ago, cn } from '@/lib/utils';
 import { SessionProvider, useSession, type Audience } from './session';
 
-export interface Config { businessName: string; tagline: string; supportPhone: string; supportEmail: string; acceptNewProviders: boolean; googleClientId: string; smsCodes: boolean; languages: { code: string; nativeName: string }[] }
+export interface Config { businessName: string; tagline: string; supportPhone: string; supportEmail: string; address: string; acceptNewProviders: boolean; googleClientId: string; smsCodes: boolean; languages: { code: string; nativeName: string }[] }
 export const useConfig = () => useGet<Config>('/public/config', { staleTime: 10 * 60_000 }).data;
 export function useTitle(title?: string | null) {
   const name = useConfig()?.businessName ?? 'Seva Connect';

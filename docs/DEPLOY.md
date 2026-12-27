@@ -79,3 +79,11 @@ Catalyst console > Connect > AppSail > the service > Logs. `"level":50` or more 
 A site that is busy all day runs about 720 hours a month: roughly **$14 a month**. Zoho also has a one-time credit for new customers; whether this account can claim it is shown in its billing page.
 
 Photos and the Android apps are kept in the database, so they count towards its size. A photo takes about 0.1 to 0.3 MB.
+
+## Online payments (Cashfree)
+
+- `CASHFREE_APP_ID`, `CASHFREE_SECRET_KEY` and `CASHFREE_ENV` go into `deploy/private/<env>.json` and the `APP_SETTINGS` secret. Use `sandbox` keys on dev and QA and `production` keys on prod; the app refuses to start with the wrong kind. Without keys the Pay button is hidden.
+- The customer sees **Pay now** once the office confirms the booking and it has a price. The server asks Cashfree for the result before it counts any money.
+- Cashfree reports results to `/api/v1/payments/cashfree`. Each order carries this address, so nothing has to be added under Webhooks.
+- Live payments work only from websites approved in Cashfree under **Developers > Whitelisting**. The site needs its contact, terms, refund and privacy pages for that; fill in the phone, email and address under **Settings** in the admin console.
+- To refund, use **Refund** in the Cashfree dashboard, then record it on the booking in the admin console.

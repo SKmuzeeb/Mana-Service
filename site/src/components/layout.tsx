@@ -42,6 +42,7 @@ function Footer() {
   return <footer className="mt-20 border-t bg-canvas"><div className="wrap flex flex-col gap-8 py-10 sm:flex-row sm:justify-between">
     <div><Logo height={42} /><p className="mt-2 text-sm text-muted">{t(c?.tagline ?? '')}</p></div>
     <nav aria-label={t('More links')} className="flex flex-col gap-2 text-sm"><Link to="/services" className="hover:text-brand">{t('All services')}</Link><Link to="/bookings" className="hover:text-brand">{t('My bookings')}</Link>{!inApp && <Link to="/app" className="hover:text-brand">{t('Get the app')}</Link>}</nav>
+    <nav aria-label={t('Policies')} className="flex flex-col gap-2 text-sm">{[['/contact', 'Contact us'], ['/terms', 'Terms and conditions'], ['/refunds', 'Refunds and cancellations'], ['/privacy', 'Privacy']].map(([to, l]) => <Link key={to} to={to!} className="hover:text-brand">{t(l!)}</Link>)}</nav>
     {(c?.supportPhone || c?.supportEmail) && <div className="flex flex-col gap-2 text-sm"><p className="font-medium">{t('Need help?')}</p>
       {c.supportPhone && <a href={`tel:${c.supportPhone}`} className="flex items-center gap-2 hover:text-brand"><Phone className="size-4 text-muted" />{c.supportPhone}</a>}
       {c.supportEmail && <a href={`mailto:${c.supportEmail}`} className="flex items-center gap-2 hover:text-brand"><Mail className="size-4 text-muted" />{c.supportEmail}</a>}</div>}

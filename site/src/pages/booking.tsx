@@ -11,6 +11,7 @@ import { useAction, useGet } from '@/lib/hooks';
 import { useI18n, useT } from '@/lib/i18n';
 import { clock, cn, dateTime, inr, label, phoneText, weekdayDate } from '@/lib/utils';
 import { Messages } from '@/public/messages';
+import { PayNow } from '~/components/pay';
 import { When } from '~/components/when';
 import { useConfig, useTitle } from '~/lib/site';
 import type { BookingDetail, Service } from '~/lib/types';
@@ -47,7 +48,7 @@ export default function BookingPage() {
       <Messages id={b.id} list={b.messages} />
     </div>
     <aside className="space-y-6"><section className="rounded-panel border p-5"><h2 className="text-base font-semibold">{t('Details')}</h2><dl className="mt-2 text-sm"><Info label={t('Date')}>{weekdayDate(b.scheduledDate)}</Info><Info label={t('Time')}>{clock(b.startTime)}</Info>{(b.address || b.place) && <Info label={t('Address')}>{[b.address, b.place].filter(Boolean).join(', ')}</Info>}{b.customerNotes && <Info label={t('Your notes')}><span className="whitespace-pre-line font-normal">{b.customerNotes}</span></Info>}</dl></section>
-      <section className="rounded-panel border p-5"><h2 className="text-base font-semibold">{t('Price')}</h2>{b.price == null ? <p className="mt-2 text-sm text-muted">{t('We send you a price after seeing the details.')}</p> : <dl className="mt-2 text-sm"><Info label={t('Price')}>{inr(b.price)}</Info>{b.discount > 0 && <Info label={t('Discount')}>−{inr(b.discount)}</Info>}<Info label={t('Total')}>{inr(b.total)}</Info>{b.status === 'completed' && <Info label={t('Payment')}><Status value={b.paymentStatus} /></Info>}</dl>}</section>
+      <section className="rounded-panel border p-5"><h2 className="text-base font-semibold">{t('Price')}</h2>{b.price == null ? <p className="mt-2 text-sm text-muted">{t('We send you a price after seeing the details.')}</p> : <dl className="mt-2 text-sm"><Info label={t('Price')}>{inr(b.price)}</Info>{b.discount > 0 && <Info label={t('Discount')}>−{inr(b.discount)}</Info>}<Info label={t('Total')}>{inr(b.total)}</Info>{(b.status === 'completed' || b.paymentStatus !== 'unpaid') && <Info label={t('Payment')}><Status value={b.paymentStatus} /></Info>}</dl>}{b.payNow > 0 && <PayNow b={b} />}</section>
       <section className="rounded-panel border p-5"><h2 className="text-base font-semibold">{t('Something wrong?')}</h2>{b.issues.length > 0 && <ul className="mt-3 space-y-3">{b.issues.map((i) => <li key={i.id} className="text-sm"><div className="flex items-start justify-between gap-3"><span className="font-medium">{i.subject}</span><Status value={i.status} /></div>{i.resolution && <p className="mt-1 text-muted">{i.resolution}</p>}</li>)}</ul>}<Button variant="outline" className="mt-3 w-full" onClick={() => setProblem(true)}>{t('Report a problem')}</Button>{c?.supportPhone && <a href={`tel:${c.supportPhone}`} className="mt-3 flex items-center justify-center gap-2 text-sm text-muted hover:text-brand"><Phone className="size-4" />{c.supportPhone}</a>}</section></aside></div>
     {moving && <Move b={b} close={() => setMoving(false)} />}{problem && <Problem id={b.id} close={() => setProblem(false)} />}
   </div>;
