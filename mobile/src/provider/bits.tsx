@@ -1,0 +1,87 @@
+import { useEffect, useRef, useState } from 'react';
+import { AppState, View } from 'react-native';
+import { api } from '../lib/api';
+import { clock, dayName, inr } from '../lib/format';
+import { useAction, useGet } from '../lib/hooks';
+import { useI18n, useT } from '../lib/i18n';
+import { askNotifications, kept, locate, mayLocate, phone, usePhoneState } from '../lib/phone';
+import { useSession } from '../lib/session';
+import type { Job, Offer, Provider } from '../lib/types';
+import { useGo } from '../shared/nav';
+import { BellRing, Check, CircleAlert, Clock, IndianRupee, LocateFixed, MapPin, Smartphone, X, type Icon } from '../ui/icons';
+import { Badge, Button, Card, Dot, H, Notice, T, type Tone } from '../ui/kit';
+import { C, R, row } from '../ui/theme';
+import { toast } from '../ui/toast';
+
+/** The profile with services, areas and hours. The saved sign-in fills the page until it comes. */
+export function useProvider() { const { user } = useSession(), q = useGet<Provider>('/provider/me', {}, { every: 60_000, on: !!user }); return { me: q.data, ...q }; }
+const STATUS: Record<string, [Tone, string]> = { provider_assigned: ['blue', 'To do'], in_progress: ['amber', 'Started'], completed: ['gray', 'Done'], cancelled: ['red', 'Cancelled'] };
+export const JobStatus = ({ value }: { value: string }) => { const t = useT(), [tone, text] = STATUS[value] ?? ['gray', value]; return <Badge tone={tone}>{t(text)}</Badge>; };
+
+/** Says why no jobs are coming, for anyone who cannot receive them now. */
+export function AccountNotice({ me }: { me: Provider }) {
+  const t = useT(), says: Record<string, [string, string]> = {
+    pending: ['We are reviewing your application', 'We will tell you when you are approved. Until then, add your services and working hours.'], rejected: ['Your application was not accepted', 'Please call our office if you have questions.'],
+    suspended: ['Your account is on hold', 'You cannot start or finish jobs. Please call our office.'], inactive: ['You are not taking new jobs', 'Turn on "Take new jobs" above to get jobs again.'],
+  }, s = says[me.status], bad = ['rejected', 'suspended'].includes(me.status);
+  if (s) return <Notice tone={bad ? 'red' : 'amber'} icon={bad ? CircleAlert : Clock} title={t(s[0])}>{[bad && me.statusReason, t(s[1])].filter(Boolean).join('. ')}</Notice>;
+  if (!me.services.some((x) => x.status === 'approved')) return <Notice tone="amber" icon={Clock} title={t(me.services.length ? 'Your services are waiting for approval' : 'Choose your services')}>{t(me.services.length ? 'Jobs ring here as soon as our office approves them.' : 'Jobs can ring only for services you offer. Add them on the Services page.')}</Notice>;
+  return null;
+}
+export function JobCard({ j }: { j: Job }) {
+  const t = useT(), nav = useGo(), where = [j.address, j.place].filter(Boolean).join(', '), on = j.status === 'in_progress';
+  return <Card label={`${j.serviceName}, ${dayName(j.scheduledDate, t)}`} onPress={() => nav.navigate('Job', { id: j.id })} style={[row, { gap: 16 }, on && { borderLeftWidth: 4, borderLeftColor: C.bronze }]}>
+    <View style={{ width: 80, minHeight: 80, borderRadius: R.m, backgroundColor: C.navy, alignItems: 'center', justifyContent: 'center', padding: 6, gap: 2 }}><T s="body" w="bold" center color={C.white}>{clock(j.startTime)}</T><T s="tiny" w="semi" center color={C.gold}>{dayName(j.scheduledDate, t)}</T></View>
+    <View style={{ flex: 1, gap: 4 }}><View style={[row, { justifyContent: 'space-between', gap: 4 }]}><JobStatus value={j.status} />{j.price != null && <T s="small" w="semi" color={C.navy}>{inr(j.total)}</T>}</View><T s="lead" w="semi" numberOfLines={2}>{j.serviceName}</T><T s="small" color={C.soft} numberOfLines={2}>{[j.customerName, where].filter(Boolean).join(' • ')}</T></View>
+  </Card>;
+}
+
+/** Asks our server every few seconds while the app is open, in case a message does not arrive. The phone itself makes the noise and shows the ringing page. */
+export function useOffers(on: boolean) {
+  const { t, lang } = useI18n(), rung = useRef(''), q = useGet<Offer[]>('/provider/offers', {}, { every: 5000, on });
+  const list = on ? q.data ?? [] : [], ids = list.map((o) => o.id).join();
+  useEffect(() => {
+    if (!ids) { rung.current = ''; return; }
+    if (rung.current === ids + lang) return;
+    rung.current = ids + lang;
+    phone.ring(list.map((o) => ({ id: o.id, key: o.key, service: o.serviceName, when: `${dayName(o.scheduledDate, t)}, ${clock(o.startTime)}`, place: o.place ?? '', price: o.total == null ? '' : inr(o.total), distance: o.distanceKm == null ? '' : `${o.distanceKm} km` })));
+  }, [ids, lang]); // eslint-disable-line
+  return list;
+}
+/** The same job as on the ringing page, for someone who went back to the app. */
+export function OfferCard({ o }: { o: Offer }) {
+  const t = useT(), nav = useGo(), over = () => phone.stopRinging(o.id);
+  const say = useAction((yes: boolean) => api.post<{ bookingId: string | null }>(`/provider/offers/${o.id}/${yes ? 'accept' : 'decline'}`), { done: (r, yes) => { over(); if (yes && r.bookingId) { toast('The job is yours. The customer has been told.'); nav.navigate('Job', { id: r.bookingId }); } }, failed: (e) => { if (e.status >= 400 && e.status < 500) over(); } });
+  const Row = ({ icon: I, children }: { icon: Icon; children: string }) => <View style={[row, { gap: 10 }]}><I size={18} color={C.gold} /><T color={C.white} style={{ flex: 1 }}>{children}</T></View>;
+  return <View accessibilityLiveRegion="assertive" style={{ backgroundColor: C.slate, borderRadius: R.l, padding: 16, gap: 10 }}><View style={[row, { gap: 10 }]}><BellRing size={20} color={C.gold} /><T s="small" w="semi" color={C.gold}>{t('New job near you')}</T></View><T s="title" w="bold" color={C.white}>{o.serviceName}</T><Row icon={Clock}>{`${dayName(o.scheduledDate, t)}, ${clock(o.startTime)}`}</Row>{(!!o.place || o.distanceKm != null) && <Row icon={MapPin}>{[o.place, o.distanceKm != null && t('{n} km from you', { n: o.distanceKm })].filter(Boolean).join(' · ')}</Row>}<Row icon={IndianRupee}>{o.total == null ? t('Price is set after seeing the work') : inr(o.total)}</Row>
+    <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}><Button icon={X} disabled={say.isPending} busy={say.isPending && !say.variables} style={{ flex: 1, backgroundColor: 'rgba(255,255,255,0.14)' }} onPress={() => say.mutate(false)}>{t('Decline')}</Button><Button kind="gold" icon={Check} disabled={say.isPending} busy={say.isPending && say.variables} style={{ flex: 1.3 }} onPress={() => say.mutate(true)}>{t('Accept')}</Button></View></View>;
+}
+
+/** Sends the position now and then once it is allowed, so that the nearest person is called first. */
+export function usePosition(on: boolean) {
+  const [allowed, setAllowed] = useState<boolean | null>(null), t = useRef(0);
+  const send = async () => { const p = await phone.locate(); if (p) { t.current = Date.now(); await api.put('/provider/me/position', p).catch(() => {}); } return !!p; };
+  useEffect(() => {
+    if (!on) return;
+    const look = () => { void mayLocate().then((ok) => { const yes = ok && kept.near === '1'; setAllowed(yes); if (yes && Date.now() - t.current > 5 * 60_000) void send(); }); };
+    look();
+    const h = setInterval(look, 10 * 60_000), a = AppState.addEventListener('change', (s) => { if (s === 'active') look(); });
+    return () => { clearInterval(h); a.remove(); };
+  }, [on]);
+  const ask = async () => {
+    const p = await locate();
+    if (!p) { if (await mayLocate()) { toast('Your phone could not find where you are. Turn on location and try again.', 'bad'); phone.allow('gps'); } return; }
+    kept.near = '1'; phone.keep('near', '1'); setAllowed(true); t.current = Date.now(); void api.put('/provider/me/position', p).catch(() => {});
+    toast('Done. The nearest jobs ring first.');
+  };
+  return { allowed, ask };
+}
+/** What this phone still needs before a job can ring on it. */
+export function AlertSetup({ near }: { near: ReturnType<typeof usePosition> }) {
+  const t = useT(), s = usePhoneState(), [busy, setBusy] = useState(false), steps: [Icon, string, string, string, () => void][] = [];
+  if (s && !s.notifications) steps.push([BellRing, 'Turn on job alerts', 'Without this, your phone cannot ring for new jobs.', 'Turn on', () => void askNotifications()]);
+  if (s?.notifications && !s.fullScreen) steps.push([Smartphone, 'Show jobs on the locked phone', 'Then you can accept a job without unlocking.', 'Allow', () => phone.allow('fullScreen')]);
+  if (near.allowed === false) steps.push([LocateFixed, 'Get the nearest jobs first', 'Share where you are. Customers do not see it.', 'Share', () => { setBusy(true); void near.ask().finally(() => setBusy(false)); }]);
+  if (!steps.length) return null;
+  return <Card style={{ gap: 16 }}><H>{t('Get this phone ready')}</H>{steps.map(([I, a, b, act, run]) => <View key={a} style={[row, { gap: 12 }]}><Dot icon={I} tone="amber" /><View style={{ flex: 1 }}><T s="lead" w="semi">{t(a)}</T><T s="small" color={C.soft}>{t(b)}</T></View><Button small busy={act === 'Share' && busy} onPress={run}>{t(act)}</Button></View>)}</Card>;
+}

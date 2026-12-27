@@ -7,7 +7,7 @@ import { insert, one, rows, tx, update, Where } from '../db.ts';
 import { conflict, forbidden, invalid, notFound } from '../errors.ts';
 import { csvList, isoDate, limit, listQuery, optEmail, optText, Page, route, text, time, uuid } from '../http.ts';
 import { notifyProfile, notifyTeam } from '../lib/activity.ts';
-import { advanceFor, amountDue, callOthers, createBooking, customerOptions, findDiscount, history, lock, paidSoFar, quote, rescheduleBooking, setBookingStatus, type Actor } from '../lib/booking.ts';
+import { advanceFor, amountDue, callOthers, createBooking, customerOptions, findDiscount, history, lock, paidSoFar, quote, rescheduleBooking, sameBooking, setBookingStatus, type Actor } from '../lib/booking.ts';
 import { answerOffer, ringingFor, ringSoon, stillRinging } from '../lib/offers.ts';
 import { placeOf, requestLanguage, tr } from '../lib/i18n.ts';
 import { bankBody, CAN_WORK, identityBody, providerDetail, saveBank, saveIdentity, setAreas, setAvailability } from './providers.ts';
@@ -78,7 +78,8 @@ route('post', '/customer/quote', { tag: c, summary: 'Price and discount before b
 }); });
 route('post', '/customer/bookings', { tag: c, summary: 'Book a service', auth: 'customer', body: booking }, async ({ user, body: b }) => {
   const askAdvance = await payOnline();
-  const x = await tx((db) => createBooking(db, { ...b, customerId: user.profileId!, askAdvance }, actor(user)));
+  const n = { ...b, customerId: user.profileId!, askAdvance };
+  const x = await tx(async (db) => (await sameBooking(db, n)) ?? createBooking(db, n, actor(user)));
   ringSoon();
   return { id: x.id, code: x.code, status: x.status, price: x.price, discount: x.discount, total: x.total, advance: x.advance };
 });
@@ -127,6 +128,13 @@ route('post', '/provider/services/:serviceId', { tag: p, summary: 'Ask to offer 
   if (r.status === 'pending') await notifyTeam('providers.approve', { type: 'provider', title: `${user.name} asked to offer a service`, link: `/providers/${user.profileId}` });
   return { status: r.status };
 });
+route('put', '/provider/services', { tag: p, summary: 'Set all services this provider offers. New ones may need approval.', auth: 'provider', body: z.object({ serviceIds: z.array(uuid).max(300) }) }, async ({ user, body: b }) => tx(async (db) => {
+  await db.query('DELETE FROM provider_services WHERE provider_id = $1 AND NOT service_id = ANY($2)', [user.profileId, b.serviceIds]);
+  const added = await rows(`INSERT INTO provider_services (provider_id, service_id, status, source) SELECT $1, s.id, CASE WHEN s.provider_approval_required THEN 'pending' ELSE 'approved' END, 'provider' FROM services s WHERE s.id = ANY($2) AND s.status = 'published' AND s.deleted_at IS NULL AND s.allow_providers ON CONFLICT (provider_id, service_id) DO NOTHING RETURNING status`, [user.profileId, b.serviceIds], db);
+  const waiting = added.filter((x) => x.status === 'pending').length;
+  if (waiting) await notifyTeam('providers.approve', { type: 'provider', title: `${user.name} asked to offer ${waiting} services`, link: `/providers/${user.profileId}` }, db);
+  return { added: added.length, waiting };
+}));
 route('delete', '/provider/services/:serviceId', { tag: p, summary: 'Stop offering a service', auth: 'provider' }, async ({ user, params }) => { await rows('DELETE FROM provider_services WHERE provider_id = $1 AND service_id = $2', [user.profileId, params.serviceId]); });
 route('post', '/provider/bookings/:id/start', { tag: p, summary: 'Start work', auth: 'provider' }, async ({ user, params }) => { await job(user, params.id!); await tx((db) => setBookingStatus(db, params.id!, 'in_progress', actor(user))); ringSoon(); });
 route('post', '/provider/bookings/:id/complete', { tag: p, summary: 'Finish work', auth: 'provider' }, async ({ user, params }) => { await job(user, params.id!); await tx((db) => setBookingStatus(db, params.id!, 'completed', actor(user))); ringSoon(); });

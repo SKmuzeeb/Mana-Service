@@ -1,0 +1,72 @@
+import type { RouteProp } from '@react-navigation/native';
+import { useRoute } from '@react-navigation/native';
+import { useQuery } from '@tanstack/react-query';
+import { useState, type ReactNode } from 'react';
+import { View } from 'react-native';
+import { api, ApiError } from '../lib/api';
+import { inr, price } from '../lib/format';
+import { cleanPhone, phoneError, useForm, useGet } from '../lib/hooks';
+import { useI18n, useT } from '../lib/i18n';
+import { locate } from '../lib/phone';
+import { useMe, useSession } from '../lib/session';
+import type { Customer, Ref, Service } from '../lib/types';
+import { useGo, type Pages } from '../shared/nav';
+import { CircleCheck, LocateFixed, Lock, Minus, Plus, Tag, X } from '../ui/icons';
+import { Button, Card, Dot, Failed, H, Head, IconButton, Info, Input, Line, Loading, Notice, Screen, Skeleton, T, Tick } from '../ui/kit';
+import { PlacePick } from '../ui/place';
+import { C, R, row } from '../ui/theme';
+import { toast } from '../ui/toast';
+import { priceNote } from './service';
+import { usePlace } from './place';
+import { When } from './when';
+
+interface Quote { price: number | null; discount: number; total: number | null; offer: string | null; advance: number }
+const Part = ({ n, title, children }: { n: number; title: string; children: ReactNode }) => <Card style={{ gap: 12 }}><View style={[row, { gap: 8 }]}><View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: C.gold, alignItems: 'center', justifyContent: 'center' }}><T s="tiny" w="semi" color={C.goldInk}>{n}</T></View><T s="title" w="bold" accessibilityRole="header" style={{ flex: 1 }}>{title}</T></View>{children}</Card>;
+export function BookPage() {
+  const { slug } = useRoute<RouteProp<Pages, 'Book'>>().params, t = useT(), nav = useGo(), { user } = useSession(), { data: s, error, refetch } = useGet<Service>(`/public/services/${slug}`);
+  if (error && !s) return <Screen head={<Head title={t('Book a visit')} />}><Failed error={error} retry={refetch} /></Screen>;
+  if (!user) return <Screen head={<Head title={t('Book a visit')} />}><Card style={{ gap: 14, alignItems: 'center', paddingVertical: 32 }}><Dot icon={Lock} tone="amber" size={64} /><T s="title" w="bold" center>{t('Sign in to book')}</T><T center color={C.soft}>{t('We need your name and phone number for the visit.')}</T><Button style={{ alignSelf: 'stretch' }} onPress={() => nav.navigate('SignIn')}>{t('Sign in')}</Button><Button kind="line" style={{ alignSelf: 'stretch' }} onPress={() => nav.navigate('SignUp')}>{t('Create account')}</Button></Card></Screen>;
+  if (!s) return <Screen head={<Head title={t('Book a visit')} />}><Loading rows={3} height={170} /></Screen>;
+  return <BookForm s={s} />;
+}
+function BookForm({ s }: { s: Service }) {
+  const { t, lang } = useI18n(), me = useMe(), { setUser } = useSession(), { place } = usePlace(), nav = useGo();
+  const home = s.serviceType === 'home', asks = (k: string) => s.requiredCustomerInfo.includes(k), hourly = s.pricing?.model === 'hourly', min = Math.max(1, s.pricing?.minimumHours ?? 1);
+  const [spot, setSpot] = useState<{ latitude: number; longitude: number } | null>(null), [finding, setFinding] = useState(false), [code, setCode] = useState(''), [coupon, setCoupon] = useState(''), [couponError, setCouponError] = useState(''), [checking, setChecking] = useState(false);
+  const f = useForm({ day: '', time: '', hours: min, place: place ?? (me.locationId ? { id: me.locationId, name: me.place?.split(', ')[0] ?? '' } : null) as Ref | null, address: me.address ?? '', landmark: '', altPhone: '', notes: '', keep: true },
+    (v) => ({ day: !v.day ? 'Choose a date' : !v.time ? 'Choose a time' : undefined, place: home && !v.place ? 'Choose your village, town or city' : undefined, address: home && v.address.trim().length < 5 ? 'Enter your house number and street' : undefined, landmark: home && asks('landmark') && v.landmark.trim().length < 2 ? 'Name a place nearby, such as a temple or school' : undefined, altPhone: asks('alternate_phone') || v.altPhone.trim() ? phoneError(v.altPhone) : undefined, notes: asks('problem_description') && v.notes.trim().length < 5 ? 'Tell us a little about the work' : undefined }),
+    async (v) => {
+      const near = v.landmark.trim().replace(/^near\s+/i, ''), address = home ? [v.address.trim(), near && `Near ${near}`].filter(Boolean).join(', ') : '';
+      const customerNotes = [v.notes.trim(), v.altPhone.trim() && `Alternate phone: ${cleanPhone(v.altPhone)}`, asks('preferred_language') && `Preferred language: ${{ te: 'Telugu', hi: 'Hindi' }[lang] ?? 'English'}`].filter(Boolean).join('\n');
+      try {
+        const b = await api.post<{ id: string; advance: number }>('/customer/bookings', { serviceId: s.id, scheduledDate: v.day, startTime: v.time, hours: hourly ? v.hours : null, locationId: home ? v.place!.id : null, address, customerNotes, couponCode: coupon || null, ...spot });
+        // The booking exists by now, so a failure to save the address must not look like a failed booking.
+        if (home && v.keep) void api.patch<Customer>('/customer/me', { address: v.address.trim(), locationId: v.place!.id }).then(setUser, () => {});
+        const at = { index: 1, routes: [{ name: 'Tabs' as const }, { name: 'Booking' as const, params: { id: b.id, fresh: true } }] };
+        nav.reset(b.advance > 0 ? { index: 2, routes: [...at.routes, { name: 'Pay' as const, params: { id: b.id } }] } : at);
+      } catch (e) {
+        const x = (e as ApiError).fields ?? {};
+        if (x.couponCode) { setCoupon(''); setCouponError(x.couponCode); }
+        toast(Object.values(x)[0] ?? (e as Error).message, 'bad'); throw e;
+      }
+    });
+  const { v } = f, body = { serviceId: s.id, hours: hourly ? v.hours : null };
+  const q = useQuery({ queryKey: ['/quote', s.id, body.hours, coupon], queryFn: () => api.post<Quote>('/customer/quote', { ...body, couponCode: coupon || null }) }), quote = q.data, open = s.pricing?.model === 'starting' || s.pricing?.model === 'range', note = priceNote(s);
+  const apply = async () => { if (!code.trim()) return; setChecking(true); setCouponError(''); try { await api.post('/customer/quote', { ...body, couponCode: code.trim() }); setCoupon(code.trim().toUpperCase()); setCode(''); } catch (e) { setCouponError((e as ApiError).fields?.couponCode ?? (e as Error).message); } finally { setChecking(false); } };
+  const find = async () => { setFinding(true); const p = await locate().catch(() => null); setFinding(false); if (p) setSpot(p); else toast('Your phone could not find where you are. Turn on location and try again.', 'bad'); };
+  return <Screen head={<Head title={t('Book a visit')} sub={`${s.name} • ${price(s.pricing, t)}`} />} footer={<Button next busy={f.busy} onPress={() => void f.submit()}>{quote?.advance ? t('Pay {amount} and book', { amount: inr(quote.advance) }) : t(s.confirmationType === 'instant' ? 'Confirm booking' : 'Send booking request')}</Button>}>
+    <Part n={1} title={t('When should we come?')}>{hourly && <View style={[row, { justifyContent: 'space-between' }]}><T w="semi">{t('Hours')}</T><View style={[row, { gap: 16 }]}><IconButton icon={Minus} label={t('Fewer hours')} bg={C.low} color={C.navy} disabled={v.hours <= min} onPress={() => f.put('hours')(v.hours - 1)} /><T s="title" w="bold" style={{ minWidth: 26, textAlign: 'center' }}>{v.hours}</T><IconButton icon={Plus} label={t('More hours')} bg={C.low} color={C.navy} disabled={v.hours >= 12} onPress={() => f.put('hours')(v.hours + 1)} /></View></View>}
+      <When s={s} day={v.day} time={v.time} error={f.errors.day} onChange={(d, x) => { f.put('time')(x); f.put('day')(d); }} /></Part>
+    {home && <Part n={2} title={t('Where is the work?')}>
+      {spot ? <View style={[row, { gap: 10, minHeight: 46, backgroundColor: C.sandLight, borderRadius: R.s, borderWidth: 1, borderColor: '#EADBCA', paddingLeft: 12, paddingRight: 6 }]}><CircleCheck size={20} color={C.bronze} /><T s="small" w="semi" color={C.goldInk} style={{ flex: 1 }}>{t('We will call the people nearest to you.')}</T><IconButton icon={X} size={34} bg="transparent" label={t('Remove')} onPress={() => setSpot(null)} /></View> : <Button kind="soft" small icon={LocateFixed} busy={finding} onPress={() => void find()}>{t('I am at this address now')}</Button>}
+      <PlacePick name="Place" value={v.place} onChange={f.put('place')} error={f.errors.place} /><Input name="House number and street" placeholder={t('Plot 42, Alkapoor Township')} autoComplete="street-address" maxLength={200} value={v.address} onChangeText={f.put('address')} error={f.errors.address} /><Input name={asks('landmark') ? 'Landmark' : 'Landmark (optional)'} placeholder={t('Near Hanuman Temple')} maxLength={80} value={v.landmark} onChangeText={f.put('landmark')} error={f.errors.landmark} />
+      <Tick on={v.keep} onPress={() => f.put('keep')(!v.keep)}>{t('Save this address')}</Tick></Part>}
+    <Part n={home ? 3 : 2} title={t('Tell us about the work')}><Input name={asks('problem_description') ? 'What needs doing?' : 'What needs doing? (optional)'} hint={s.bookingRequirements || undefined} lines={2} maxLength={800} value={v.notes} onChangeText={f.put('notes')} error={f.errors.notes} /><Input name={asks('alternate_phone') ? 'Second phone' : 'Second phone (optional)'} placeholder="98480 00000" before="+91" keyboardType="phone-pad" maxLength={14} value={v.altPhone} onChangeText={f.put('altPhone')} error={f.errors.altPhone} /></Part>
+    <Card style={{ gap: 6 }}><H>{t('Your bill')}</H>
+      {coupon ? <View style={[row, { gap: 10, minHeight: 46, backgroundColor: C.tint, borderRadius: R.s, paddingLeft: 14, paddingRight: 6 }]}><Tag size={18} color={C.navy} /><T w="semi" style={{ flex: 1 }}>{coupon} {t('applied')}</T><IconButton icon={X} size={34} bg="transparent" label={t('Remove coupon')} onPress={() => setCoupon('')} /></View> : <View style={{ flexDirection: 'row', gap: 6, alignItems: 'flex-start' }}><View style={{ flex: 1 }}><Input mono placeholder={t('Coupon code')} autoCapitalize="characters" maxLength={20} value={code} onChangeText={(x) => { setCode(x); setCouponError(''); }} error={couponError || undefined} /></View><Button small busy={checking} disabled={!code.trim()} style={{ minHeight: 48 }} onPress={() => void apply()}>{t('Apply')}</Button></View>}
+      {q.error ? <Notice tone="red">{t('The price could not be loaded.')}</Notice> : !quote ? <Skeleton style={{ height: 60, marginTop: 6 }} /> : quote.price == null ? <T color={C.soft}>{t('We send you a price after seeing the details.')}</T> : <View><Info name={t('Service price')}>{open ? price(s.pricing, t) : inr(quote.price)}</Info>{quote.discount > 0 && <Info bronze name={quote.offer ?? t('Discount')}>{`−${inr(quote.discount)}`}</Info>}<Line style={{ marginVertical: 6 }} /><Info name={t(open ? 'From' : 'Total')} strong>{inr(quote.total)}</Info></View>}
+      {open && note && <T s="small" color={C.soft}>{t(note)}</T>}
+      {!!quote?.advance && <View style={{ backgroundColor: C.sandLight, borderWidth: 1, borderColor: '#EADBCA', borderRadius: R.s, padding: 10, gap: 4 }}><View style={[row, { justifyContent: 'space-between' }]}><T w="semi" color={C.goldInk}>{t('Advance to pay now')}</T><T w="semi" color={C.goldInk}>{inr(quote.advance)}</T></View><T s="small" color={C.goldInk}>{`${t('It is part of your final bill, not extra.')}${!!quote.total && !open && quote.total > quote.advance ? ` ${t('Remaining {amount} paid after work.', { amount: inr(quote.total - quote.advance) })}` : ''}`}</T></View>}</Card>
+    {!!f.error && <Notice tone="red">{t(f.error)}</Notice>}
+  </Screen>;
+}

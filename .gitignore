@@ -9,11 +9,13 @@ server/uploads/
 .DS_Store
 # Android
 server/apps/
-android/.gradle/
-android/**/build/
-android/local.properties
+mobile/android/.gradle/
+mobile/android/**/build/
+mobile/android/**/.cxx/
+mobile/android/local.properties
+mobile/android/app/js/
 # The signing key and its password. Back these up somewhere safe; never commit them.
-android/signing/
+/android/
 # Settings and passwords of the three environments. Never commit them.
 deploy/private/
 deploy/out/

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { envFrom, root, settings } from './settings.ts';
 
 const env = envFrom(process.argv[2]);
-execFileSync(process.execPath, [join(root, 'android/build-apps.ts'), '--stage', env], { stdio: 'inherit' });
+execFileSync(process.execPath, [join(root, 'mobile/build-apps.ts'), '--stage', env], { stdio: 'inherit' });
 Object.assign(process.env, settings(env));
 const { saveFile } = await import('../server/src/lib/storage.ts'), { pool } = await import('../server/src/db.ts');
 for (const [name, type] of [['customer.apk', 'application/vnd.android.package-archive'], ['provider.apk', 'application/vnd.android.package-archive'], ['apps.json', 'application/json']] as const) { // the list goes last, when both files are there

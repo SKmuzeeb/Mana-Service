@@ -85,6 +85,11 @@ export async function refreshSession(req: Request, res: Response, site?: Site) {
 
   const old = await one(`SELECT s.id, s.user_id, u.user_type, s.rotated_at > now() - interval '30 seconds' AS grace
     FROM sessions s JOIN users u ON u.id = s.user_id WHERE previous_hash = $1 AND revoked_at IS NULL AND s.expires_at > now() AND u.is_active`, [hash]);
+  // A phone that lost its connection never saw its new token, so within a day it gets another one.
+  if (!site && old && old.user_type !== 'admin') {
+    const again = await one(`UPDATE sessions SET token_hash = $2, rotated_at = now() WHERE id = $1 AND rotated_at > now() - interval '1 day' RETURNING id`, [old.id, sha256(next)]);
+    if (again) return deliver(res, old.user_type, accessToken(old.user_id, old.id), next);
+  }
   if (old?.grace) return deliver(res, old.user_type, accessToken(old.user_id, old.id), undefined, site); // two tabs refreshed at once
   if (old) await pool.query('UPDATE sessions SET revoked_at = now() WHERE id = $1', [old.id]);
   res.clearCookie(cookieName(site), cookieOptions);

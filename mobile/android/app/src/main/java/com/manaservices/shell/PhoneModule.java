@@ -1,0 +1,170 @@
+package com.manaservices.shell;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.location.Location;
+import android.location.LocationManager;
+import android.net.Uri;
+import android.os.Build;
+import android.os.CancellationSignal;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.Settings;
+import androidx.browser.customtabs.CustomTabsIntent;
+import androidx.core.content.ContextCompat;
+import androidx.core.location.LocationManagerCompat;
+import com.facebook.react.bridge.Arguments;
+import com.facebook.react.bridge.Promise;
+import com.facebook.react.bridge.ReactApplicationContext;
+import com.facebook.react.bridge.ReactContextBaseJavaModule;
+import com.facebook.react.bridge.ReactMethod;
+import com.facebook.react.bridge.ReadableArray;
+import com.facebook.react.bridge.ReadableMap;
+import com.facebook.react.bridge.WritableMap;
+import com.facebook.react.modules.core.DeviceEventManagerModule;
+import com.google.firebase.messaging.FirebaseMessaging;
+import java.net.URISyntaxException;
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.util.HashMap;
+import java.util.Map;
+
+/** What the screens may ask of the phone. */
+public class PhoneModule extends ReactContextBaseJavaModule {
+    private static final String SECRET = "google-secret";
+    private static volatile PhoneModule live;
+    private final ReactApplicationContext c;
+    private final Handler main = new Handler(Looper.getMainLooper());
+
+    PhoneModule(ReactApplicationContext c) { super(c); this.c = c; live = this; }
+    @Override public String getName() { return "Phone"; }
+    @Override public void invalidate() { if (live == this) live = null; super.invalidate(); }
+    static boolean isId(String s) { return s != null && s.matches("[0-9a-fA-F-]{36}"); }
+
+    /** Tells the screens that something changed. Nothing happens while they are not running. */
+    static void tell(String what, String id) {
+        PhoneModule m = live;
+        if (m == null || !m.c.hasActiveReactInstance()) return;
+        try {
+            WritableMap e = Arguments.createMap(); e.putString("what", what); e.putString("id", id);
+            m.c.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter.class).emit("phone", e);
+        } catch (RuntimeException ignored) { } // closing down
+    }
+    @ReactMethod public void addListener(String name) {}
+    @ReactMethod public void removeListeners(double n) {}
+
+    /* ---------- kept on this phone ---------- */
+    private SharedPreferences kept() { return c.getSharedPreferences("app", Context.MODE_PRIVATE); }
+    @Override public Map<String, Object> getConstants() {
+        Map<String, Object> all = new HashMap<>(), first = new HashMap<>();
+        for (Map.Entry<String, ?> e : kept().getAll().entrySet()) if (e.getValue() instanceof String && !e.getKey().equals(SECRET) && !e.getKey().startsWith(Vault.PREFIX)) first.put(e.getKey(), e.getValue());
+        all.put("kept", first);
+        all.put("app", BuildConfig.FLAVOR); all.put("applicationId", BuildConfig.APPLICATION_ID); all.put("version", BuildConfig.VERSION_NAME); all.put("site", BuildConfig.START_URL); all.put("test", BuildConfig.TEST_BUILD);
+        return all;
+    }
+    @ReactMethod public void keep(String key, String value) {
+        SharedPreferences.Editor e = kept().edit();
+        if (value == null) e.remove(key); else e.putString(key, value);
+        e.apply();
+    }
+    /** The sign-in, locked with a key that never leaves the phone's secure hardware. Written at once, so it survives a sudden power-off. */
+    @ReactMethod public void keepSecret(String key, String value, Promise done) {
+        try { kept().edit().putString(Vault.PREFIX + key, value == null ? null : Vault.lock(value)).commit(); done.resolve(true); }
+        catch (GeneralSecurityException | java.io.IOException | RuntimeException e) { done.resolve(false); }
+    }
+    @ReactMethod public void readSecret(String key, Promise done) {
+        String s = kept().getString(Vault.PREFIX + key, null);
+        try { done.resolve(s == null ? null : Vault.open(s)); }
+        catch (GeneralSecurityException | java.io.IOException | RuntimeException e) { done.resolve(null); } // the key is gone, so they sign in again
+    }
+
+    @ReactMethod public void drawn() { MainActivity.drawn = true; }
+
+    /* ---------- alerts ---------- */
+    @ReactMethod public void state(Promise done) {
+        WritableMap s = Arguments.createMap();
+        s.putBoolean("notifications", Alerts.allowed(c)); s.putBoolean("fullScreen", Alerts.fullScreen(c)); s.putString("token", null);
+        if (!App.PUSH) { done.resolve(s); return; }
+        FirebaseMessaging.getInstance().getToken().addOnCompleteListener(t -> { if (t.isSuccessful()) s.putString("token", t.getResult()); done.resolve(s); });
+    }
+    @ReactMethod public void allow(String what) {
+        Uri me = Uri.parse("package:" + c.getPackageName());
+        boolean full = "fullScreen".equals(what) && Build.VERSION.SDK_INT >= 34;
+        if (!start(full ? new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, me) : "location".equals(what) ? new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, me) : "gps".equals(what) ? new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+            : new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, c.getPackageName()))) start(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, me));
+    }
+    @ReactMethod public void ring(ReadableArray jobs) {
+        if (!App.RINGS) return;
+        for (int i = 0; i < Math.min(jobs.size(), 20); i++) { ReadableMap j = jobs.getMap(i); if (j != null) RingService.ring(c, new Job(j.getString("id"), j.getString("key"), j.getString("service"), j.getString("when"), j.getString("place"), j.getString("price"), j.getString("distance"))); }
+    }
+    @ReactMethod public void stopRinging(String id) { if (id == null) RingService.dropAll(); else RingService.drop(id); }
+
+    /* ---------- where the phone is ---------- */
+    /** Answers null when it cannot be found. The screens have asked for permission before this. */
+    @ReactMethod public void locate(Promise done) {
+        LocationManager m = c.getSystemService(LocationManager.class);
+        boolean fine = c.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+        if (m == null || !LocationManagerCompat.isLocationEnabled(m) || (!fine && c.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED)) { done.resolve(null); return; }
+        String by = Build.VERSION.SDK_INT >= 31 && m.isProviderEnabled(LocationManager.FUSED_PROVIDER) ? LocationManager.FUSED_PROVIDER : m.isProviderEnabled(LocationManager.NETWORK_PROVIDER) ? LocationManager.NETWORK_PROVIDER : LocationManager.GPS_PROVIDER;
+        CancellationSignal stop = new CancellationSignal();
+        Runnable late = stop::cancel;
+        main.postDelayed(late, 20_000);
+        try {
+            LocationManagerCompat.getCurrentLocation(m, by, stop, ContextCompat.getMainExecutor(c), found -> {
+                main.removeCallbacks(late);
+                Location l = found != null ? found : last(m);
+                if (l == null) { done.resolve(null); return; }
+                WritableMap p = Arguments.createMap(); p.putDouble("latitude", l.getLatitude()); p.putDouble("longitude", l.getLongitude());
+                done.resolve(p);
+            });
+        } catch (SecurityException | IllegalArgumentException e) { main.removeCallbacks(late); done.resolve(null); }
+    }
+    @SuppressWarnings("MissingPermission")
+    private static Location last(LocationManager m) {
+        Location best = null;
+        for (String p : m.getProviders(true)) { try { Location l = m.getLastKnownLocation(p); if (l != null && System.currentTimeMillis() - l.getTime() < 3_600_000 && (best == null || l.getTime() > best.getTime())) best = l; } catch (SecurityException ignored) { } }
+        return best;
+    }
+
+    /* ---------- other apps ---------- */
+    private boolean start(Intent i) {
+        Activity a = getReactApplicationContext().getCurrentActivity();
+        try { if (a != null) a.startActivity(i); else c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return true; } catch (ActivityNotFoundException | SecurityException e) { return false; }
+    }
+    /** A UPI or bank app that the payment page asks for. Only pages to view, never a named part of another app. */
+    @ReactMethod public void openPayApp(String url, Promise done) {
+        try {
+            Intent i = Intent.parseUri(url, Intent.URI_INTENT_SCHEME);
+            if (!Intent.ACTION_VIEW.equals(i.getAction()) || i.getData() == null || !String.valueOf(i.getData().getScheme()).matches("(?i)upi|tez|gpay|phonepe|paytmmp|paytm|credpay|bhim|mobikwik|amazonpay|https|[a-z]*upi[a-z]*")) { done.resolve(false); return; }
+            i.addCategory(Intent.CATEGORY_BROWSABLE).setComponent(null); i.setSelector(null);
+            i.setFlags(0);
+            done.resolve(start(i));
+        } catch (URISyntaxException e) { done.resolve(false); }
+    }
+    /**
+     * Google allows signing in only in a real browser, which opens as a sheet over the app.
+     * The browser gets the hash of a secret, and hands back a pass that works only together with that secret.
+     */
+    @ReactMethod public void googleSignIn(Promise done) {
+        try {
+            byte[] b = new byte[32]; new SecureRandom().nextBytes(b);
+            String secret = hex(b), challenge = hex(MessageDigest.getInstance("SHA-256").digest(secret.getBytes(StandardCharsets.US_ASCII)));
+            kept().edit().putString(SECRET, secret).commit();
+            Uri page = Uri.parse(BuildConfig.START_URL).buildUpon().appendPath("google").appendQueryParameter("challenge", challenge).build();
+            Activity a = getReactApplicationContext().getCurrentActivity();
+            if (a == null) { done.resolve(false); return; }
+            new CustomTabsIntent.Builder().setShowTitle(true).setShareState(CustomTabsIntent.SHARE_STATE_OFF).build().launchUrl(a, page);
+            done.resolve(true);
+        } catch (GeneralSecurityException | ActivityNotFoundException e) { done.resolve(false); }
+    }
+    /** The secret works once. */
+    @ReactMethod public void googleSecret(Promise done) { String s = kept().getString(SECRET, null); kept().edit().remove(SECRET).apply(); done.resolve(s); }
+    private static String hex(byte[] b) { StringBuilder s = new StringBuilder(); for (byte x : b) s.append(String.format("%02x", x)); return s.toString(); }
+}

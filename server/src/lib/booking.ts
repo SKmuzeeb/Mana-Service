@@ -91,6 +91,11 @@ async function busy(db: Db, providerId: string, date: string, start: string, end
 
 /* ---------- actions ---------- */
 export interface NewBooking { customerId: string; serviceId: string; scheduledDate: string; startTime: string; hours?: number | null; locationId?: string | null; address?: string; customerNotes?: string; couponCode?: string | null; price?: number | null; latitude?: number | null; longitude?: number | null; /** Online payment is on, so the service's advance is asked first. */ askAdvance?: boolean }
+/** The same visit asked for twice, by a double tap or a slow connection. Requests of one customer wait for each other here. */
+export async function sameBooking(db: Db, n: NewBooking) {
+  await db.query('SELECT 1 FROM customers WHERE id = $1 FOR UPDATE', [n.customerId]);
+  return one(`SELECT * FROM bookings WHERE customer_id = $1 AND service_id = $2 AND scheduled_date = $3 AND start_time = $4 AND location_id IS NOT DISTINCT FROM $5::uuid AND lower(address) = lower($6) AND status NOT IN ('completed','cancelled','rejected') LIMIT 1`, [n.customerId, n.serviceId, n.scheduledDate, n.startTime, n.locationId ?? null, n.address ?? ''], db);
+}
 export async function createBooking(db: Db, n: NewBooking, actor: Actor) {
   const s = await one(`SELECT s.*, to_jsonb(p) pricing, ${nameOf('service', 's.id')} AS name FROM services s LEFT JOIN pricing_configurations p ON p.service_id = s.id WHERE s.id = $1 AND s.deleted_at IS NULL AND s.status = 'published'`, [n.serviceId], db);
   if (!s) throw invalid('serviceId', 'This service is not available for booking');
@@ -170,12 +175,13 @@ async function cancelBooking(db: Db, b: Row, actor: Actor, reason: string) {
   if (actor.type !== 'admin') await notifyTeam('bookings.manage', { ...n, link: `/bookings/${b.id}` }, db);
 }
 
+const NEARBY_KM = 15;
 /** Providers who could take a booking, nearest first, with the reasons any of them cannot. */
 export async function candidates(db: Db, b: Row, providerId?: string) {
   const list = await rows(`SELECT p.id, p.full_name, p.phone, p.photo_url, p.status, p.rating_avg, p.rating_count, p.experience_years,
       ps.status = 'approved' AS offers,
       s.min_provider_rating IS NULL OR p.rating_count = 0 OR p.rating_avg >= s.min_provider_rating AS rated,
-      l.id IS NULL OR EXISTS (SELECT 1 FROM provider_areas pa WHERE pa.provider_id = p.id AND pa.location_id = ANY(l.path)) AS covers,
+      l.id IS NULL OR p.location_id = ANY(l.path) OR EXISTS (SELECT 1 FROM provider_areas pa WHERE pa.provider_id = p.id AND pa.location_id = ANY(l.path)) AS covers,
       NOT EXISTS (SELECT 1 FROM provider_availability a WHERE a.provider_id = p.id) OR EXISTS (SELECT 1 FROM provider_availability a WHERE a.provider_id = p.id AND a.weekday = $2 AND $3::time >= a.start_time AND $3::time < a.end_time) AS works,
       NOT EXISTS (SELECT 1 FROM bookings o WHERE o.provider_id = p.id AND o.scheduled_date = $4 AND o.status IN ('provider_assigned','in_progress') AND o.start_time < $5 AND o.end_time > $3 AND o.id <> $1) AS free,
       (SELECT count(*) FROM bookings o WHERE o.provider_id = p.id AND o.status = 'completed') completed, p.user_id,
@@ -189,7 +195,8 @@ export async function candidates(db: Db, b: Row, providerId?: string) {
   return list.map(({ offers, rated, covers, works, free, ...p }) => ({
     ...p,
     blockers: [!offers && 'Not approved for this service', !free && 'Already booked at this time'].filter(Boolean) as string[],
-    warnings: [!covers && 'Outside their service area', !works && 'Outside their working hours', !rated && 'Below the minimum rating'].filter(Boolean) as string[],
+    // Someone close by is called too, even when they never chose their areas.
+    warnings: [!covers && !(p.distance_km != null && p.distance_km <= NEARBY_KM) && 'Outside their service area', !works && 'Outside their working hours', !rated && 'Below the minimum rating'].filter(Boolean) as string[],
   } as Row & { blockers: string[]; warnings: string[] })).sort((a, b2) => a.blockers.length - b2.blockers.length || a.warnings.length - b2.warnings.length);
 }
 export async function assignProvider(db: Db, id: string, providerId: string, actor: Actor, override: boolean) {

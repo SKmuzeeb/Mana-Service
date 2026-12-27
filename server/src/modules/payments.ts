@@ -64,13 +64,13 @@ route('post', '/customer/bookings/:id/pay', { tag: c, summary: 'Start an online 
     const mode = config.CASHFREE_ENV;
     // Going back to the same order keeps two open windows from charging twice.
     const open = await one(`SELECT id, session_id FROM payment_orders WHERE booking_id = $1 AND status = 'open' AND amount = $2 AND created_at > now() - interval '20 minutes' ORDER BY created_at DESC LIMIT 1`, [b.id, due], db);
-    if (open) return { session_id: open.session_id, mode, amount: due };
+    if (open) return { order_id: open.id, session_id: open.session_id, mode, amount: due };
     const who = (await one('SELECT full_name, phone FROM customers WHERE id = $1', [b.customer_id], db))!;
     const id = `${b.code}-${randomBytes(6).toString('hex')}`, https = config.SITE_URL.startsWith('https://');
     const order = await createOrder({ id, amount: due, note: `Booking ${b.code}`, customer: { id: b.customer_id, name: who.full_name, phone: who.phone },
       returnUrl: https ? `${config.SITE_URL}/pay/done` : undefined, notifyUrl: https ? `${config.SITE_URL}/api/v1/payments/cashfree` : undefined });
     await insert('payment_orders', { id, bookingId: b.id, amount: due, sessionId: order.payment_session_id }, db);
-    return { session_id: order.payment_session_id, mode, amount: due };
+    return { order_id: id, session_id: order.payment_session_id, mode, amount: due };
   });
 });
 route('post', '/customer/bookings/:id/pay/check', { tag: c, summary: 'Ask Cashfree whether the open payments of a booking went through', auth: 'customer', use: [limited] }, async ({ user, params, res }) => {
