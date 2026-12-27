@@ -13,7 +13,7 @@ const stores = async () => { const s = await getSettings(); return { customer: s
 
 route('get', '/public/apps/:app', { tag: 'Public', summary: 'Version, size and store link of an Android app' }, async ({ params }) => {
   const app = named(params.app), b = (await builds())[app];
-  return { storeUrl: (await stores())[app], build: b ? { version: b.version, bytes: b.bytes, builtAt: b.builtAt } : null };
+  return { storeUrl: (await stores())[app], build: b ? { version: b.version, versionCode: b.versionCode, bytes: b.bytes, builtAt: b.builtAt } : null };
 });
 route('get', '/public/apps/:app/download', { tag: 'Public', summary: 'Download an Android app' }, async ({ params, res }) => {
   const app = named(params.app), apk = (await builds())[app] && (await appFile(`${app}.apk`));

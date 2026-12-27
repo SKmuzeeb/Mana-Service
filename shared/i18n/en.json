@@ -1428,5 +1428,11 @@
  "A phone number or an email is needed.": "A phone number or an email is needed.",
  "This customer has not given a phone number yet.": "This customer has not given a phone number yet.",
  "Somebody else already signs in with this phone number or email. Change it on this profile first.": "Somebody else already signs in with this phone number or email. Change it on this profile first.",
- "They sign in with their email or phone number and this password. An old password stops working and their devices are signed out.": "They sign in with their email or phone number and this password. An old password stops working and their devices are signed out."
+ "They sign in with their email or phone number and this password. An old password stops working and their devices are signed out.": "They sign in with their email or phone number and this password. An old password stops working and their devices are signed out.",
+ "Update available": "Update available",
+ "Later": "Later",
+ "Downloading": "Downloading",
+ "A new version of Homiwell is ready. You stay signed in.": "A new version of Homiwell is ready. You stay signed in.",
+ "Your phone asks before it installs. The first time, turn on “Allow from this source”. At the end, tap Open.": "Your phone asks before it installs. The first time, turn on “Allow from this source”. At the end, tap Open.",
+ "The update could not be downloaded. Please check your internet and try again.": "The update could not be downloaded. Please check your internet and try again."
 }

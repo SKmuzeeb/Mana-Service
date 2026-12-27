@@ -24,6 +24,7 @@ class App : Application(), ReactApplication {
     super.onCreate()
     Alerts.channels(this)
     if (PUSH) FirebaseApp.initializeApp(this, FirebaseOptions.Builder().setProjectId(BuildConfig.FCM_PROJECT).setApplicationId(BuildConfig.FCM_APP_ID).setApiKey(BuildConfig.FCM_API_KEY).setGcmSenderId(BuildConfig.FCM_SENDER).build())
+    Thread { Updater.tidy(this) }.start()
     loadReactNative(this)
   }
 }

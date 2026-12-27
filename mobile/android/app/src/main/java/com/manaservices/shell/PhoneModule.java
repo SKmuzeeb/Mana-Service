@@ -76,6 +76,7 @@ public class PhoneModule extends ReactContextBaseJavaModule {
         for (Map.Entry<String, ?> e : kept().getAll().entrySet()) if (e.getValue() instanceof String && !e.getKey().equals(SECRET) && !e.getKey().startsWith(Vault.PREFIX)) first.put(e.getKey(), e.getValue());
         all.put("kept", first);
         all.put("app", BuildConfig.FLAVOR); all.put("applicationId", BuildConfig.APPLICATION_ID); all.put("version", BuildConfig.VERSION_NAME); all.put("site", BuildConfig.START_URL); all.put("test", BuildConfig.TEST_BUILD);
+        all.put("build", BuildConfig.VERSION_CODE); all.put("store", BuildConfig.STORE);
         return all;
     }
     @ReactMethod public void keep(String key, String value) {
@@ -146,6 +147,16 @@ public class PhoneModule extends ReactContextBaseJavaModule {
     private boolean start(Intent i) {
         Activity a = getReactApplicationContext().getCurrentActivity();
         try { if (a != null) a.startActivity(i); else c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return true; } catch (ActivityNotFoundException | SecurityException e) { return false; }
+    }
+    /** Fetches the new version, telling how far it is, and opens Android's install screen. */
+    @ReactMethod public void update(int build, int bytes, Promise done) {
+        if (BuildConfig.STORE) { done.resolve(false); return; }
+        new Thread(() -> {
+            try {
+                Updater.fetch(c, build, bytes, (p) -> { if (c.hasActiveReactInstance()) c.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter.class).emit("update", p); });
+                main.post(() -> done.resolve(start(Updater.install(c))));
+            } catch (java.io.IOException | RuntimeException e) { android.util.Log.w("Homiwell", "Update: " + e); done.resolve(false); }
+        }, "update").start();
     }
     /** A UPI or bank app that the payment page asks for. Only pages to view, never a named part of another app. */
     @ReactMethod public void openPayApp(String url, Promise done) {
