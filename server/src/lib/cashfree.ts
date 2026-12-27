@@ -25,6 +25,7 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown): Pr
 export const createOrder = (o: { id: string; amount: number; note: string; customer: { id: string; name: string; phone: string }; returnUrl?: string; notifyUrl?: string }) => call<CashfreeOrder>('POST', '/orders', {
   order_id: o.id, order_amount: o.amount, order_currency: 'INR', order_note: o.note,
   customer_details: { customer_id: o.customer.id, customer_name: o.customer.name.replace(/[^\p{L}\p{M} .]/gu, ' ').trim().slice(0, 100) || 'Customer', customer_phone: o.customer.phone },
+  order_expiry_time: new Date(Date.now() + 25 * 60_000).toISOString(),
   order_meta: { return_url: o.returnUrl, notify_url: o.notifyUrl },
 });
 export const getOrder = (id: string) => call<CashfreeOrder>('GET', `/orders/${encodeURIComponent(id)}`);

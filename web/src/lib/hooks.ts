@@ -28,7 +28,7 @@ export function useListState(defaults: Record<string, string> = {}) {
 export function useList<Row>(path: string, query: string, enabled = true) {
   return useQuery({ queryKey: [path, query], queryFn: () => api.page<Row>(path + query), placeholderData: keepPreviousData, enabled });
 }
-export function useGet<T = any>(path: string | null, options: { staleTime?: number } = {}) {
+export function useGet<T = any>(path: string | null, options: { staleTime?: number; refetchInterval?: number } = {}) {
   return useQuery({ queryKey: [path], queryFn: () => api.get<T>(path!), enabled: !!path, ...options });
 }
 /** Runs a change, shows the outcome, and refreshes everything on screen. */

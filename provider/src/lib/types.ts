@@ -9,4 +9,6 @@ export interface Job {
   id: string; code: string; status: string; paymentStatus: string; scheduledDate: string; startTime: string; endTime: string; address: string; customerNotes: string; customerName: string; price: number | null; discount: number; total: number | null;
   cancelReason: string | null; serviceName: string; place: string | null; service: { icon: string; thumbnailUrl: string | null };
 }
-export interface JobDetail extends Job { customer: { name: string; phone: string | null }; history: { event: string; from: string | null; to: string; at: string }[]; messages: Message[] }
+/** A job that is ringing. Who the customer is comes only after accepting. */
+export interface Offer { id: string; key: string; distanceKm: number | null; scheduledDate: string; startTime: string; endTime: string; total: number | null; serviceName: string; place: string | null }
+export interface JobDetail extends Job { /** Rupees the customer has already paid online. */ paid: number; customer: { name: string; phone: string | null }; history: { event: string; from: string | null; to: string; at: string }[]; messages: Message[] }

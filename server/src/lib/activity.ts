@@ -19,8 +19,27 @@ export function notifyTeam(permission: string, n: { type: string; title: string;
     SELECT u.id, $2, $3, $4, $5 FROM users u JOIN role_permissions rp ON rp.role_id = u.role_id AND rp.permission_key = $1
     WHERE u.is_active AND u.id IS DISTINCT FROM $6::uuid`, [permission, n.type, n.title, n.body ?? '', n.link ?? null, except ?? null]);
 }
-/** Notifies the app user behind a customer or provider, if they have an account. */
+/** Notifies the app user behind a customer or provider, if they have an account. Their phone shows it too. */
 export function notifyProfile(table: 'customers' | 'providers', id: string | null, n: { type: string; title: string; body?: string; link?: string }, db: Db = pool) {
-  return id ? db.query(`INSERT INTO notifications (user_id, type, title, body, link) SELECT user_id, $2, $3, $4, $5 FROM ${table} WHERE id = $1 AND user_id IS NOT NULL`,
+  return id ? db.query(`INSERT INTO notifications (user_id, type, title, body, link, push_due) SELECT user_id, $2, $3, $4, $5, true FROM ${table} WHERE id = $1 AND user_id IS NOT NULL`,
     [id, n.type, n.title, n.body ?? '', n.link ?? null]) : undefined;
+}
+
+const NEWS = {
+  accepted: {
+    en: ['Hurray! Your booking is accepted', '{name} accepted your booking {code}. We are coming soon!'],
+    te: ['హుర్రే! మీ బుకింగ్ అంగీకరించబడింది', '{name} మీ బుకింగ్ {code} అంగీకరించారు. మేము త్వరలో వస్తున్నాం!'],
+    hi: ['हुर्रे! आपकी बुकिंग स्वीकार हो गई', '{name} ने आपकी बुकिंग {code} स्वीकार कर ली है। हम जल्द आ रहे हैं!'],
+  },
+  unpaid: { en: ['Your booking was not completed', 'We did not get the advance for {code}, so nobody was sent. You can book again any time.'], te: ['మీ బుకింగ్ పూర్తి కాలేదు', '{code} అడ్వాన్స్ అందలేదు, కాబట్టి ఎవరినీ పంపలేదు. మీరు ఎప్పుడైనా మళ్లీ బుక్ చేయవచ్చు.'], hi: ['आपकी बुकिंग पूरी नहीं हुई', '{code} का एडवांस नहीं मिला, इसलिए किसी को नहीं भेजा गया। आप कभी भी फिर बुक कर सकते हैं।'] },
+  paid: { en: ['We received {amount} for {code}', ''], te: ['{code} కోసం {amount} అందింది', ''], hi: ['{code} के लिए {amount} मिल गए', ''] },
+  started: { en: ['Work has started', 'The work for {code} is under way.'], te: ['పని మొదలైంది', '{code} పని జరుగుతోంది.'], hi: ['काम शुरू हो गया', '{code} का काम चल रहा है।'] },
+  done: { en: ['Your job is done', 'Thank you for choosing Seva Connect. Tap to rate the work.'], te: ['మీ పని పూర్తయింది', 'సేవా కనెక్ట్‌ను ఎంచుకున్నందుకు ధన్యవాదాలు. రేటింగ్ ఇవ్వడానికి నొక్కండి.'], hi: ['आपका काम पूरा हो गया', 'सेवा कनेक्ट चुनने के लिए धन्यवाद। रेटिंग देने के लिए टैप करें।'] },
+} as const;
+/** The moments a customer waits for, in their own language. */
+export async function tellCustomer(b: Row, what: keyof typeof NEWS, words: Record<string, string>, db: Db = pool) {
+  const u = (await db.query('SELECT u.language FROM customers c JOIN users u ON u.id = c.user_id WHERE c.id = $1', [b.customer_id])).rows[0];
+  if (!u) return;
+  const [title, body] = (NEWS[what][u.language as 'en'] ?? NEWS[what].en).map((s) => s.replace(/\{(\w+)\}/g, (_, k) => ({ code: b.code, ...words })[k as 'code'] ?? '')) as [string, string];
+  await notifyProfile('customers', b.customer_id, { type: 'booking', title, body, link: b.id }, db);
 }

@@ -8,6 +8,7 @@ import { Menu } from '@/components/ui/overlays';
 import { useT } from '@/lib/i18n';
 import { cn, phoneText } from '@/lib/utils';
 import { inApp } from '@/public/get-app';
+import { PhoneLink } from '@/public/phone';
 import { LanguageMenu, Notifications } from '@/public/shell';
 import { useAuth } from '~/lib/auth';
 import { useConfig } from '~/lib/site';
@@ -54,6 +55,6 @@ export function Layout() {
   const focused = /^\/(services|book)\/[^/]+/.test(pathname);
   return <div className={cn('flex min-h-dvh flex-col', focused ? 'pb-24 lg:pb-0' : 'pb-16 md:pb-0')}>
     <a href="#main" className="sr-only z-50 rounded bg-white px-3 py-2 focus:not-sr-only focus:fixed focus:left-3 focus:top-3">{t('Skip to content')}</a>
-    <Header /><main id="main" className="flex-1"><Suspense fallback={<BrandLoader />}><Outlet /></Suspense></main><Footer />{!focused && <TabBar />}
+    <Header /><main id="main" className="flex-1"><Suspense fallback={<BrandLoader />}><Outlet /></Suspense></main><Footer />{!focused && <TabBar />}<PhoneLink />
   </div>;
 }

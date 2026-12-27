@@ -139,10 +139,18 @@ async function join(type: 'customer' | 'provider', g: GoogleUser, body: z.infer<
     return startSession(u, req, res, db, type);
   });
 }
+/** Our office added this provider with this email, and Google has just proved that it is theirs. So they get that profile and its approval. */
+const adopt = (g: GoogleUser) => tx(async (db) => {
+  const found = await rows('SELECT id, full_name, phone FROM providers WHERE user_id IS NULL AND lower(email) = $1 FOR UPDATE', [g.email], db);
+  if (found.length !== 1 || (await one(`SELECT 1 FROM users WHERE user_type = 'provider' AND (phone = $1 OR lower(email) = $2)`, [found[0]!.phone, g.email], db))) return undefined;
+  const u = await insert('users', { userType: 'provider', googleSub: g.sub, fullName: found[0]!.full_name, phone: found[0]!.phone, email: g.email }, db);
+  await update('providers', found[0]!.id, { userId: u.id }, db);
+  return u;
+});
 for (const [path, type] of [['site', 'customer'], ['partner', 'provider']] as const) {
   route('post', `/auth/${path}/google`, { tag: 'Auth', summary: `Sign-in with Google on the ${type} website. Answers \`needsPhone\` when there is no account yet.`, use: [strict], body: z.object({ proof }) }, async ({ body, req, res }) => {
     const g = await whoIs(type, body.proof);
-    const u = await one('SELECT * FROM users WHERE user_type = $1 AND google_sub = $2', [type, g.sub]);
+    const u = (await one('SELECT * FROM users WHERE user_type = $1 AND google_sub = $2', [type, g.sub])) ?? (type === 'provider' ? await adopt(g) : undefined);
     res.locals.ok = true;
     if (!u) return { needsPhone: true, name: g.name, email: g.email };
     if (!u.is_active) throw forbidden('This account has been deactivated. Contact your administrator.');

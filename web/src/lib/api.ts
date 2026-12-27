@@ -16,10 +16,18 @@ export interface Paged<T> { data: T[]; meta: { page: number; pageSize: number; t
 let refreshing: Promise<boolean> | null = null;
 /** The refresh token is an httpOnly cookie, so scripts never see it. The access token lives only in memory. */
 export function refresh() {
-  refreshing ??= fetch(`${BASE}${authPath}/refresh`, { method: 'POST', credentials: 'same-origin' })
-    .then(async (r) => { if (!r.ok) { token = null; return false; } token = (await r.json()).data.accessToken; return true; })
-    .finally(() => { refreshing = null; });
+  refreshing ??= renew().finally(() => { refreshing = null; });
   return refreshing;
+}
+/** False only when the server says the session is over. While it is restarting or out of reach we try again, so nobody is signed out by that. */
+async function renew(): Promise<boolean> {
+  for (let n = 0; ; n++) {
+    const r = await fetch(`${BASE}${authPath}/refresh`, { method: 'POST', credentials: 'same-origin' }).catch(() => null);
+    if (r?.ok) { token = (await r.json()).data.accessToken; return true; }
+    if (r && r.status < 500 && r.status !== 429) { token = null; return false; }
+    if (n === 4) throw new ApiError(r?.status ?? 0, 'offline', 'Cannot reach the server. Check your connection and try again.');
+    await new Promise((ok) => setTimeout(ok, 1000 * (n + 1)));
+  }
 }
 async function send(method: string, path: string, body?: unknown, retry = true): Promise<Response> {
   const form = body instanceof FormData;

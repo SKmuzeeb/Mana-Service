@@ -14,10 +14,10 @@ export interface Service extends Card {
 export interface Promotion { id: string; name: string; description: string; bannerUrl: string | null; discountType: string | null; discountValue: number | null; maxDiscount: number | null; minOrder: number; endsAt: string; allServices: boolean; serviceIds: string[] }
 export interface Booking {
   id: string; code: string; status: string; paymentStatus: string; scheduledDate: string; startTime: string; endTime: string; address: string; customerNotes: string; price: number | null; discount: number; total: number | null;
-  cancelReason: string | null; cancellationFee: number; createdAt: string; serviceId: string; serviceName: string; place: string | null; service: { slug: string; thumbnailUrl: string | null; icon: string; published: boolean };
+  cancelReason: string | null; cancellationFee: number; /** Asked online to book. Part of the total. */ advance: number; advanceWaiting: boolean; createdAt: string; serviceId: string; serviceName: string; place: string | null; service: { slug: string; thumbnailUrl: string | null; icon: string; published: boolean };
 }
 export interface BookingDetail extends Booking {
-  /** Rupees that can be paid online now. 0 when nothing is due or online payment is off. */ payNow: number;
+  /** Rupees that can be paid online now. 0 when nothing is due or online payment is off. */ payNow: number; /** Rupees paid so far. */ paid: number; /** Phones of nearby providers are ringing. */ calling: boolean;
   provider: { name: string; photoUrl: string | null; ratingAvg: number; phone: string | null } | null; reviewed: boolean; canCancel: boolean; cancelFee: number; canReschedule: boolean;
   review: { rating: number; comment: string; adminResponse: string | null } | null; issues: { id: string; subject: string; status: string; resolution: string | null }[];
   history: { event: string; from: string | null; to: string; at: string }[]; messages: { id: string; senderType: string; senderName: string; body: string; createdAt: string }[];

@@ -30,8 +30,13 @@ for (const app of APPS) {
   if (store && !urls[app].startsWith('https://')) { console.error('Google Play needs the real websites. Run: npm run apps:store -- prod'); process.exit(1); }
   console.log(`${app}: opens ${urls[app]}`);
 }
+// The connection to Firebase, kept out of the public code. Both apps still work without it, but cannot ring on a locked phone.
+const fcmFile = join(here, '../deploy/private/firebase.json');
+const fcm = existsSync(fcmFile) ? (JSON.parse(readFileSync(fcmFile, 'utf8')) as { project: string; apiKey: string; sender: string; customer: string; provider: string }) : null;
+if (!fcm) console.warn('deploy/private/firebase.json is missing, so these apps cannot ring on a locked phone.');
+const push = fcm ? [`-PfcmProject=${fcm.project}`, `-PfcmApiKey=${fcm.apiKey}`, `-PfcmSender=${fcm.sender}`, `-PfcmApp_customer=${fcm.customer}`, `-PfcmApp_provider=${fcm.provider}`] : [];
 const tasks = store ? ['bundleCustomerRelease', 'bundleProviderRelease'] : ['assembleCustomerRelease', 'assembleProviderRelease'];
-const r = spawnSync(win ? 'cmd.exe' : join(here, 'gradlew'), [...(win ? ['/c', join(here, 'gradlew.bat')] : []), ...tasks, `-PcustomerUrl=${urls.customer}`, `-PproviderUrl=${urls.provider}`, `-PbuildNumber=${buildNumber}`, '--console=plain', '-q'], { cwd: here, stdio: 'inherit' });
+const r = spawnSync(win ? 'cmd.exe' : join(here, 'gradlew'), [...(win ? ['/c', join(here, 'gradlew.bat')] : []), ...tasks, `-PcustomerUrl=${urls.customer}`, `-PproviderUrl=${urls.provider}`, `-PbuildNumber=${buildNumber}`, ...push, '--console=plain', '-q'], { cwd: here, stdio: 'inherit' });
 if (r.status) process.exit(r.status);
 if (store) { for (const app of APPS) console.log(`Upload to Google Play: android/app/build/outputs/bundle/${app}Release/app-${app}-release.aab`); process.exit(); }
 

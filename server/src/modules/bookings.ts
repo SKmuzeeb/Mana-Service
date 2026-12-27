@@ -5,6 +5,7 @@ import { notFound } from '../errors.ts';
 import { csvList, isoDate, limit, listQuery, optText, orderBy, Page, route, text, time, uuid } from '../http.ts';
 import { audit, notifyProfile } from '../lib/activity.ts';
 import { assignProvider, BOOKING_STATUSES, candidates, createBooking, findDiscount, quote, recordPayment, rescheduleBooking, setBookingStatus, setPrice, TRANSITIONS, type Actor, type BookingStatus } from '../lib/booking.ts';
+import { ringSoon } from '../lib/offers.ts';
 import { sendCsv } from '../lib/csv.ts';
 import { nameOf, placeOf } from '../lib/i18n.ts';
 
@@ -28,7 +29,8 @@ export async function bookingDetail(id: string, db?: Db) {
     (SELECT coalesce(jsonb_agg(to_jsonb(h) ORDER BY h.id), '[]') FROM booking_status_history h WHERE h.booking_id = b.id) history,
     (SELECT coalesce(jsonb_agg(to_jsonb(m) ORDER BY m.created_at), '[]') FROM booking_messages m WHERE m.booking_id = b.id) messages,
     (SELECT coalesce(jsonb_agg(to_jsonb(y) ORDER BY y.created_at), '[]') FROM payments y WHERE y.booking_id = b.id) payments,
-    (SELECT to_jsonb(r) FROM reviews r WHERE r.booking_id = b.id) review
+    (SELECT to_jsonb(r) FROM reviews r WHERE r.booking_id = b.id) review,
+    (SELECT coalesce(jsonb_agg(jsonb_build_object('id', o.id, 'provider_id', o.provider_id, 'name', op.full_name, 'status', o.status, 'distance_km', o.distance_km, 'created_at', o.created_at) ORDER BY o.created_at, o.distance_km), '[]') FROM job_offers o JOIN providers op ON op.id = o.provider_id WHERE o.booking_id = b.id) offers
     ${from} JOIN services s ON s.id = b.service_id JOIN service_categories k ON k.id = s.category_id LEFT JOIN pricing_configurations pc ON pc.service_id = s.id LEFT JOIN promotions pr ON pr.id = b.promotion_id LEFT JOIN coupons cp ON cp.id = b.coupon_id WHERE b.id = $1`, [id], db);
   if (!b) throw notFound('Booking');
   return { ...b, next_statuses: TRANSITIONS[b.status as BookingStatus].filter((s) => s !== 'provider_assigned') };
@@ -39,7 +41,7 @@ const act = (id: string, user: AuthUser, summary: string, fn: (db: Db, actor: Ac
   const b = await bookingDetail(id, db);
   await audit(user, 'update', 'booking', id, `${(b as any).code}: ${summary}`, undefined, db);
   return b;
-});
+}).then((b) => { ringSoon(); return b; });
 
 route('get', '/admin/bookings', { tag, summary: 'List bookings', auth: 'admin', perm: 'bookings.view', query }, async ({ query: q }) => {
   const w = filters(q);
@@ -58,7 +60,7 @@ route('post', '/admin/bookings', { tag, summary: 'Create a booking for a custome
   const x = await createBooking(db, b, actorOf(user));
   await audit(user, 'create', 'booking', x.id, `Created booking ${x.code}`, undefined, db);
   return bookingDetail(x.id, db);
-}));
+}).then((x) => { ringSoon(); return x; }));
 route('post', '/admin/bookings/quote', { tag, summary: 'Price and discount preview before booking', auth: 'admin', perm: 'bookings.manage', body: z.object({ serviceId: uuid, customerId: uuid.nullish(), hours: z.number().nullish(), couponCode: z.string().nullish(), price: z.number().min(0).nullish() }) }, ({ body: b, res }) => tx(async (db) => {
   const price = b.price ?? quote(await one('SELECT * FROM pricing_configurations WHERE service_id = $1', [b.serviceId], db), b.hours);
   const offer = await findDiscount(db, b.serviceId, b.customerId ?? null, price, b.couponCode);
