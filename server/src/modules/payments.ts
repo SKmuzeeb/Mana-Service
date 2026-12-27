@@ -6,11 +6,12 @@ import { z } from 'zod';
 import { config } from '../config.ts';
 import { insert, one, rows, tx } from '../db.ts';
 import { AppError, conflict, notFound } from '../errors.ts';
-import { route } from '../http.ts';
+import { phone, route } from '../http.ts';
 import { notifyTeam, tellCustomer } from '../lib/activity.ts';
 import { amountDue, lock, dropUnpaid, recordPayment, type Actor } from '../lib/booking.ts';
 import { cashfreeOn, createOrder, getOrder, getPayments, signatureValid } from '../lib/cashfree.ts';
 import { ringSoon } from '../lib/offers.ts';
+import { phoneForPaying } from '../lib/customer.ts';
 import { getSettings } from '../lib/settings.ts';
 import { logger } from '../logger.ts';
 
@@ -53,9 +54,10 @@ export async function clearUnpaid() {
 }
 const own = async (id: string, customerId: string | null) => { if (!(await one('SELECT 1 FROM bookings WHERE id = $1 AND customer_id = $2', [id, customerId]))) throw notFound('Booking'); };
 
-route('post', '/customer/bookings/:id/pay', { tag: c, summary: 'Start an online payment for what is due. Open Cashfree checkout with the session it returns.', auth: 'customer', use: [limited] }, async ({ user, params, res }) => {
+route('post', '/customer/bookings/:id/pay', { tag: c, summary: 'Start an online payment for what is due. Open Cashfree checkout with the session it returns.', auth: 'customer', use: [limited], body: z.object({ phone: phone.nullish() }) }, async ({ user, params, body, res }) => {
   await own(params.id!, user.profileId);
   if (!(await payOnline())) throw conflict('Online payment is not available');
+  await tx((db) => phoneForPaying(user, body.phone, db));
   await settleAll(params.id!); // an earlier try may have gone through
   res.locals.ok = true;
   return tx(async (db) => {

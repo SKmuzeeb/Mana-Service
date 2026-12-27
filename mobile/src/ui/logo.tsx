@@ -8,5 +8,6 @@ import { C, row } from './theme';
 
 /** Our house and handshake in one colour. */
 export const LogoMark = ({ size = 24, color = C.goldInk }: { size?: number; color?: string }) => <Svg viewBox={PIN} width={(size * MARK_W) / HEIGHT} height={size}>{Object.entries(pin).map(([k, s]) => <Path key={k} fillRule="evenodd" fill={color} d={s.d} />)}</Svg>;
-export const LogoTile = ({ size = 40 }: { size?: number }) => <View style={{ width: size, height: size, borderRadius: size * 0.36, backgroundColor: C.gold, alignItems: 'center', justifyContent: 'center' }}><LogoMark size={size * 0.68} /></View>;
+/** In gold, straight on the dark blue. */
+export const LogoTile = ({ size = 40 }: { size?: number }) => <LogoMark size={size} color={C.goldBright} />;
 export const Brand = () => { const t = useT(); return <View accessible accessibilityLabel="Homiwell" style={[row, { gap: 8 }]}><LogoTile /><View><T s="title" w="bold" color={C.white} style={{ lineHeight: 23 }}>Homiwell</T><T s="tiny" w="semi" color={C.gold} style={{ textTransform: 'uppercase', letterSpacing: 0.4 }}>{t(isProvider ? 'For professionals' : 'Home concierge')}</T></View></View>; };

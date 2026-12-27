@@ -42,7 +42,7 @@ export function Notifications({ to, empty }: { to: string; empty: string }) {
   const fresh = data?.filter((n) => !n.readAt).length ?? 0;
   const toggle = (o: boolean) => { set(o); if (!o && fresh) api.post(`/${audience}/notifications/read`).then(() => refetch()).catch(() => {}); };
   return <Popover open={open} onOpenChange={toggle} className="w-[min(22rem,calc(100vw-2rem))]" trigger={
-    <Button variant="ghost" size="icon" className="relative" aria-label={fresh ? t('{n} new notifications', { n: fresh }) : t('Notifications')}><Bell />{fresh > 0 && <span className="absolute right-2.5 top-2.5 size-2 rounded-full bg-brand ring-2 ring-white" />}</Button>}>
+    <Button variant="ghost" size="icon" className="relative" aria-label={fresh ? t('{n} new notifications', { n: fresh }) : t('Notifications')}><Bell />{fresh > 0 && <span className="absolute right-2.5 top-2.5 size-2 rounded-full bg-gold ring-2 ring-brand" />}</Button>}>
     <p className="border-b px-4 py-3 text-sm font-semibold">{t('Notifications')}</p>
     <ul className="max-h-96 overflow-y-auto">{data?.length ? data.map((n) => <li key={n.id} className="border-b last:border-0"><button type="button" disabled={!n.link} onClick={() => { toggle(false); go(`${to}/${n.link}`); }} className="flex w-full gap-3 px-4 py-3 text-left enabled:hover:bg-canvas">
       <span className={cn('mt-2 size-1.5 shrink-0 rounded-full', n.readAt ? 'bg-transparent' : 'bg-brand')} /><span className="min-w-0"><span className="block text-sm font-medium">{n.title}</span>{n.body && <span className="mt-0.5 line-clamp-2 block text-xs text-muted">{n.body}</span>}<span className="mt-1 block text-2xs text-muted">{ago(n.createdAt)}</span></span></button></li>)
@@ -64,6 +64,6 @@ function Opened() { useSplash(useSession().ready); return null; }
 /** Starts a public website with everything the shared components need around it. */
 export function start(audience: Audience, app: ReactNode) {
   createRoot(document.getElementById('root')!).render(<StrictMode><QueryClientProvider client={queries}><I18nProvider><SessionProvider audience={audience}><TooltipProvider><ConfirmProvider>
-    <Opened />{app}<Toaster position="top-center" toastOptions={{ style: { fontFamily: 'inherit', borderRadius: 10, borderColor: '#e7ede8' } }} />
+    <Opened />{app}<Toaster position="top-center" toastOptions={{ style: { fontFamily: 'inherit', borderRadius: 10, borderColor: '#e5e0d7' } }} />
   </ConfirmProvider></TooltipProvider></SessionProvider></I18nProvider></QueryClientProvider></StrictMode>);
 }

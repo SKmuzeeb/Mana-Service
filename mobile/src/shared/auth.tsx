@@ -3,7 +3,7 @@ import { Image, Linking, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { phoneText } from '../lib/format';
-import { cleanPhone, need, phoneError, useConfig, useEndless, useForm } from '../lib/hooks';
+import { cleanPhone, emailError, loginError, need, phoneError, useConfig, useEndless, useForm } from '../lib/hooks';
 import { useI18n, useT } from '../lib/i18n';
 import { isProvider } from '../lib/phone';
 import { api, audience } from '../lib/api';
@@ -50,7 +50,7 @@ const G = () => <Svg viewBox="0 0 48 48" width={20} height={20}><Path fill="#EA4
 function Google({ note }: { note?: boolean }) {
   const t = useT(), s = useSession(), c = useConfig();
   if (!c?.googleClientId) return null;
-  return <View style={{ gap: 20 }}><View style={[row, { gap: 16 }]}><View style={{ flex: 1, height: 1, backgroundColor: C.line }} /><T s="small" color={C.soft}>{t('or')}</T><View style={{ flex: 1, height: 1, backgroundColor: C.line }} /></View><View style={{ gap: 8 }}><Button kind="line" lead={<G />} busy={s.googleBusy} onPress={() => void s.google()}>{t('Continue with Google')}</Button>{note && <T s="small" center color={C.soft}>{t('First time with Google? We will also ask your name, mobile number, and place.')}</T>}{!!s.googleError && <Notice tone="red">{t(s.googleError)}</Notice>}</View></View>;
+  return <View style={{ gap: 20 }}><View style={[row, { gap: 16 }]}><View style={{ flex: 1, height: 1, backgroundColor: C.line }} /><T s="small" color={C.soft}>{t('or')}</T><View style={{ flex: 1, height: 1, backgroundColor: C.line }} /></View><View style={{ gap: 8 }}><Button kind="line" lead={<G />} busy={s.googleBusy} onPress={() => void s.google(c.googleClientId!)}>{t('Continue with Google')}</Button>{note && <T s="small" center color={C.soft}>{t('First time with Google? We will also ask your name, mobile number, and place.')}</T>}{!!s.googleError && <Notice tone="red">{t(s.googleError)}</Notice>}</View></View>;
 }
 const Other = ({ ask, act, onPress }: { ask: string; act: string; onPress: () => void }) => <Pressable accessibilityRole="button" onPress={onPress} style={{ marginTop: 'auto', minHeight: 56, justifyContent: 'center' }}><T center color={C.soft}>{ask}  <T w="semi" color={C.navy}>{act}</T></T></Pressable>;
 /** Signed in: close these pages and go back to what they were doing. */
@@ -99,10 +99,10 @@ export function Reset() {
 }
 export function SignIn() {
   const t = useT(), nav = useGo(), s = useSession(), c = useConfig(); useLeave();
-  const f = useForm({ phone: '', password: '' }, (v) => ({ phone: phoneError(v.phone), password: need(v.password, 'Enter your password') }), (v) => s.signIn(cleanPhone(v.phone), v.password));
+  const f = useForm({ login: '', password: '' }, (v) => ({ login: loginError(v.login), password: need(v.password, 'Enter your password') }), (v) => s.signIn(v.login, v.password));
   if (s.newcomer) return <Newcomer />;
   return <Frame over={t(isProvider ? 'Homiwell for professionals' : 'Member access')} title={t('Sign in')} sub={t('Welcome back to Homiwell')} below={<><Google /><Other ask={t('New to Homiwell?')} act={t(isProvider ? 'Apply to work with us' : 'Create account')} onPress={() => nav.navigate('SignUp')} /></>}>
-    <Input name="Mobile number" placeholder="98480 12345" before="+91" keyboardType="phone-pad" autoComplete="tel" maxLength={14} value={f.v.phone} onChangeText={f.put('phone')} error={f.errors.phone} />
+    <Input name="Email or mobile number" placeholder="name@example.com" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="username" maxLength={254} value={f.v.login} onChangeText={f.put('login')} error={f.errors.login} />
     <Input name="Password" placeholder={t('Enter your password')} secret autoCapitalize="none" autoComplete="current-password" value={f.v.password} onChangeText={f.put('password')} error={f.errors.password} onSubmitEditing={() => void f.submit()} returnKeyType="go" />
     {!!f.error && <Notice tone="red">{t(f.error)}</Notice>}
     {c?.resetCodes ? <Pressable accessibilityRole="button" hitSlop={10} onPress={() => nav.navigate('Reset')} style={{ alignSelf: 'flex-end' }}><T s="small" w="semi" color={C.navy}>{t('Forgot your password?')}</T></Pressable> : <CallUs ask="Forgot your password?" />}
@@ -111,12 +111,13 @@ export function SignIn() {
 }
 export function SignUp() {
   const { t, lang } = useI18n(), nav = useGo(), s = useSession(); useLeave();
-  const f = useForm({ fullName: '', phone: '', password: '', locationId: null as Ref | null, experienceYears: '' }, (v) => ({ fullName: need(v.fullName, 'Enter your name'), phone: phoneError(v.phone), password: passwordError(v.password), locationId: isProvider && !v.locationId ? 'Choose your village, town or city' : undefined, experienceYears: /^\d{0,2}$/.test(v.experienceYears) && Number(v.experienceYears) <= 70 ? undefined : 'Enter 70 or less' }),
-    (v) => s.signUp({ fullName: v.fullName.trim(), phone: cleanPhone(v.phone), password: v.password, locationId: v.locationId?.id ?? null, language: lang, ...(isProvider ? { experienceYears: Number(v.experienceYears || 0) } : {}) }));
+  const f = useForm({ fullName: '', email: '', phone: '', password: '', locationId: null as Ref | null, experienceYears: '' }, (v) => ({ fullName: need(v.fullName, 'Enter your name'), email: need(v.email, 'Enter your email address') ?? emailError(v.email), phone: isProvider ? phoneError(v.phone) : undefined, password: passwordError(v.password), locationId: isProvider && !v.locationId ? 'Choose your village, town or city' : undefined, experienceYears: /^\d{0,2}$/.test(v.experienceYears) && Number(v.experienceYears) <= 70 ? undefined : 'Enter 70 or less' }),
+    (v) => s.signUp({ fullName: v.fullName.trim(), email: v.email.trim(), password: v.password, locationId: v.locationId?.id ?? null, language: lang, ...(isProvider ? { phone: cleanPhone(v.phone), experienceYears: Number(v.experienceYears || 0) } : {}) }));
   if (s.newcomer) return <Newcomer />;
-  return <Frame over={t(isProvider ? 'Work with Homiwell' : 'Join Homiwell')} title={t(isProvider ? 'Apply to work with us' : 'Create account')} sub={t(isProvider ? 'Our office checks your details and calls you.' : 'No SMS code needed')} below={<><Google note /><Other ask={t('Already have an account?')} act={t('Sign in')} onPress={() => nav.navigate('SignIn')} /></>}>
+  return <Frame over={t(isProvider ? 'Work with Homiwell' : 'Join Homiwell')} title={t(isProvider ? 'Apply to work with us' : 'Create account')} sub={t(isProvider ? 'Our office checks your details and calls you.' : 'With your email and a password')} below={<><Google note={isProvider} /><Other ask={t('Already have an account?')} act={t('Sign in')} onPress={() => nav.navigate('SignIn')} /></>}>
     <Input name="Full name" placeholder="Ananya Reddy" autoComplete="name" autoCapitalize="words" maxLength={100} value={f.v.fullName} onChangeText={f.put('fullName')} error={f.errors.fullName} />
-    <Input name="Mobile number" placeholder="98480 12345" before="+91" keyboardType="phone-pad" autoComplete="tel" maxLength={14} value={f.v.phone} onChangeText={f.put('phone')} error={f.errors.phone} />
+    <Input name="Email" placeholder="name@example.com" hint="You sign in with this." keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email" maxLength={254} value={f.v.email} onChangeText={f.put('email')} error={f.errors.email} />
+    {isProvider && <Input name="Mobile number" placeholder="98480 12345" before="+91" keyboardType="phone-pad" autoComplete="tel" maxLength={14} value={f.v.phone} onChangeText={f.put('phone')} error={f.errors.phone} />}
     <Input name="Password" placeholder={t('Create a password')} secret autoCapitalize="none" autoComplete="new-password" hint="10+ characters, with at least a letter and a number." value={f.v.password} onChangeText={f.put('password')} error={f.errors.password} />
     <PlacePick boxes value={f.v.locationId} onChange={f.put('locationId')} error={f.errors.locationId} />
     {isProvider && <Input name="Years of experience" keyboardType="number-pad" maxLength={2} value={f.v.experienceYears} onChangeText={f.put('experienceYears')} error={f.errors.experienceYears} />}
@@ -124,7 +125,7 @@ export function SignUp() {
     <Button next busy={f.busy} onPress={() => void f.submit()}>{t(isProvider ? 'Send application' : 'Create account')}</Button>
   </Frame>;
 }
-/** First visit with Google. The phone number is still needed, because customer and provider call each other. */
+/** First visit of a provider with Google. The phone number is still needed, because the office and customers call them. */
 function Newcomer() {
   const { t, lang } = useI18n(), s = useSession(), n = s.newcomer!;
   const f = useForm({ fullName: n.name, phone: '', locationId: null as Ref | null, experienceYears: '' }, (v) => ({ fullName: need(v.fullName, 'Enter your name'), phone: phoneError(v.phone), locationId: isProvider && !v.locationId ? 'Choose your village, town or city' : undefined }),
@@ -136,6 +137,6 @@ function Newcomer() {
     {isProvider && <Input name="Years of experience" keyboardType="number-pad" maxLength={2} value={f.v.experienceYears} onChangeText={f.put('experienceYears')} />}
     {!!f.error && <Notice tone="red">{t(f.error)}</Notice>}
     <Button next busy={f.busy} onPress={() => void f.submit()}>{t(isProvider ? 'Send application' : 'Create account')}</Button>
-    <Button kind="plain" onPress={s.dropNewcomer}>{t('Use a phone number and password')}</Button>
+    <Button kind="plain" onPress={s.dropNewcomer}>{t('Use an email and password')}</Button>
   </Frame>;
 }

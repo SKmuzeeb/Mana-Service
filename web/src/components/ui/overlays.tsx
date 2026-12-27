@@ -34,7 +34,7 @@ export function Menu({ trigger, items, align = 'end', header }: { trigger: React
   const shown = items.filter((i) => !i.hidden);
   if (!shown.length) return null;
   return <M.Root modal={false}><M.Trigger asChild onClick={(e) => e.stopPropagation()}>{trigger}</M.Trigger><M.Portal><M.Content align={align} sideOffset={6} collisionPadding={12} onClick={(e) => e.stopPropagation()} className="z-60 min-w-48 rounded-[10px] border bg-white p-1 shadow-pop animate-in fade-in-0 zoom-in-98">
-    {header}{shown.map((i) => <div key={i.label}>{i.separated && <M.Separator className="my-1 h-px bg-line" />}<M.Item onSelect={i.onSelect} className={cn('flex cursor-pointer select-none items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm outline-none data-[highlighted]:bg-[#eff4f0] [&_svg]:size-4 [&_svg]:text-muted', i.danger && 'text-danger data-[highlighted]:bg-danger-soft [&_svg]:text-danger', i.checked && 'font-medium text-brand')}>{i.icon}{i.label}</M.Item></div>)}
+    {header}{shown.map((i) => <div key={i.label}>{i.separated && <M.Separator className="my-1 h-px bg-line" />}<M.Item onSelect={i.onSelect} className={cn('flex cursor-pointer select-none items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm outline-none data-[highlighted]:bg-hover [&_svg]:size-4 [&_svg]:text-muted', i.danger && 'text-danger data-[highlighted]:bg-danger-soft [&_svg]:text-danger', i.checked && 'font-medium text-brand')}>{i.icon}{i.label}</M.Item></div>)}
   </M.Content></M.Portal></M.Root>;
 }
 export const TooltipProvider = ({ children }: { children: ReactNode }) => <T.Provider delayDuration={250}>{children}</T.Provider>;

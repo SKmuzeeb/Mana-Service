@@ -19,10 +19,11 @@ html:not(:lang(te)):not(:lang(hi)) #splash p:lang(en),html:lang(te) #splash p:la
 @media (prefers-reduced-motion:reduce){.brand-loader i::after,.brand-loader .logo-left,.brand-loader .logo-right{animation:none}}`;
 
 /** Puts the logo and message in the page itself, so they show before any script has loaded. `lib/splash.ts` takes them away. */
-export const splash = (base = '/'): Plugin => ({
+const NAVY = "#splash{background:#f8f6f2}.brand-loader path{fill:#0f1e3a}.brand-loader .logo-roof,.brand-loader .logo-left,.brand-loader .logo-right{fill:#855234}.brand-loader p{color:#0f1e3a}.brand-loader i{background:#ddd8ce}.brand-loader i::after{background:#855234}";
+export const splash = (base = '/', navy = false): Plugin => ({
   name: 'seva-splash',
   configResolved: (c) => { base = c.base; },
   transformIndexHtml: (html) => html
-    .replace('</head>', `<script src="${base}boot.js"></script><style>${css}</style></head>`)
+    .replace('</head>', `<script src="${base}boot.js"></script><style>${css}${navy ? NAVY : ''}</style></head>`)
     .replace('<body>', `<body><div id="splash" class="brand-loader" role="status">${logoSvg('s-')}<p lang="en">We make your home happy</p><p lang="te">మీ ఇంటిని ఆనందంగా ఉంచుతాం</p><p lang="hi">हम आपके घर को खुशहाल बनाते हैं</p><i></i></div>`),
 });

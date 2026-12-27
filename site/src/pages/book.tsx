@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { LocateFixed, Minus, Plus, SearchX, Tag, X } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { FormProvider } from 'react-hook-form';
 import { Link, useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
@@ -16,13 +16,14 @@ import { useApiForm, useGet } from '@/lib/hooks';
 import { useI18n } from '@/lib/i18n';
 import type { Ref } from '@/lib/types';
 import { clock, inr, price, weekdayDate } from '@/lib/utils';
+import { phone } from '@/public/sign-in';
 import { When } from '~/components/when';
 import { useAuth } from '~/lib/auth';
 import { usePlace, useTitle, useWhere } from '~/lib/site';
 import type { Me, Service } from '~/lib/types';
 import { PriceNote } from './service';
 
-interface Form { scheduledDate: string; startTime: string; hours: number | null; locationId: Ref | null; address: string; landmark: string; altPhone: string; notes: string; keep: boolean }
+interface Form { scheduledDate: string; startTime: string; hours: number | null; locationId: Ref | null; address: string; landmark: string; phone: string; altPhone: string; notes: string; keep: boolean }
 interface Quote { price: number | null; discount: number; total: number | null; offer: string | null; advance: number }
 const Part = ({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) => <section className="rounded-panel border p-5 sm:p-6"><h2 className="text-lg font-semibold">{title}</h2>{hint && <p className="mt-1 text-sm text-muted">{hint}</p>}<div className="mt-5 space-y-4">{children}</div></section>;
 
@@ -39,7 +40,10 @@ function BookForm({ s }: { s: Service }) {
   const { t } = useI18n(), { user, setUser } = useAuth(), { place } = usePlace(), go = useNavigate(), where = useWhere();
   const home = s.serviceType === 'home', asks = (k: string) => s.requiredCustomerInfo.includes(k), hourly = s.pricing?.model === 'hourly', min = Math.max(1, s.pricing?.minimumHours ?? 1);
   const saved: Ref | null = user!.locationId ? { id: user!.locationId, name: user!.place?.split(', ')[0] ?? '' } : null;
+  // Kept from the first look, so the box does not vanish while they type or right after booking.
+  const [noPhone] = useState(!user!.phone), mustPay = useRef(false);
   const schema = z.object({
+    phone: noPhone ? z.string().refine((x) => x.trim() || !mustPay.current, 'Add your mobile number before you pay').refine((x) => !x.trim() || phone.safeParse(x).success, 'Enter a 10-digit Indian mobile number') : z.any(),
     scheduledDate: z.string().min(1, 'Choose a date'), startTime: z.string().min(1, 'Choose a time'), hours: z.any(), keep: z.boolean(),
     locationId: home ? z.any().refine((v) => v?.id, 'Choose your village, town or city') : z.any(),
     address: home ? z.string().trim().min(5, 'Enter your house number and street').max(200, 'Keep this under 200 characters') : z.string(),
@@ -50,13 +54,14 @@ function BookForm({ s }: { s: Service }) {
   const [code, setCode] = useState(''), [coupon, setCoupon] = useState(''), [couponError, setCouponError] = useState(''), [checking, setChecking] = useState(false);
   const [spot, setSpot] = useState<{ latitude: number; longitude: number } | null>(null), [finding, setFinding] = useState(false);
   const locate = () => { setFinding(true); navigator.geolocation.getCurrentPosition((p) => { setSpot({ latitude: p.coords.latitude, longitude: p.coords.longitude }); setFinding(false); }, () => { setFinding(false); toast.error(t('Your phone could not find where you are. Turn on location and try again.')); }, { enableHighAccuracy: true, timeout: 20_000 }); };
-  const { form, onSubmit, pending } = useApiForm<Form>(schema, { scheduledDate: '', startTime: '', hours: hourly ? min : null, locationId: place ?? saved, address: user!.address ?? '', landmark: '', altPhone: '', notes: '', keep: !user!.address }, async (v) => {
+  const { form, onSubmit, pending } = useApiForm<Form>(schema, { scheduledDate: '', startTime: '', hours: hourly ? min : null, locationId: place ?? saved, address: user!.address ?? '', landmark: '', phone: '', altPhone: '', notes: '', keep: !user!.address }, async (v) => {
     const address = home ? [v.address.trim(), v.landmark.trim() && `Near ${v.landmark.trim().replace(/^near\s+/i, '')}`].filter(Boolean).join(', ') : '';
     const customerNotes = [v.notes.trim(), v.altPhone.trim() && `Alternate phone: ${v.altPhone.trim()}`, asks('preferred_language') && `Preferred language: ${{ te: 'Telugu', hi: 'Hindi' }[document.documentElement.lang] ?? 'English'}`].filter(Boolean).join('\n');
     try {
-      const b = await api.post<{ id: string; advance: number }>('/customer/bookings', { serviceId: s.id, scheduledDate: v.scheduledDate, startTime: v.startTime, hours: v.hours, locationId: home ? v.locationId!.id : null, address, customerNotes, couponCode: coupon || null, ...spot });
+      const b = await api.post<{ id: string; advance: number }>('/customer/bookings', { serviceId: s.id, scheduledDate: v.scheduledDate, startTime: v.startTime, hours: v.hours, locationId: home ? v.locationId!.id : null, address, customerNotes, phone: (noPhone && v.phone.trim()) || null, couponCode: coupon || null, ...spot });
       // The booking already exists, so a failure to save the address must not look like a failed booking.
       if (home && v.keep) await api.patch<Me>('/customer/me', { address: v.address.trim(), locationId: v.locationId!.id }).then(setUser).catch(() => {});
+      else if (noPhone && v.phone.trim()) await api.get<Me>('/customer/me').then(setUser).catch(() => {});
       go(`/bookings/${b.id}?${b.advance > 0 ? 'pay=1' : 'new=1'}`, { replace: true });
     } catch (e) { if (e instanceof ApiError && e.fields.couponCode) { setCoupon(''); setCouponError(e.fields.couponCode); } throw e; }
   });
@@ -66,6 +71,7 @@ function BookForm({ s }: { s: Service }) {
     if (!code.trim()) return; setChecking(true); setCouponError('');
     try { await api.post('/customer/quote', { serviceId: s.id, hours: v.hours, couponCode: code.trim() }); setCoupon(code.trim().toUpperCase()); setCode(''); } catch (e) { setCouponError((e as ApiError).fields?.couponCode ?? (e as Error).message); } finally { setChecking(false); }
   };
+  mustPay.current = !!quote.data?.advance;
   const q = quote.data, open = s.pricing?.model === 'starting' || s.pricing?.model === 'range';
   const summary = <>
     <div className="flex items-center gap-3"><Thumb src={s.thumbnailUrl} icon={s.categoryIcon} className="size-12" /><div className="min-w-0"><p className="text-base font-semibold leading-snug">{s.name}</p><p className="text-xs text-muted">{where(s.serviceType)}</p></div></div>
@@ -77,7 +83,7 @@ function BookForm({ s }: { s: Service }) {
       <div className="flex justify-between"><dt className="text-muted">{t('Price')}{hourly && ` (${t('{n} hours', { n: v.hours ?? min })})`}</dt><dd className="tnum">{open ? price(s.pricing, t) : inr(q.price)}</dd></div>
       {q.discount > 0 && <div className="flex justify-between text-brand"><dt>{q.offer}</dt><dd className="tnum">−{inr(q.discount)}</dd></div>}
       <div className="flex items-baseline justify-between border-t pt-3 text-base font-semibold"><dt>{t(open ? 'From' : 'Total')}</dt><dd className="tnum">{inr(q.total)}</dd></div></>}</dl>
-    {!!q?.advance && <div className="mt-4 rounded-lg bg-brand-soft p-3.5 text-sm text-brand-deep"><p className="flex justify-between gap-3 font-semibold"><span>{t('Pay now to book')}</span><span className="tnum">{inr(q.advance)}</span></p><p className="mt-1">{t('It is part of your final bill, not extra.')}{!!q.total && !open && q.total > q.advance && ` ${t('After the work you pay {amount}.', { amount: inr(q.total - q.advance) })}`}</p></div>}
+    {!!q?.advance && <div className="mt-4 rounded-lg border border-sand-line bg-sand p-3.5 text-sm text-gold-ink"><p className="flex justify-between gap-3 font-semibold"><span>{t('Pay now to book')}</span><span className="tnum">{inr(q.advance)}</span></p><p className="mt-1">{t('It is part of your final bill, not extra.')}{!!q.total && !open && q.total > q.advance && ` ${t('After the work you pay {amount}.', { amount: inr(q.total - q.advance) })}`}</p></div>}
     {open && <PriceNote s={s} />}
   </>;
   const send = <Button type="submit" form="book" size="lg" className="w-full" loading={pending}>{q?.advance ? t('Pay {amount} and book', { amount: inr(q.advance) }) : t(s.confirmationType === 'instant' ? 'Confirm booking' : 'Send booking request')}</Button>;
@@ -96,6 +102,7 @@ function BookForm({ s }: { s: Service }) {
       </Part>}
       <Part title={t('Tell us about the work')}>
         <FormField name="notes" label={t('What needs doing?')} required={asks('problem_description')} hint={s.bookingRequirements || undefined}>{(f, a) => <Textarea {...a} {...f} rows={4} />}</FormField>
+        {noPhone && <FormField name="phone" label={t('Mobile number')} required={!!q?.advance} hint={t(q?.advance ? 'Needed for the payment. The person who comes can also call you.' : 'So that the person who comes can call you.')}>{(f, a) => <Input {...a} {...f} type="tel" inputMode="tel" autoComplete="tel" placeholder="98765 43210" />}</FormField>}
         {asks('alternate_phone') && <FormField name="altPhone" label={t('Another phone number')} required>{(f, a) => <Input {...a} {...f} type="tel" inputMode="tel" />}</FormField>}
       </Part>
     </form></FormProvider>

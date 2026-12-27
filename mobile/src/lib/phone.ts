@@ -16,6 +16,8 @@ interface Phone {
   stopRinging: (id: string | null) => void;
   locate: () => Promise<{ latitude: number; longitude: number } | null>;
   openPayApp: (url: string) => Promise<boolean>;
+  /** Google's token, 'cancelled', or null when this phone cannot show the sheet. */
+  googleSheet: (clientId: string) => Promise<string | null>;
   googleSignIn: () => Promise<boolean>;
   googleSecret: () => Promise<string | null>;
 }

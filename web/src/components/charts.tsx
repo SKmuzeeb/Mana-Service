@@ -31,5 +31,5 @@ export function Chart({ data, series, x, y = num, axisY = y, kind = 'area', heig
 /** Ranked bars drawn in HTML: names stay readable and every value is written out. */
 export function RankBars({ items, format = num }: { items: { id: string; label: ReactNode; value: number }[]; format?: (n: number) => string }) {
   const max = Math.max(1, ...items.map((i) => i.value));
-  return <ul className="space-y-3">{items.map((i) => <li key={i.id}><div className="mb-1.5 flex justify-between gap-4"><span className="min-w-0 truncate">{i.label}</span><span className="tnum font-medium">{format(i.value)}</span></div><div className="h-1.5 rounded-full bg-[#eef3ef]"><div className="h-full rounded-full bg-brand" style={{ width: `${(i.value / max) * 100}%` }} /></div></li>)}</ul>;
+  return <ul className="space-y-3">{items.map((i) => <li key={i.id}><div className="mb-1.5 flex justify-between gap-4"><span className="min-w-0 truncate">{i.label}</span><span className="tnum font-medium">{format(i.value)}</span></div><div className="h-1.5 rounded-full bg-hover"><div className="h-full rounded-full bg-brand" style={{ width: `${(i.value / max) * 100}%` }} /></div></li>)}</ul>;
 }

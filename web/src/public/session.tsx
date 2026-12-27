@@ -6,12 +6,12 @@ export type Audience = 'customer' | 'provider';
 const AUTH = { customer: '/auth/site', provider: '/auth/partner' };
 /** Only says that a session may exist, so visitors who never signed in do not trigger a failing request. The session itself is an httpOnly cookie. */
 const hint = (a: Audience) => `mana-signed-in-${a}`;
-export interface Person { id: string; fullName: string; phone: string; hasPassword?: boolean }
-export interface SignUp { fullName: string; phone: string; email: string; password: string; code?: string; locationId?: string | null; language: string; experienceYears?: number }
+export interface Person { id: string; fullName: string; phone: string | null; email: string | null; hasPassword?: boolean }
+export interface SignUp { fullName: string; phone?: string; email: string; password: string; code?: string; locationId?: string | null; language: string; experienceYears?: number }
 /** What Google gave us: its token, or the pass an Android app got back from the phone's browser. */
 export type Proof = { credential: string } | { pass: string; secret: string };
 export interface Newcomer { needsPhone: true; name: string; email: string }
-interface Session<Me> { audience: Audience; user: Me | null; ready: boolean; signIn: (phone: string, password: string) => Promise<void>; signUp: (s: SignUp) => Promise<void>; google: (proof: Proof) => Promise<Newcomer | null>; joinWithGoogle: (proof: Proof, s: Omit<SignUp, 'password' | 'code' | 'email'>) => Promise<void>; authPath: string; signOut: () => Promise<void>; setUser: (u: Me) => void }
+interface Session<Me> { audience: Audience; user: Me | null; ready: boolean; /** With an email address, or the mobile number of an older account. */ signIn: (login: string, password: string) => Promise<void>; signUp: (s: SignUp) => Promise<void>; google: (proof: Proof, language: string) => Promise<Newcomer | null>; joinWithGoogle: (proof: Proof, s: Omit<SignUp, 'password' | 'code' | 'email'>) => Promise<void>; authPath: string; signOut: () => Promise<void>; setUser: (u: Me) => void }
 const Ctx = createContext<Session<any>>(null!);
 
 export function SessionProvider({ audience, children }: { audience: Audience; children: ReactNode }) {
@@ -39,10 +39,10 @@ export function SessionProvider({ audience, children }: { audience: Audience; ch
   }, [clear, load]);
   const value = useMemo<Session<Person>>(() => ({
     audience, user, ready, setUser,
-    signIn: async (phone, password) => start((await api.post(`${path}/login`, { phone, password })).accessToken),
+    signIn: async (login, password) => start((await api.post(`${path}/login`, { login: login.trim(), password })).accessToken),
     signUp: async (s) => start((await api.post(`${path}/register`, s)).accessToken),
     authPath: path,
-    google: async (proof) => { const r = await api.post<Newcomer | { accessToken: string }>(`${path}/google`, { proof }); if ('needsPhone' in r) return r; await start(r.accessToken); return null; },
+    google: async (proof, language) => { const r = await api.post<Newcomer | { accessToken: string }>(`${path}/google`, { proof, language }); if ('needsPhone' in r) return r; await start(r.accessToken); return null; },
     joinWithGoogle: async (proof, s) => start((await api.post(`${path}/google/join`, { proof, ...s })).accessToken),
     signOut: async () => { await api.post(`${path}/logout`).catch(() => {}); clear(); },
   }), [audience, path, user, ready, start, clear]);

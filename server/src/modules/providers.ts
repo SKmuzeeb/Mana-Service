@@ -93,7 +93,7 @@ route('get', '/admin/providers/:id', { tag, summary: 'Provider profile. Bank and
 route('put', '/admin/providers/:id', { tag, summary: 'Update a provider', auth: 'admin', perm: 'providers.manage', body }, ({ params, body: b, user }) => tx(async (db) => {
   const before = await one('SELECT * FROM providers WHERE id = $1 FOR UPDATE', [params.id], db);
   const p = await save(params.id!, b, db);
-  await moveLogin(before!, p, db);
+  await moveLogin('provider', before!, p, db, 'staff');
   await audit(user, 'update', 'provider', p.id, `Updated provider "${p.full_name}"`, diff(before!, p, ['full_name', 'phone', 'email', 'address', 'location_id', 'experience_years']), db);
   return providerDetail(p.id, db);
 }));

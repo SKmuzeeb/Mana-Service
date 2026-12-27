@@ -8,11 +8,11 @@ import { z } from 'zod';
 import { endSession, loadUser, refreshSession, startSession, type AuthUser, type Site } from '../auth.ts';
 import { config } from '../config.ts';
 import { insert, one, pool, rows, tx, update } from '../db.ts';
-import { AppError, badRequest, forbidden, invalid, notFound } from '../errors.ts';
+import { AppError, badRequest, conflict, forbidden, invalid, notFound } from '../errors.ts';
 import { email, optEmail, optUpload, password, phone, route, text, uuid } from '../http.ts';
 import { audit, notifyTeam } from '../lib/activity.ts';
 import { hashPassword, verifyPassword } from '../lib/crypto.ts';
-import { checkCode, consumeCode, sendCode, smsReady } from '../lib/phone-codes.ts';
+import { checkCode, consumeCode, emailTaken, phoneTaken, sendCode, smsReady } from '../lib/phone-codes.ts';
 import { challenge, credential, makePass, proof, verifyGoogle, whoIs, type GoogleUser } from '../lib/google.ts';
 import { getSettings } from '../lib/settings.ts';
 import { saveFile } from '../lib/storage.ts';
@@ -24,14 +24,14 @@ const signUps = rateLimit({ windowMs: 60 * 60_000, limit: 40, standardHeaders: '
 const codes = rateLimit({ windowMs: 60 * 60_000, limit: 40, standardHeaders: 'draft-8', legacyHeaders: false, skip: () => config.isTest, message: { error: { code: 'rate_limited', message: 'Too many codes were asked for from this network. Please try again later.' } } });
 const decoy = await hashPassword(randomUUID());
 
-async function signIn(type: 'admin' | 'customer' | 'provider', where: string, value: string, pass: string) {
+async function signIn(type: 'admin' | 'customer' | 'provider', where: 'lower(email)' | 'phone', value: string, pass: string) {
   const u = await one(`SELECT * FROM users WHERE user_type = $1 AND ${where} = $2`, [type, value]);
   const ok = await verifyPassword(u?.password_hash ?? decoy, pass); // same work whether or not the account exists
   if (u?.locked_until && u.locked_until > new Date()) throw new AppError(429, 'locked', 'Too many failed attempts. Try again in 15 minutes.');
   if (!u || !ok) {
     if (u) await pool.query(`UPDATE users SET failed_attempts = CASE WHEN failed_attempts >= 7 THEN 0 ELSE failed_attempts + 1 END,
       locked_until = CASE WHEN failed_attempts >= 7 THEN now() + interval '15 minutes' END WHERE id = $1`, [u.id]);
-    throw new AppError(401, 'invalid_credentials', type === 'admin' ? 'That email and password do not match' : 'That phone number and password do not match');
+    throw new AppError(401, 'invalid_credentials', where !== 'phone' ? 'That email and password do not match' : 'That phone number and password do not match');
   }
   if (!u.is_active) throw forbidden('This account has been deactivated. Contact your administrator.');
   return u;
@@ -45,8 +45,14 @@ route('post', '/auth/login', { tag: 'Auth', summary: 'Admin sign-in', use: [stri
   await audit({ id: u.id, name: u.full_name } as AuthUser, 'login', 'user', u.id, 'Signed in', undefined, pool, req.ip);
   return tokens;
 });
-route('post', '/auth/mobile/login', { tag: 'Auth', summary: 'Customer or provider sign-in (mobile apps)', use: [strict], body: z.object({ type: z.enum(['customer', 'provider']), phone, password: z.string().min(1).max(128) }) },
-  async ({ body, req, res }) => startSession(await signIn(body.type, 'phone', body.phone, body.password), req, res));
+/** An email address, or the phone number that older accounts signed up with. Apps from before email sign-in send `phone`. */
+const login = z.object({ login: z.string().trim().max(254).optional(), phone: z.string().trim().max(20).optional(), password: z.string().min(1, 'Enter your password').max(128) }).transform((b, ctx) => {
+  const typed = b.login ?? b.phone ?? '', byEmail = typed.includes('@'), r = (byEmail ? email : phone).safeParse(typed);
+  if (!r.success) { ctx.addIssue({ code: 'custom', path: [b.login === undefined ? 'phone' : 'login'], message: byEmail ? 'Enter a valid email address' : b.login === undefined ? 'Enter a 10-digit Indian mobile number' : 'Enter your email address, or your 10-digit mobile number' }); return z.NEVER; }
+  return { where: byEmail ? 'lower(email)' as const : 'phone' as const, value: r.data, password: b.password };
+});
+route('post', '/auth/mobile/login', { tag: 'Auth', summary: 'Customer or provider sign-in with an email address or phone number (mobile apps)', use: [strict], body: z.object({ type: z.enum(['customer', 'provider']) }).loose().pipe(z.intersection(z.object({ type: z.enum(['customer', 'provider']) }), login)) },
+  async ({ body, req, res }) => startSession(await signIn(body.type, body.where, body.value, body.password), req, res));
 
 const code = z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code');
 const appUser = z.enum(['customer', 'provider']);
@@ -68,15 +74,20 @@ const OFFICE_HAS_IT = 'Our office already has this number. Please call us and we
 async function proveNumber(type: 'customer' | 'provider', number: string, given?: string) {
   if (smsReady()) return checkCode(type, number, 'register', given ?? '');
   if (await one('SELECT 1 FROM users WHERE user_type = $1 AND phone = $2', [type, number])) throw invalid('phone', 'An account with this phone number already exists');
-  if (await one(`SELECT 1 FROM ${type}s WHERE phone = $1`, [number])) throw invalid('phone', OFFICE_HAS_IT);
+  if (await phoneTaken(type, number, pool)) throw invalid('phone', OFFICE_HAS_IT);
   return null;
 }
-const registration = z.object({ code: code.optional(), fullName: text(100, 'Name'), phone, email: optEmail, password, locationId: uuid.nullish(), language: z.enum(['en', 'te', 'hi']).default('en') });
+const EMAIL_USED = 'An account with this email already exists';
+const optPhone = z.union([z.literal('').transform(() => null), phone]).nullish();
+const person = z.object({ code: code.optional(), fullName: text(100, 'Name'), phone: optPhone, email: optEmail, password, locationId: uuid.nullish(), language: z.enum(['en', 'te', 'hi']).default('en') });
+/** An email address is enough for a customer. Apps from before email sign-up send only a phone number. */
+const registration = person.refine((b) => b.email || b.phone, { path: ['email'], message: 'Enter your email address' });
 // If staff already created a customer with this phone, the new account takes over that profile and its bookings.
 // That is safe only because the code has just proved that this person holds the number.
 const registerCustomer = (site?: Site) => async ({ body, req, res }: { body: z.infer<typeof registration>; req: Request; res: Response }) => {
-  const verified = await proveNumber('customer', body.phone, body.code);
+  const verified = body.phone ? await proveNumber('customer', body.phone, body.code) : null;
   return tx(async (db) => {
+    if (body.email && (await emailTaken('customer', body.email, db))) throw invalid('email', EMAIL_USED);
     if (verified) await consumeCode(verified, db);
     const u = await insert('users', { userType: 'customer', fullName: body.fullName, phone: body.phone, phoneVerifiedAt: verified ? new Date() : null, email: body.email, passwordHash: await hashPassword(body.password), language: body.language }, db);
     const linked = verified && await one('UPDATE customers SET user_id = $1, full_name = $2, email = coalesce($3, email), location_id = coalesce($4, location_id) WHERE phone = $5 AND user_id IS NULL RETURNING id', [u.id, body.fullName, body.email ?? null, body.locationId ?? null, body.phone], db);
@@ -86,11 +97,12 @@ const registerCustomer = (site?: Site) => async ({ body, req, res }: { body: z.i
 };
 route('post', '/auth/register/customer', { tag: 'Auth', summary: 'Create a customer account (mobile app)', use: [strict, signUps], body: registration }, registerCustomer());
 
-const application = registration.extend({ experienceYears: z.number().int().min(0).max(70).default(0), bio: z.string().trim().max(1000).default(''), address: z.string().trim().max(300).default('') });
+const application = person.extend({ phone, experienceYears: z.number().int().min(0).max(70).default(0), bio: z.string().trim().max(1000).default(''), address: z.string().trim().max(300).default('') });
 /** A provider added by staff keeps that profile, and its approval. The code has proved that the number is theirs. */
 const registerProvider = (site?: Site) => async ({ body, req, res }: { body: z.infer<typeof application>; req: Request; res: Response }) => {
   const verified = await proveNumber('provider', body.phone, body.code);
   return tx(async (db) => {
+    if (body.email && (await emailTaken('provider', body.email, db))) throw invalid('email', EMAIL_USED);
     if (verified) await consumeCode(verified, db);
     const known = verified ? await one('SELECT id, full_name FROM providers WHERE phone = $1 AND user_id IS NULL FOR UPDATE', [body.phone], db) : undefined;
     if (!known && !(await getSettings()).acceptNewProviders) throw forbidden('Homiwell is not accepting new providers right now');
@@ -109,8 +121,8 @@ route('post', '/auth/register/provider', { tag: 'Auth', summary: 'Apply as a ser
 route('post', '/auth/site/register', { tag: 'Auth', summary: 'Create a customer account (website)', use: [strict, signUps], body: registration }, registerCustomer('customer'));
 route('post', '/auth/partner/register', { tag: 'Auth', summary: 'Apply as a service provider (website)', use: [strict, signUps], body: application }, registerProvider('provider'));
 for (const [path, type] of [['site', 'customer'], ['partner', 'provider']] as const) {
-  route('post', `/auth/${path}/login`, { tag: 'Auth', summary: `Sign-in on the ${type} website`, use: [strict], body: z.object({ phone, password: z.string().min(1, 'Enter your password').max(128) }) },
-    async ({ body, req, res }) => { res.locals.ok = true; return startSession(await signIn(type, 'phone', body.phone, body.password), req, res, pool, type); });
+  route('post', `/auth/${path}/login`, { tag: 'Auth', summary: `Sign-in on the ${type} website`, use: [strict], body: login },
+    async ({ body, req, res }) => { res.locals.ok = true; return startSession(await signIn(type, body.where, body.value, body.password), req, res, pool, type); });
   route('post', `/auth/${path}/refresh`, { tag: 'Auth', summary: `Get a new access token on the ${type} website` }, ({ req, res }) => { res.locals.ok = true; return refreshSession(req, res, type); });
   route('post', `/auth/${path}/logout`, { tag: 'Auth', summary: `End this session on the ${type} website` }, async ({ req, res }) => { await endSession(req, res, type); });
 }
@@ -128,19 +140,21 @@ route('post', '/auth/google', { tag: 'Auth', summary: 'Admin sign-in with Google
   await audit({ id: u.id, name: u.full_name } as AuthUser, 'login', 'user', u.id, 'Signed in with Google', undefined, pool, req.ip);
   return tokens;
 });
-const joinCustomer = z.object({ proof, fullName: text(100, 'Name'), phone, locationId: uuid.nullish(), language: z.enum(['en', 'te', 'hi']).default('en') });
-const joinProvider = joinCustomer.extend({ experienceYears: z.number().int().min(0).max(70).default(0) });
+const joinCustomer = z.object({ proof, fullName: text(100, 'Name'), phone: optPhone, locationId: uuid.nullish(), language: z.enum(['en', 'te', 'hi']).default('en') });
+const joinProvider = joinCustomer.extend({ phone, experienceYears: z.number().int().min(0).max(70).default(0) });
 /**
  * The phone number is typed, not proved, so it never opens an existing account or a profile that staff created.
- * Emails on phone accounts were typed too. So a match there is not a link either, and this account is kept without the email.
+ * Emails on other accounts were typed too. So a match there is not a link either: they sign in with that account's password instead.
  */
-async function join(type: 'customer' | 'provider', g: GoogleUser, body: z.infer<typeof joinProvider>, req: Request, res: Response, site?: Site) {
+const HAS_PASSWORD = 'You already have an account with this email. Please sign in with your password. If you forgot it, call our office.';
+async function join(type: 'customer' | 'provider', g: GoogleUser, body: Omit<z.infer<typeof joinProvider>, 'phone' | 'proof'> & { phone?: string | null }, req: Request, res: Response, site?: Site) {
   return tx(async (db) => {
     const table = `${type}s`;
     if (type === 'provider' && !(await getSettings()).acceptNewProviders) throw forbidden('Homiwell is not accepting new providers right now');
-    if (await one(`SELECT 1 FROM users WHERE user_type = $1 AND phone = $2`, [type, body.phone], db)) throw invalid('phone', 'An account with this phone number already exists');
-    if (await one(`SELECT 1 FROM ${table} WHERE phone = $1`, [body.phone], db)) throw invalid('phone', 'Our office already has this number. Please call us and we will connect your account.');
-    const taken = await one(`SELECT 1 FROM users WHERE user_type = $1 AND lower(email) = $2`, [type, g.email], db), email = taken ? null : g.email;
+    if (body.phone && (await one(`SELECT 1 FROM users WHERE user_type = $1 AND phone = $2`, [type, body.phone], db))) throw invalid('phone', 'An account with this phone number already exists');
+    if (body.phone && (await phoneTaken(type, body.phone, db))) throw invalid('phone', 'Our office already has this number. Please call us and we will connect your account.');
+    if (await emailTaken(type, g.email, db)) throw conflict(HAS_PASSWORD);
+    const email = g.email;
     const u = await insert('users', { userType: type, googleSub: g.sub, fullName: body.fullName, phone: body.phone, email, language: body.language }, db);
     const p = await insert(table, { userId: u.id, fullName: body.fullName, phone: body.phone, email, locationId: body.locationId, ...(type === 'provider' ? { experienceYears: body.experienceYears } : {}) }, db);
     if (type === 'provider') await notifyTeam('providers.approve', { type: 'provider', title: 'New provider application', body: `${body.fullName} is waiting for approval`, link: `/providers/${p.id}` }, db);
@@ -157,45 +171,51 @@ const adopt = (g: GoogleUser) => tx(async (db) => {
   await update('providers', found[0]!.id, { userId: u.id }, db);
   return u;
 });
-async function withGoogle(type: 'customer' | 'provider', p: z.infer<typeof proof>, req: Request, res: Response, site?: Site) {
+const languages = z.enum(['en', 'te', 'hi']).default('en');
+/** A new customer gets their account at once. A provider still has to give a phone number and apply. */
+async function withGoogle(type: 'customer' | 'provider', p: z.infer<typeof proof>, language: z.infer<typeof languages>, req: Request, res: Response, site?: Site) {
   const g = await whoIs(type, p);
   const u = (await one('SELECT * FROM users WHERE user_type = $1 AND google_sub = $2', [type, g.sub])) ?? (type === 'provider' ? await adopt(g) : undefined);
   res.locals.ok = true;
+  if (!u && type === 'customer') return join('customer', g, { fullName: (g.name.trim() || g.email.split('@')[0]!).slice(0, 100), language, experienceYears: 0 }, req, res, site);
+  if (!u && (await emailTaken(type, g.email, pool))) throw conflict(HAS_PASSWORD);
   if (!u) return { needsPhone: true, name: g.name, email: g.email };
   if (!u.is_active) throw forbidden('This account has been deactivated. Contact your administrator.');
   return startSession(u, req, res, pool, site);
 }
 for (const [path, type] of [['site', 'customer'], ['partner', 'provider']] as const) {
-  route('post', `/auth/${path}/google`, { tag: 'Auth', summary: `Sign-in with Google on the ${type} website. Answers \`needsPhone\` when there is no account yet.`, use: [strict], body: z.object({ proof }) }, ({ body, req, res }) => withGoogle(type, body.proof, req, res, type));
+  route('post', `/auth/${path}/google`, { tag: 'Auth', summary: `Sign-in with Google on the ${type} website. ${type === 'provider' ? 'Answers \`needsPhone\` when there is no account yet.' : 'Makes the account on the first visit.'}`, use: [strict], body: z.object({ proof, language: languages }) }, ({ body, req, res }) => withGoogle(type, body.proof, body.language, req, res, type));
   route('post', `/auth/${path}/google/join`, { tag: 'Auth', summary: `Create a ${type} account with Google`, use: [strict, signUps], body: type === 'customer' ? joinCustomer : joinProvider }, async ({ body, req, res }) => join(type, await whoIs(type, body.proof), body as z.infer<typeof joinProvider>, req, res, type));
   route('post', `/auth/${path}/google/pass`, { tag: 'Auth', summary: 'Carry a Google sign-in from the phone\'s browser to our Android app', use: [strict], body: z.object({ credential, challenge }) }, async ({ body, res }) => { res.locals.ok = true; return { pass: await makePass(type, body.credential, body.challenge) }; });
 }
 
 /* The phone apps: the same sign-in, with the refresh token in the body for the phone's secure storage. */
-route('post', '/auth/mobile/google', { tag: 'Auth', summary: 'Sign-in with Google (mobile apps). Answers `needsPhone` when there is no account yet.', use: [strict], body: z.object({ type: appUser, proof }) }, ({ body, req, res }) => withGoogle(body.type, body.proof, req, res));
-route('post', '/auth/mobile/google/join', { tag: 'Auth', summary: 'Create an account with Google (mobile apps)', use: [strict, signUps], body: joinProvider.extend({ type: appUser }) }, async ({ body: { type, ...body }, req, res }) => join(type, await whoIs(type, body.proof), body, req, res));
+route('post', '/auth/mobile/google', { tag: 'Auth', summary: 'Sign-in with Google (mobile apps). A new customer gets an account at once. A new provider gets `needsPhone`.', use: [strict], body: z.object({ type: appUser, proof, language: languages }) }, ({ body, req, res }) => withGoogle(body.type, body.proof, body.language, req, res));
+route('post', '/auth/mobile/google/join', { tag: 'Auth', summary: 'Create an account with Google (mobile apps)', use: [strict, signUps], body: joinProvider.extend({ type: appUser, phone: optPhone }).refine((b) => b.type === 'customer' || b.phone, { path: ['phone'], message: 'Enter a 10-digit Indian mobile number' }) }, async ({ body: { type, ...body }, req, res }) => join(type, await whoIs(type, body.proof), body, req, res));
 
 /* ---------- a password from the office ---------- */
 // No 0/O or 1/l/I, because the office reads it out over the phone.
 const LETTERS = 'abcdefghjkmnpqrstuvwxyz', DIGITS = '23456789';
 const pick = (from: string, n: number) => Array.from({ length: n }, () => from[randomInt(from.length)]).join('');
 for (const [type, table, perm] of [['customer', 'customers', 'customers.manage'], ['provider', 'providers', 'providers.approve']] as const) {
-  route('post', `/admin/${table}/:id/password`, { tag: type === 'customer' ? 'Customers' : 'Providers', summary: `Give a ${type} a new password for signing in with their phone number. It is shown once. Signs out their devices.`, auth: 'admin', perm, use: [strict] }, async ({ params, user, req, res }) => {
+  route('post', `/admin/${table}/:id/password`, { tag: type === 'customer' ? 'Customers' : 'Providers', summary: `Give a ${type} a new password for signing in with their email address or phone number. It is shown once. Signs out their devices.`, auth: 'admin', perm, use: [strict] }, async ({ params, user, req, res }) => {
     const plain = `${pick(LETTERS, 4)}-${pick(DIGITS, 4)}-${pick(LETTERS, 4)}`, passwordHash = await hashPassword(plain);
     return tx(async (db) => {
       const p = await one(`SELECT id, user_id, full_name, phone, email FROM ${table} WHERE id = $1 FOR UPDATE`, [params.id], db);
       if (!p) throw notFound(type === 'customer' ? 'Customer' : 'Provider');
-      if (p.user_id) {
+      let u = p.user_id && await one('SELECT id, phone, email FROM users WHERE id = $1', [p.user_id], db);
+      if (u) {
         await update('users', p.user_id, { passwordHash, failedAttempts: 0, lockedUntil: null }, db);
         await db.query('UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [p.user_id]);
       } else {
-        const taken = p.email && await one('SELECT 1 FROM users WHERE user_type = $1 AND lower(email) = lower($2)', [type, p.email], db);
-        const u = await insert('users', { userType: type, fullName: p.full_name, phone: p.phone, email: taken ? null : p.email, passwordHash, madeByOffice: true }, db);
+        const mail = p.email && !(await emailTaken(type, p.email, db)) ? p.email : null, number = p.phone && !(await phoneTaken(type, p.phone, db, { profileId: p.id })) ? p.phone : null;
+        if (!mail && !number) throw conflict('Somebody else already signs in with this phone number or email. Change it on this profile first.');
+        u = await insert('users', { userType: type, fullName: p.full_name, phone: number, email: mail, passwordHash, madeByOffice: true }, db);
         await update(table, p.id, { userId: u.id }, db);
       }
       await audit(user, 'password_change', type, p.id, `Gave "${p.full_name}" a new password`, undefined, db, req.ip);
       res.locals.ok = true;
-      return { phone: p.phone, password: plain };
+      return { phone: u.phone, email: u.email, password: plain };
     });
   });
 }

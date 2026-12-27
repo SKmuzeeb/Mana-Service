@@ -64,6 +64,8 @@ dev, QA and production apps share one app identity, so a phone holds one of them
 
 In Google Cloud Console, open the web client in `GOOGLE_CLIENT_ID` and add all four addresses (dev, QA and both for production) under **Authorized JavaScript origins**, without a slash at the end. Until then the Google button shows an error.
 
+In the phone apps, Google's own "Choose an account" window opens inside the app. For that, the same Google project has one **Android** client per app, with the app ID (`com.manaservices.app`, `com.manaservices.provider`) and the SHA-1 fingerprint of our signing key. If Google Play signs the apps later, add one more Android client per app with the fingerprint that Play Console shows. A phone that cannot open the window uses its browser.
+
 ## Watching for errors
 
 Catalyst console > Connect > AppSail > the service > Logs. `"level":50` or more is an error.
