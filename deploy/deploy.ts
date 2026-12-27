@@ -6,6 +6,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ADDRESSES, APPS, envFrom, ORG, PROJECT, root, settings } from './settings.ts';
 
+if (process.env.CI && !process.env.CATALYST_TOKEN) { console.error('The GitHub secret CATALYST_TOKEN is missing. Run `catalyst token:generate` and save the token there. Nothing was changed.'); process.exit(1); }
 const env = envFrom(process.argv[2]), values = settings(env), app = APPS[env];
 if (!process.argv.includes('--skip-build')) execFileSync(process.execPath, [join(root, 'deploy/build.ts')], { stdio: 'inherit' });
 console.log(`${env}: updating the database`);
