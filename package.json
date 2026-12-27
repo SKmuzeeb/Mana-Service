@@ -27,6 +27,7 @@
     "apps:store": "node android/build-apps.ts --store",
     "typecheck": "npm run typecheck -w server && npm run typecheck -w web && npm run typecheck -w site && npm run typecheck -w provider",
     "test": "npm run test -w server",
+    "catalogue": "node server/scripts/catalogue.ts",
     "deploy:dev": "node deploy/deploy.ts dev",
     "deploy:qa": "node deploy/deploy.ts qa",
     "deploy:prod": "node deploy/deploy.ts prod"

@@ -861,6 +861,7 @@
  "Report a problem": "Report a problem",
  "Save this address for next time": "Save this address for next time",
  "Search by name or PIN code": "Search by name or PIN code",
+ "See all {n}": "See all {n}",
  "See all services": "See all services",
  "See services": "See services",
  "See the price, choose a time that suits you and book. We send someone from your area.": "See the price, choose a time that suits you and book. We send someone from your area.",
@@ -1131,5 +1132,6 @@
  "This account has been deactivated. Contact your administrator.": "This account has been deactivated. Contact your administrator.",
  "Our office already has this number. Please call us and we will connect your account.": "Our office already has this number. Please call us and we will connect your account.",
  "Seva Connect is not accepting new providers right now": "Seva Connect is not accepting new providers right now",
- "That email and password do not match": "That email and password do not match"
+ "That email and password do not match": "That email and password do not match",
+ "Help at home, from people near you": "Help at home, from people near you"
 }

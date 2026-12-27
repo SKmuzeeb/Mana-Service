@@ -1,4 +1,4 @@
-import { SearchX } from 'lucide-react';
+import { ArrowRight, SearchX } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { CategoryIcon } from '@/components/icons';
 import { Picker } from '@/components/pickers';
@@ -11,18 +11,27 @@ import { useI18n } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { Grid } from '~/components/service-card';
 import { useCategories, usePlace, useTitle, WHERE } from '~/lib/site';
-import type { Card } from '~/lib/types';
+import type { Card, Category } from '~/lib/types';
 
-const SIZE = 12;
+const SIZE = 12, ALL = 100, FEW = 6;
+/** Services under the heading of their group: main groups on "All services", smaller groups inside a main group. */
+function groups(cats: Category[], list: Card[], root?: string) {
+  const top = (id: string): string => { const c = cats.find((x) => x.id === id); return c?.parentId ? top(c.parentId) : id; };
+  const under = (id: string): string => { const c = cats.find((x) => x.id === id); return !c?.parentId || c.parentId === root ? id : under(c.parentId); };
+  return cats.map((c) => ({ c, list: list.filter((s) => (root ? under(s.categoryId) : top(s.categoryId)) === c.id) })).filter((g) => g.list.length);
+}
 export default function Services() {
   const { t, lang } = useI18n(), { place, setPlace } = usePlace(), cats = useCategories();
   const { values: v, update } = useListState();
   const [term, setTerm] = useState(v.search ?? ''); const search = useDebounced(term);
   useEffect(() => { if (search !== (v.search ?? '')) update({ search: search || undefined }); }, [search]); // eslint-disable-line
-  const list = useList<Card>('/public/services', qs({ search: v.search, categoryId: v.categoryId, serviceType: v.serviceType, sort: v.sort, ids: v.ids, page: v.page, locationId: place?.id, lang, pageSize: SIZE }));
   const all = cats.data ?? [], current = all.find((c) => c.id === v.categoryId), root = current?.parentId ?? current?.id;
+  const [flat, setFlat] = useState(false); // too many services to show in groups on one page
+  const grouped = !flat && !v.search && !v.sort && !v.ids && (!v.categoryId || all.some((c) => c.parentId === v.categoryId));
+  const list = useList<Card>('/public/services', qs({ search: v.search, categoryId: v.categoryId, serviceType: v.serviceType, sort: v.sort, ids: v.ids, page: grouped ? undefined : v.page, locationId: place?.id, lang, pageSize: grouped ? ALL : SIZE }));
+  useEffect(() => { if (grouped && (list.data?.meta.total ?? 0) > ALL) setFlat(true); }, [grouped, list.data]);
   useTitle(current?.name ?? t('Services'));
-  const total = list.data?.meta.total ?? 0, page = Number(v.page ?? 1), pages = Math.ceil(total / SIZE);
+  const total = list.data?.meta.total ?? 0, page = Number(v.page ?? 1), pages = grouped ? 1 : Math.ceil(total / SIZE);
   const clear = () => { setTerm(''); setPlace(null); update({ search: undefined, categoryId: undefined, serviceType: undefined, ids: undefined }); };
   const link = (id: string | undefined, name: string, icon?: string, child = false) => <button key={id ?? 'all'} type="button" aria-pressed={v.categoryId === id} onClick={() => update({ categoryId: id, ids: undefined })}
     className={cn('flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-control border px-3 py-2 text-left text-sm transition-colors lg:w-full lg:whitespace-normal lg:border-transparent', child && 'lg:pl-10', v.categoryId === id ? 'border-brand/40 bg-brand-soft font-medium text-brand-deep' : 'hover:bg-canvas')}>{icon && <CategoryIcon name={icon} className="size-4 shrink-0 text-brand" />}{name}</button>;
@@ -42,7 +51,9 @@ export default function Services() {
         </div>
         <p className="tnum mb-3 mt-5 h-5 text-sm text-muted" aria-live="polite">{list.data && t(total === 1 ? '{n} service' : '{n} services', { n: total })}{list.data && place && ` ${t('in {place}', { place: place.name })}`}</p>
         {list.error ? <ErrorState error={list.error} retry={() => list.refetch()} /> : list.data && !total ? <div className="rounded-panel border"><Empty icon={<SearchX />} title={t('No services match')} action={<Button variant="outline" onClick={clear}>{t('Clear filters')}</Button>}>{t('Try a different word, or remove a filter.')}</Empty></div>
-          : <div className={cn('transition-opacity', list.isPlaceholderData && 'opacity-60')}><Grid list={list.data?.data} /></div>}
+          : <div className={cn('transition-opacity', list.isPlaceholderData && 'opacity-60')}>{grouped && list.data && cats.data ? <div className="space-y-10">{groups(all, list.data.data, v.categoryId).map(({ c, list: some }) => <section key={c.id} aria-labelledby={`g-${c.id}`}>
+              <div className="mb-4 flex items-end justify-between gap-4"><h2 id={`g-${c.id}`} className="text-lg font-semibold">{c.name}</h2>{!v.categoryId && some.length > FEW && <button type="button" onClick={() => { update({ categoryId: c.id }); scrollTo(0, 0); }} className="inline-flex shrink-0 items-center gap-1 text-sm font-medium text-brand hover:text-brand-deep">{t('See all {n}', { n: some.length })}<ArrowRight className="size-4" /></button>}</div>
+              <Grid list={v.categoryId ? some : some.slice(0, FEW)} /></section>)}</div> : <Grid list={list.data?.data} />}</div>}
         {pages > 1 && <nav aria-label={t('Pages')} className="mt-8 flex items-center justify-center gap-4"><Button variant="outline" disabled={page <= 1} onClick={() => { update({ page: String(page - 1) }); scrollTo(0, 0); }}>{t('Previous')}</Button><span className="tnum text-sm text-muted">{t('Page {n} of {total}', { n: page, total: pages })}</span><Button variant="outline" disabled={page >= pages} onClick={() => { update({ page: String(page + 1) }); scrollTo(0, 0); }}>{t('Next')}</Button></nav>}
       </div>
     </div>

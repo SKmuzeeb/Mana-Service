@@ -10,11 +10,16 @@ Checked on 27 December 2026.
 | **QA** | https://seva-qa-50049500788.development.catalystappsail.in | [/work](https://seva-qa-50049500788.development.catalystappsail.in/work) | [/admin](https://seva-qa-50049500788.development.catalystappsail.in/admin) |
 | **production** | https://seva-50049500788.development.catalystappsail.in | [/work](https://seva-50049500788.development.catalystappsail.in/work) | [/admin](https://seva-50049500788.development.catalystappsail.in/admin) |
 
-All three run in the Zoho Catalyst project **Connect**, each as its own AppSail service: `seva-dev`, `seva-qa` and `seva`. Production's address also says `development`, because that is the part of Catalyst it runs in, as HITA does. Your own domain removes that word.
+All three run in the Zoho Catalyst project **Connect**, each as its own AppSail service: `seva-dev`, `seva-qa` and `seva`. Production also has a shorter address, https://seva-50049500788.catalystappsail.in (with `/work` and `/admin`). Both use the same production database and accounts. The difference is how they are updated:
+
+- The address with `development` is updated by every production release.
+- The short one is a copy in Catalyst Production and changes only when you promote it: Catalyst console > Settings > Environments > Deployments > Create Deployment > Generate Diff > Initiate Deployment. Do this after each production release, so it does not fall behind the database.
+
+Promoting copies the app, but not its variables or a changed start command. The settings are packed inside the app for that reason. The start command must be `node start.mjs` (AppSail > seva > Configuration, on the Production side). Promoting also copies `seva-dev` and `seva-qa`; those copies are not used and are not set up to run.
 
 The product admin signs in with the email `SEED_ADMIN_EMAIL` and password `SEED_ADMIN_PASSWORD` from `deploy/private/<env>.json` on the owner's PC. The password differs in each environment. It only creates the account: change it later under Account.
 
-dev and QA hold sample data. Production starts empty: add your services, areas and prices in the admin portal first.
+dev and QA hold sample data. Production has the starting catalogue from `server/data/catalogue.ts`, added with `npm run catalogue prod`. Running it again adds only what is missing. Review the prices and add the places you serve in the admin portal: nobody can book a home visit until at least one place exists.
 
 ## Deploy from your PC
 
@@ -53,7 +58,7 @@ dev, QA and production apps share one app identity, so a phone holds one of them
 
 ## Google sign-in
 
-In Google Cloud Console, open the web client in `GOOGLE_CLIENT_ID` and add the three addresses above under **Authorized JavaScript origins**, without a slash at the end. Until then the Google button shows an error.
+In Google Cloud Console, open the web client in `GOOGLE_CLIENT_ID` and add all four addresses (dev, QA and both for production) under **Authorized JavaScript origins**, without a slash at the end. Until then the Google button shows an error.
 
 ## Watching for errors
 
