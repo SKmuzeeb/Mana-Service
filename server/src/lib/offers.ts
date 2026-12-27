@@ -44,10 +44,13 @@ async function call(id: string): Promise<Push[]> {
     const asked = new Map((await rows('SELECT provider_id, status FROM job_offers WHERE booking_id = $1', [id], db)).map((o) => [o.provider_id, o.status]));
     const next = (await candidates(db, b)).filter((p) => p.user_id && !p.blockers.length && !p.warnings.length && !asked.has(p.id)).slice(0, AT_ONCE);
     const out: Push[] = [];
-    for (const p of next) {
-      const { id: offer } = await insert('job_offers', { bookingId: id, providerId: p.id, distanceKm: p.distance_km }, db);
+    const offers: { offer: string; user: string }[] = [];
+    for (const p of next) offers.push({ offer: (await insert('job_offers', { bookingId: id, providerId: p.id, distanceKm: p.distance_km }, db)).id, user: p.user_id });
+    // A phone that was off or out of reach may have missed its alert, so it goes out again until there is an answer. A phone that already rings ignores it.
+    for (const o of await rows(`SELECT o.id, p.user_id FROM job_offers o JOIN providers p ON p.id = o.provider_id WHERE o.booking_id = $1 AND o.status = 'ringing' AND NOT o.id = ANY($2)`, [id, offers.map((x) => x.offer)], db)) offers.push({ offer: o.id, user: o.user_id });
+    for (const { offer, user } of offers) {
       const o = (await one(`SELECT ${card('u.language')}, u.language FROM job_offers o JOIN bookings b ON b.id = o.booking_id JOIN providers p ON p.id = o.provider_id JOIN users u ON u.id = p.user_id WHERE o.id = $1`, [offer], db))!;
-      out.push({ userId: p.user_id, data: { type: 'ring', id: offer, key: keyOf(offer), service: o.service_name, when: when(o, o.language), place: o.place ?? '', price: o.total == null ? '' : `₹${Number(o.total).toLocaleString('en-IN')}`, distance: o.distance_km == null ? '' : `${o.distance_km} km` } });
+      out.push({ userId: user, data: { type: 'ring', id: offer, key: keyOf(offer), service: o.service_name, when: when(o, o.language), place: o.place ?? '', price: o.total == null ? '' : `₹${Number(o.total).toLocaleString('en-IN')}`, distance: o.distance_km == null ? '' : `${o.distance_km} km` } });
     }
     const quiet = ![...asked.values()].includes('ringing'), tell = !b.office_told_at && !next.length && (quiet || b.waited);
     if (tell) await notifyTeam('bookings.manage', { type: 'booking', title: `No provider has taken ${b.code}`, body: asked.size ? 'Nobody we called has accepted yet. Please choose someone.' : 'No free provider covers this service, place and time. Please choose someone.', link: `/bookings/${id}` }, db);

@@ -34,7 +34,7 @@ const NEWS = {
   unpaid: { en: ['Your booking was not completed', 'We did not get the advance for {code}, so nobody was sent. You can book again any time.'], te: ['మీ బుకింగ్ పూర్తి కాలేదు', '{code} అడ్వాన్స్ అందలేదు, కాబట్టి ఎవరినీ పంపలేదు. మీరు ఎప్పుడైనా మళ్లీ బుక్ చేయవచ్చు.'], hi: ['आपकी बुकिंग पूरी नहीं हुई', '{code} का एडवांस नहीं मिला, इसलिए किसी को नहीं भेजा गया। आप कभी भी फिर बुक कर सकते हैं।'] },
   paid: { en: ['We received {amount} for {code}', ''], te: ['{code} కోసం {amount} అందింది', ''], hi: ['{code} के लिए {amount} मिल गए', ''] },
   started: { en: ['Work has started', 'The work for {code} is under way.'], te: ['పని మొదలైంది', '{code} పని జరుగుతోంది.'], hi: ['काम शुरू हो गया', '{code} का काम चल रहा है।'] },
-  done: { en: ['Your job is done', 'Thank you for choosing Seva Connect. Tap to rate the work.'], te: ['మీ పని పూర్తయింది', 'సేవా కనెక్ట్‌ను ఎంచుకున్నందుకు ధన్యవాదాలు. రేటింగ్ ఇవ్వడానికి నొక్కండి.'], hi: ['आपका काम पूरा हो गया', 'सेवा कनेक्ट चुनने के लिए धन्यवाद। रेटिंग देने के लिए टैप करें।'] },
+  done: { en: ['Your job is done', 'Thank you for choosing Homiwell. Tap to rate the work.'], te: ['మీ పని పూర్తయింది', 'హోమీవెల్‌ను ఎంచుకున్నందుకు ధన్యవాదాలు. రేటింగ్ ఇవ్వడానికి నొక్కండి.'], hi: ['आपका काम पूरा हो गया', 'होमीवेल चुनने के लिए धन्यवाद। रेटिंग देने के लिए टैप करें।'] },
 } as const;
 /** The moments a customer waits for, in their own language. */
 export async function tellCustomer(b: Row, what: keyof typeof NEWS, words: Record<string, string>, db: Db = pool) {

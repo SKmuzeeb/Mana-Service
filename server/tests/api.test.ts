@@ -288,7 +288,7 @@ describe('android apps', () => {
     await mkdir(config.appsDir, { recursive: true }); await writeFile(join(config.appsDir, 'customer.apk'), 'PK test');
     await writeFile(join(config.appsDir, 'apps.json'), JSON.stringify({ customer: { version: '1.0.0', versionCode: 1, bytes: 7, builtAt: new Date().toISOString(), opens: 'http://x' } }));
     const r = await http().get('/api/v1/public/apps/customer/download');
-    expect(r.status).toBe(200); expect(r.headers['content-type']).toBe('application/vnd.android.package-archive'); expect(r.headers['content-disposition']).toContain('seva-connect.apk');
+    expect(r.status).toBe(200); expect(r.headers['content-type']).toBe('application/vnd.android.package-archive'); expect(r.headers['content-disposition']).toContain('homiwell.apk');
     expect(ok(await root.get('/admin/apps')).map((a: any) => [a.app, a.page.endsWith('/app'), !!a.build])).toEqual([['customer', true, true], ['provider', true, false]]);
     expect((await http().get('/api/v1/admin/apps')).status).toBe(401);
   });
@@ -567,7 +567,7 @@ describe('ringing jobs', () => {
     expect(JSON.stringify(calls())).not.toMatch(/Temple street|9800000001|Test customer/);
     await ringJobs(); expect(calls()).toHaveLength(3); // not yet time for the next ones
     await later(id); await ringJobs();
-    expect(calls().slice(3).map((p) => p.userId)).toEqual([people[3]!.user, people[4]!.user]);
+    expect(calls().slice(3).map((p) => p.userId)).toEqual([people[3]!.user, people[4]!.user, ...[0, 1, 2].map(() => expect.any(String))]); // the first three have not answered, so they are alerted once more
     const offers = await Promise.all(people.map((_, i) => ringing(i))); expect(offers.map((o) => o.length)).toEqual([1, 1, 1, 1, 1]);
     expect(JSON.stringify(offers)).not.toMatch(/Temple street|9800000001/);
     expect(offers.map((o) => o[0].distanceKm)).toEqual([0, 1.1, 2.2, 3.3, expect.closeTo(152, -1)]);

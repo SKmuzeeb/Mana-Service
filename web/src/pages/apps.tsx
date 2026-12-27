@@ -14,8 +14,8 @@ import { dateTime } from '@/lib/utils';
 
 interface AppInfo { app: 'customer' | 'provider'; page: string; site: string; local: boolean; storeUrl: string; build: { version: string; versionCode: number; bytes: number; builtAt: string; opens: string } | null }
 const TEXT = {
-  customer: { name: 'Seva Connect', title: 'Customer app', about: 'For people who book services.', poster: 'Book home services from your phone' },
-  provider: { name: 'Seva Provider', title: 'Provider app', about: 'For professionals who do the jobs.', poster: 'Get jobs on your phone' },
+  customer: { name: 'Homiwell', title: 'Customer app', about: 'For people who book services.', poster: 'Book home services from your phone' },
+  provider: { name: 'Homiwell Provider', title: 'Provider app', about: 'For professionals who do the jobs.', poster: 'Get jobs on your phone' },
 };
 export default function Apps() {
   const t = useT(), { data, error, refetch } = useGet<AppInfo[]>('/admin/apps');

@@ -30,7 +30,7 @@ export async function seed() {
     if (!(await one(`SELECT 1 FROM users WHERE user_type = 'admin' LIMIT 1`, [], db))) {
       if (!config.SEED_ADMIN_EMAIL || config.SEED_ADMIN_PASSWORD.length < 10) throw new Error('Set SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD (10+ characters) to create the first Super Admin');
       const role = await one(`SELECT id FROM roles WHERE key = 'super_admin'`, [], db);
-      await insert('users', { userType: 'admin', roleId: role!.id, fullName: 'Seva Admin', email: config.SEED_ADMIN_EMAIL.toLowerCase(), passwordHash: await hashPassword(config.SEED_ADMIN_PASSWORD) }, db);
+      await insert('users', { userType: 'admin', roleId: role!.id, fullName: 'Homiwell Admin', email: config.SEED_ADMIN_EMAIL.toLowerCase(), passwordHash: await hashPassword(config.SEED_ADMIN_PASSWORD) }, db);
     }
   });
 }

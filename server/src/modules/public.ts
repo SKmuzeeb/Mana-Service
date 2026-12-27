@@ -59,7 +59,7 @@ route('get', '/public/services/:slug/slots', { tag, summary: 'Bookable time wind
   if (!s) throw notFound('Service');
   return openSlots(s, q.date);
 });
-route('get', '/public/locations', { tag, summary: 'Places where Seva Connect operates. Browse with parentId, or search by name or PIN code.', query: listQuery.extend({ parentId: uuid.optional(), type: csvList }) }, async ({ query: q }) => {
+route('get', '/public/locations', { tag, summary: 'Places where Homiwell operates. Browse with parentId, or search by name or PIN code.', query: listQuery.extend({ parentId: uuid.optional(), type: csvList }) }, async ({ query: q }) => {
   const w = new Where().add(liveLocation('l')).search(q.search, 'l.name', 'l.pincode').when(q.parentId, 'l.parent_id = ?', q.parentId).when(q.type?.length, 'l.type = ANY(?)', q.type);
   const [data, total] = await Promise.all([rows(`SELECT l.id, l.parent_id, l.type, l.name, l.pincode, (SELECT string_agg(a.name, ', ' ORDER BY location_rank(a.type) DESC) FROM locations a WHERE a.id = ANY(l.path) AND a.id <> l.id AND a.type <> 'country') AS within FROM locations l ${w.sql} ORDER BY location_rank(l.type), l.name ${limit(q)}`, w.values), one(`SELECT count(*) n FROM locations l ${w.sql}`, w.values)]);
   return new Page(data, q, total!.n);

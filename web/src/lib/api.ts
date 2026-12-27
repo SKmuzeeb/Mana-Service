@@ -4,7 +4,9 @@ let authPath = '/auth';
 /** The customer site signs in through its own endpoints and cookie. */
 export const setAuthPath = (p: string) => { authPath = p; };
 let onSignedOut = () => {};
-export const setToken = (t: string | null) => { token = t; };
+/** Our Android app then writes the sign-in to the phone's storage, so that it survives a sudden power-off. */
+const keep = () => (window as unknown as { sevaApp?: { postMessage: (m: string) => void } }).sevaApp?.postMessage('{"type":"keep"}');
+export const setToken = (t: string | null) => { token = t; keep(); };
 export const whenSignedOut = (fn: () => void) => { onSignedOut = fn; };
 
 export class ApiError extends Error {
@@ -23,7 +25,7 @@ export function refresh() {
 async function renew(): Promise<boolean> {
   for (let n = 0; ; n++) {
     const r = await fetch(`${BASE}${authPath}/refresh`, { method: 'POST', credentials: 'same-origin' }).catch(() => null);
-    if (r?.ok) { token = (await r.json()).data.accessToken; return true; }
+    if (r?.ok) { setToken((await r.json()).data.accessToken); return true; }
     if (r && r.status < 500 && r.status !== 429) { token = null; return false; }
     if (n === 4) throw new ApiError(r?.status ?? 0, 'offline', 'Cannot reach the server. Check your connection and try again.');
     await new Promise((ok) => setTimeout(ok, 1000 * (n + 1)));

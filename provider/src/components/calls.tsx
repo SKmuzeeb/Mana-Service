@@ -21,7 +21,7 @@ function useRing(on: boolean) {
     const play = () => a.play().then(() => setSilent(false), () => setSilent(true)), shake = () => navigator.vibrate?.([600, 300, 600]);
     void play(); shake();
     const beat = setInterval(shake, 2400), title = document.title; let flip = false;
-    const blink = setInterval(() => { flip = !flip; document.title = flip ? '🔔 Seva Connect' : title; }, 1000);
+    const blink = setInterval(() => { flip = !flip; document.title = flip ? '🔔 Homiwell' : title; }, 1000);
     document.addEventListener('pointerdown', play);
     return () => { a.pause(); clearInterval(beat); clearInterval(blink); document.title = title; navigator.vibrate?.(0); document.removeEventListener('pointerdown', play); };
   }, [on]);

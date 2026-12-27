@@ -35,7 +35,7 @@ function Nav({ mini, onGo }: { mini: boolean; onGo?: () => void }) {
   return <><nav aria-label={t('Main')} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 pb-4 [scrollbar-width:thin]">{NAV.map((g, i) => { const items = g.items.filter(ok); return items.length ? <div key={i} className={cn(i && (mini ? 'mt-3 border-t pt-3' : 'mt-5'))}>{g.title && !mini && <div className="mb-1 px-3 text-2xs font-medium text-muted">{t(g.title)}</div>}<div className="space-y-0.5">{items.map((x) => <NavItem key={x.to} item={x} mini={mini} onGo={onGo} />)}</div></div> : null; })}</nav>
     {ok(SETTINGS) && <div className="border-t px-3 py-3"><NavItem item={SETTINGS} mini={mini} onGo={onGo} /></div>}</>;
 }
-const Brand = ({ mini }: { mini: boolean }) => <Link to="/" className="flex items-center" aria-label="Seva Connect">{mini ? <LogoMark size={36} /> : <Logo height={42} />}</Link>;
+const Brand = ({ mini }: { mini: boolean }) => <Link to="/" className="flex items-center" aria-label="Homiwell">{mini ? <LogoMark size={36} /> : <Logo height={42} />}</Link>;
 
 export function Layout() {
   const t = useT(); const { pathname } = useLocation();
@@ -44,7 +44,7 @@ export function Layout() {
   const all = [...NAV.flatMap((g) => g.items), SETTINGS];
   const root = '/' + (pathname.split('/')[1] ?? ''); const here = all.find((i) => i.to === root)?.label ?? EXTRA[root] ?? '';
   const deep = pathname.split('/').length > 2;
-  useEffect(() => { document.title = here ? `${t(here)} · Seva Connect` : 'Seva Connect'; window.scrollTo(0, 0); }, [pathname, here, t]);
+  useEffect(() => { document.title = here ? `${t(here)} · Homiwell` : 'Homiwell'; window.scrollTo(0, 0); }, [pathname, here, t]);
   return <div className="min-h-dvh">
     <a href="#main" className="sr-only z-70 rounded-control bg-brand px-4 py-2 text-white focus:not-sr-only focus:fixed focus:left-4 focus:top-3">{t('Skip to content')}</a>
     <aside className={cn('fixed inset-y-0 left-0 z-30 hidden flex-col border-r bg-white transition-[width] duration-200 lg:flex', mini ? 'w-[68px]' : 'w-[252px]')}><div className={cn('flex h-[68px] shrink-0 items-center', mini ? 'justify-center' : 'px-5')}><Brand mini={mini} /></div><Nav mini={mini} /></aside>

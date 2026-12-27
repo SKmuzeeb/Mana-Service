@@ -56,7 +56,7 @@ const api = express.Router();
 api.use(rateLimit({ windowMs: 60_000, limit: 600, standardHeaders: 'draft-8', legacyHeaders: false, skip: () => config.isTest, message: { error: { code: 'rate_limited', message: 'Too many requests. Please slow down.' } } }));
 api.use(guardSpace, express.json({ limit: '2mb', verify: (q, _r, buf) => { if (q.url?.startsWith('/payments/')) (q as Request & { raw?: string }).raw = buf.toString('utf8'); } }), cookieParser());
 api.get('/openapi.json', (_q, r) => { r.json(openapi()); });
-api.use('/docs', swagger.serve, swagger.setup(null as any, { swaggerOptions: { url: '/api/v1/openapi.json' }, customSiteTitle: 'Seva Connect API', customCss: '.topbar{display:none}' }));
+api.use('/docs', swagger.serve, swagger.setup(null as any, { swaggerOptions: { url: '/api/v1/openapi.json' }, customSiteTitle: 'Homiwell API', customCss: '.topbar{display:none}' }));
 api.use(router);
 api.use((_q, _r, next) => next(new AppError(404, 'not_found', 'This endpoint does not exist')));
 app.use('/api/v1', api);

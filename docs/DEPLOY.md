@@ -1,4 +1,4 @@
-# Seva Connect: addresses, deploying and limits
+# Homiwell: addresses, deploying and limits
 
 Checked on 27 December 2026.
 
