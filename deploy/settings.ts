@@ -5,6 +5,8 @@ import { join } from 'node:path';
 /** Zoho Catalyst: one AppSail service per environment, all in one project. */
 export const APPS = { dev: 'seva-dev', qa: 'seva-qa', prod: 'seva' };
 export type Env = keyof typeof APPS;
+/** Our own domain. It leads to the promoted copy of production. */
+export const DOMAIN: Partial<Record<Env, string>> = { prod: 'https://sevaconnect.techenzo.com' };
 export const PROJECT = process.env.CATALYST_PROJECT_ID || '102781000000369001', ORG = process.env.CATALYST_ORG_ID || '60094972413';
 export const root = join(import.meta.dirname, '..');
 /** Known after the first deployment of each environment. */
@@ -17,10 +19,10 @@ export function envFrom(arg: string | undefined): Env {
 export function settings(env: Env): Record<string, string> {
   const saved = JSON.parse(process.env.APP_SETTINGS?.trim() || readFileSync(join(import.meta.dirname, `private/${env}.json`), 'utf8'));
   if (!new URL(saved.DATABASE_URL).pathname.endsWith(`_${env}`)) throw new Error(`These settings point at the database of another environment, not ${env}`);
-  const at = ADDRESSES[env];
+  const at = ADDRESSES[env], open = DOMAIN[env] ?? at;
   return {
     SMS_PROVIDER: '', ...saved, // an empty value stops server/.env of this computer from filling it in
     NODE_ENV: 'production', APP_ENV: env, ONE_ADDRESS: 'true', TRUST_PROXY: '1',
-    ...(at ? { WEB_ORIGIN: `${at},${at.replace('.development.', '.')}`, /* the second is its promoted copy */ SITE_URL: at, PROVIDER_URL: `${at}/work` } : {}),
+    ...(at ? { WEB_ORIGIN: [...new Set([at, at.replace('.development.', '.'), open])].join(','), /* the second is its promoted copy */ SITE_URL: open, PROVIDER_URL: `${open}/work` } : {}),
   };
 }

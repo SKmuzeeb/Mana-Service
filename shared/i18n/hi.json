@@ -201,7 +201,6 @@
  "Book again": "फिर से बुक करें",
  "Book this service": "यह सेवा बुक करें",
  "Booking cancelled": "बुकिंग रद्द हो गई",
- "Booking costs nothing online. The price is shown before you book.": "ऑनलाइन बुकिंग का कोई शुल्क नहीं। कीमत बुकिंग से पहले दिखती है।",
  "Call to book": "बुक करने के लिए कॉल करें",
  "Cancel free at any time before work starts.": "काम शुरू होने से पहले कभी भी मुफ़्त रद्द करें।",
  "Cancel free up to {h} hours before a confirmed visit. After that the fee is {p}% of the price.": "पक्की विज़िट से {h} घंटे पहले तक मुफ़्त रद्द करें। उसके बाद कीमत का {p}% शुल्क लगेगा।",
@@ -267,7 +266,6 @@
  "New password": "नया पासवर्ड",
  "Next": "आगे",
  "No date chosen yet": "अभी तारीख नहीं चुनी",
- "No online payment": "ऑनलाइन भुगतान नहीं",
  "No past bookings": "पुरानी बुकिंग नहीं",
  "No reviews yet": "अभी कोई समीक्षा नहीं",
  "No services match": "कोई सेवा नहीं मिली",
@@ -608,5 +606,15 @@
  "Refunds and cancellations": "रिफ़ंड और रद्द करना",
  "Privacy": "गोपनीयता",
  "Policies": "नीतियाँ",
- "About a booking? Open it in My bookings and send a message there. We answer faster.": "बुकिंग के बारे में? मेरी बुकिंग में उसे खोलकर वहीं संदेश भेजें। हम जल्दी जवाब देते हैं।"
+ "About a booking? Open it in My bookings and send a message there. We answer faster.": "बुकिंग के बारे में? मेरी बुकिंग में उसे खोलकर वहीं संदेश भेजें। हम जल्दी जवाब देते हैं।",
+ "Pay online or after the visit": "ऑनलाइन या काम के बाद भुगतान करें",
+ "The price is shown before you book. Pay by UPI, card or net banking once we confirm, or pay after the work.": "बुक करने से पहले कीमत दिखती है। हमारी पुष्टि के बाद UPI, कार्ड या नेट बैंकिंग से भुगतान करें, या काम के बाद करें।",
+ "Scan to open Seva Connect": "सेवा कनेक्ट खोलने के लिए स्कैन करें",
+ "Point your phone camera at a code, or share it with someone.": "अपने फ़ोन का कैमरा कोड पर रखें, या इसे किसी को भेजें।",
+ "For customers": "ग्राहकों के लिए",
+ "Book a repair, cleaning or home help and see who is coming.": "मरम्मत, सफ़ाई या घर की मदद बुक करें और देखें कौन आ रहा है।",
+ "Get jobs in your area and manage them from your phone.": "अपने इलाके में काम पाएँ और उसे फ़ोन से संभालें।",
+ "Book a service": "सेवा बुक करें",
+ "Find work": "काम पाएँ",
+ "Home services in Macherla and Manikonda": "माचेर्ला और मणिकोंडा में घर की सेवाएँ"
 }
