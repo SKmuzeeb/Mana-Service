@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ChartNoAxesColumn, Download } from 'lucide-react';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
-import { BLUE, Chart, GREEN, RankBars, type Series } from '@/components/charts';
+import { GOLD, Chart, NAVY, RankBars, type Series } from '@/components/charts';
 import { Button } from '@/components/ui/button';
 import { Delta, Empty, ErrorState, PageHead, Panel, PanelHead, Skeleton, Tabs } from '@/components/ui/display';
 import { Input } from '@/components/ui/fields';
@@ -20,7 +20,7 @@ export default function Reports() {
   const t = useT(); const can = useCan(); const { values: v, update } = useListState({ report: 'bookings', from: today(-89), to: today() }); const q = `?from=${v.from}&to=${v.to}`;
   const { data: d, error, refetch, isPlaceholderData } = useQuery({ queryKey: ['report', v.report, q], queryFn: () => api.get(`/admin/reports/${v.report}${q}`) });
   const ranges: [string, number][] = [['30 days', -29], ['90 days', -89], ['12 months', -364]]; const s = SERIES[v.report!]; const fmtP = d?.unit === 'month' ? month : shortDate;
-  const items: Series[] = s?.items.map(([key, l], i) => ({ key, label: t(l), color: i ? BLUE : GREEN })) ?? [];
+  const items: Series[] = s?.items.map(([key, l], i) => ({ key, label: t(l), color: i ? GOLD : NAVY })) ?? [];
   const cell = (c: any, r: any) => { const x = r[c.key]; return x == null ? '–' : c.format === 'money' ? inr(x) : c.key === 'period' ? (d.unit === 'month' ? month(x) : date(x)) : c.key === 'rating' ? (x ? Number(x).toFixed(1) : '–') : c.key === 'cancelledBy' ? t(label(x === 'admin' ? 'team' : x)) : typeof x === 'number' ? num(x) : x; };
   const link = v.report === 'services' ? '/services/' : v.report === 'providers' ? '/providers/' : null; const rank = ['services', 'providers', 'locations'].includes(v.report!); const rankKey = v.report === 'providers' ? 'completed' : 'bookings'; const numeric = (c: any) => c.format === 'money' || !['period', 'name', 'category', 'place', 'state', 'reason', 'cancelledBy'].includes(c.key);
   const rows = d ? (d.series === undefined || v.report === 'cancellations' ? d.rows : [...d.rows].reverse()) : [];

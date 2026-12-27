@@ -4,35 +4,43 @@
 @import '@fontsource-variable/noto-sans-telugu';
 @import '@fontsource-variable/noto-sans-devanagari';
 
+/* The colours of our phone apps, for Admin and both websites: midnight navy and champagne gold, with white cards on ivory. */
 @theme {
   --font-sans: 'Inter Variable', 'Noto Sans Telugu Variable', 'Noto Sans Devanagari Variable', system-ui, sans-serif;
-  --color-brand: #287a43;
-  --color-brand-deep: #174c2b;
-  --color-brand-soft: #eaf5ec;
-  --color-canvas: #f8faf8;
-  --color-ink: #17251b;
-  --color-muted: #718078;
-  --color-line: #e7ede8;
-  --color-line-strong: #d3ddd5;
+  --color-brand: #0f1e3a;
+  --color-brand-deep: #091b3a;
+  --color-brand-soft: #e8edf7;
+  --color-canvas: #f6f3ef;
+  --color-ink: #1c1c1a;
+  --color-muted: #5f5d58;
+  --color-line: #e5e0d7;
+  --color-line-strong: #c9c3b7;
   --color-danger: #b3372f;
   --color-danger-soft: #fbeeec;
   --color-warn: #8f6210;
   --color-warn-soft: #fbf4e2;
-  --color-faint: #9aa79f;
-  --color-ink-soft: #3f5546;
-  --color-line-hover: #bccabf;
-  --color-hover: #eff3f0;
-  --color-brand-hover: #216a39;
-  --color-brand-soft-hover: #dcede0;
-  --color-avatar: #e3ece5;
-  --color-switch: #c9d3cb;
-  --color-star: #d69a2d;
-  --color-info: #2c5f8a;
-  --color-info-soft: #eaf1f7;
+  --color-faint: #77746d;
+  --color-ink-soft: #494845;
+  --color-line-hover: #a9a294;
+  --color-hover: #f1ede7;
+  --color-brand-hover: #1d2d4d;
+  --color-brand-soft-hover: #d9e1f1;
+  --color-avatar: #f6e8d8;
+  --color-switch: #c9c3b7;
+  --color-star: #b9771f;
+  --color-gold: #e8d5ba;
+  --color-gold-bright: #e6bd76;
+  --color-gold-hover: #f0e2cd;
+  --color-gold-ink: #331a08;
+  --color-bronze: #855234;
+  --color-sand: #faf1e8;
+  --color-sand-line: #eadbca;
+  --color-info: #2b4a7f;
+  --color-info-soft: #e8edf7;
   --spacing-control: 36px;
   --radius-control: 8px;
   --radius-panel: 12px;
-  --shadow-pop: 0 1px 2px rgb(23 37 27 / 0.05), 0 12px 32px -8px rgb(23 37 27 / 0.16);
+  --shadow-pop: 0 1px 2px rgb(15 30 58 / 0.05), 0 12px 32px -8px rgb(15 30 58 / 0.16);
   --text-2xs: 11.5px;
   --text-xs: 12.5px;
   --text-sm: 13.5px;
@@ -49,6 +57,12 @@
   button:not(:disabled), [role='button'], label[for] { cursor: pointer; }
   :focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }
   ::selection { background: var(--color-brand-soft-hover); }
+  /* Our logo in the same two colours. */
+  [class^='logo-'] { fill: var(--color-brand); }
+  .logo-roof, .logo-left, .logo-right { fill: var(--color-bronze); }
+  /* Controls on the dark blue header, as in the apps. */
+  .on-navy { --color-ink: #fff; --color-ink-soft: #fff; --color-muted: #cfd3da; --color-hover: rgb(252 249 245 / 0.12); --color-canvas: rgb(252 249 245 / 0.12); --color-line: rgb(252 249 245 / 0.18); --color-avatar: #e8d5ba; color: #fff; }
+  .on-navy :focus-visible { outline-color: var(--color-gold); }
   .tnum { font-variant-numeric: tabular-nums; }
 }
 @utility skeleton {

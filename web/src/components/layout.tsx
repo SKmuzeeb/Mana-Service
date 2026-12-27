@@ -9,7 +9,7 @@ import { useAuth, useCan } from '@/lib/auth';
 import { useAction, useDebounced } from '@/lib/hooks';
 import { LANGUAGES, useI18n, useT } from '@/lib/i18n';
 import { ago, cn } from '@/lib/utils';
-import { BrandLoader, Logo, LogoMark } from './logo';
+import { BrandLoader, LogoMark } from './logo';
 import { Button } from './ui/button';
 import { Avatar, Empty, Skeleton } from './ui/display';
 import { Menu, Popover, Tip } from './ui/overlays';
@@ -27,15 +27,15 @@ const EXTRA: Record<string, string> = { '/account': 'Your account' };
 function NavItem({ item, mini, onGo }: { item: Item; mini: boolean; onGo?: () => void }) {
   const t = useT();
   return <Tip label={t(item.label)} side="right" disabled={!mini}><NavLink to={item.to} end={item.to === '/'} onClick={onGo} aria-label={mini ? t(item.label) : undefined}
-    className={({ isActive }) => cn('group relative flex h-9 items-center gap-3 rounded-control text-sm transition-colors', mini ? 'justify-center' : 'px-3', isActive ? 'bg-brand-soft font-medium text-brand-deep before:absolute before:-left-3 before:top-2 before:h-5 before:w-[3px] before:rounded-r-full before:bg-brand' : 'text-[#4d5b52] hover:bg-hover hover:text-ink')}>
-    {({ isActive }) => <><item.icon className={cn('size-[18px] shrink-0', isActive ? 'text-brand' : 'text-muted group-hover:text-ink')} strokeWidth={1.75} />{!mini && <span className="truncate">{t(item.label)}</span>}</>}</NavLink></Tip>;
+    className={({ isActive }) => cn('group relative flex h-9 items-center gap-3 rounded-control text-sm transition-colors', mini ? 'justify-center' : 'px-3', isActive ? 'bg-hover font-medium text-white before:absolute before:-left-3 before:top-2 before:h-5 before:w-[3px] before:rounded-r-full before:bg-gold-bright' : 'text-muted hover:bg-hover hover:text-white')}>
+    {({ isActive }) => <><item.icon className={cn('size-[18px] shrink-0', isActive ? 'text-gold-bright' : 'text-muted group-hover:text-white')} strokeWidth={1.75} />{!mini && <span className="truncate">{t(item.label)}</span>}</>}</NavLink></Tip>;
 }
 function Nav({ mini, onGo }: { mini: boolean; onGo?: () => void }) {
   const t = useT(); const can = useCan(); const ok = (i: Item) => !i.perm || can(...i.perm);
   return <><nav aria-label={t('Main')} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 pb-4 [scrollbar-width:thin]">{NAV.map((g, i) => { const items = g.items.filter(ok); return items.length ? <div key={i} className={cn(i && (mini ? 'mt-3 border-t pt-3' : 'mt-5'))}>{g.title && !mini && <div className="mb-1 px-3 text-2xs font-medium text-muted">{t(g.title)}</div>}<div className="space-y-0.5">{items.map((x) => <NavItem key={x.to} item={x} mini={mini} onGo={onGo} />)}</div></div> : null; })}</nav>
     {ok(SETTINGS) && <div className="border-t px-3 py-3"><NavItem item={SETTINGS} mini={mini} onGo={onGo} /></div>}</>;
 }
-const Brand = ({ mini }: { mini: boolean }) => <Link to="/" className="flex items-center" aria-label="Homiwell">{mini ? <LogoMark size={36} /> : <Logo height={42} />}</Link>;
+const Brand = ({ mini }: { mini: boolean }) => <Link to="/" className="flex items-center gap-2.5" aria-label="Homiwell"><span aria-hidden className="[&_path]:fill-gold-bright"><LogoMark size={36} /></span>{!mini && <span aria-hidden className="text-[20px] font-semibold tracking-tight text-white">Homiwell</span>}</Link>;
 
 export function Layout() {
   const t = useT(); const { pathname } = useLocation();
@@ -47,8 +47,8 @@ export function Layout() {
   useEffect(() => { document.title = here ? `${t(here)} · Homiwell` : 'Homiwell'; window.scrollTo(0, 0); }, [pathname, here, t]);
   return <div className="min-h-dvh">
     <a href="#main" className="sr-only z-70 rounded-control bg-brand px-4 py-2 text-white focus:not-sr-only focus:fixed focus:left-4 focus:top-3">{t('Skip to content')}</a>
-    <aside className={cn('fixed inset-y-0 left-0 z-30 hidden flex-col border-r bg-white transition-[width] duration-200 lg:flex', mini ? 'w-[68px]' : 'w-[252px]')}><div className={cn('flex h-[68px] shrink-0 items-center', mini ? 'justify-center' : 'px-5')}><Brand mini={mini} /></div><Nav mini={mini} /></aside>
-    <D.Root open={drawer} onOpenChange={setDrawer}><D.Portal><D.Overlay className="fixed inset-0 z-50 bg-ink/30 animate-in fade-in-0" /><D.Content className="fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col bg-white shadow-pop outline-none animate-in slide-in-from-left"><D.Title className="sr-only">{t('Main')}</D.Title><D.Description className="sr-only">{t('Main')}</D.Description><div className="flex h-[68px] items-center justify-between px-5"><Brand mini={false} /><D.Close asChild><Button variant="ghost" size="iconSm" aria-label={t('Close')}><X /></Button></D.Close></div><Nav mini={false} onGo={() => setDrawer(false)} /></D.Content></D.Portal></D.Root>
+    <aside className={cn('fixed inset-y-0 left-0 on-navy z-30 hidden flex-col bg-brand transition-[width] duration-200 lg:flex', mini ? 'w-[68px]' : 'w-[252px]')}><div className={cn('flex h-[68px] shrink-0 items-center', mini ? 'justify-center' : 'px-5')}><Brand mini={mini} /></div><Nav mini={mini} /></aside>
+    <D.Root open={drawer} onOpenChange={setDrawer}><D.Portal><D.Overlay className="fixed inset-0 z-50 bg-ink/30 animate-in fade-in-0" /><D.Content className="fixed inset-y-0 left-0 z-50 flex w-72 on-navy max-w-[85vw] flex-col bg-brand shadow-pop outline-none animate-in slide-in-from-left"><D.Title className="sr-only">{t('Main')}</D.Title><D.Description className="sr-only">{t('Main')}</D.Description><div className="flex h-[68px] items-center justify-between px-5"><Brand mini={false} /><D.Close asChild><Button variant="ghost" size="iconSm" aria-label={t('Close')}><X /></Button></D.Close></div><Nav mini={false} onGo={() => setDrawer(false)} /></D.Content></D.Portal></D.Root>
     <div className={cn('transition-[padding] duration-200', mini ? 'lg:pl-[68px]' : 'lg:pl-[252px]')}>
       <header className="sticky top-0 z-20 flex h-15 items-center gap-2 border-b bg-canvas/90 px-4 backdrop-blur-sm sm:px-6">
         <Button variant="ghost" size="icon" className="-ml-2 lg:hidden" onClick={() => setDrawer(true)} aria-label={t('Open menu')}><MenuIcon className="size-5!" /></Button>

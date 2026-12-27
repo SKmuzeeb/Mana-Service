@@ -35,9 +35,9 @@ export default function Login() {
       </div>
       <div className="flex gap-1" role="group" aria-label={t('Language')}>{LANGUAGES.map((l) => <button key={l.code} lang={l.code} aria-pressed={lang === l.code} onClick={() => setLang(l.code)} className={cn('rounded-md px-2.5 py-1 text-sm transition-colors', lang === l.code ? 'bg-brand-soft font-medium text-brand-deep' : 'text-muted hover:text-ink')}>{l.native}</button>)}</div>
     </div>
-    <div className="relative hidden overflow-hidden bg-brand-soft lg:block">
-      <div className="absolute inset-0 text-brand/30 [mask-image:radial-gradient(75%_75%_at_70%_35%,black,transparent)]"><Muggu cell={72} /></div>
-      <div className="absolute inset-x-0 bottom-0 p-14"><p className="max-w-lg text-[34px] font-semibold leading-[1.18] tracking-tight text-brand-deep">{t('Local Services.')}<br />{t('Made Easy.')}</p><p className="mt-4 max-w-md text-base text-[#46614f]">{t('Connecting villages and towns across India with trusted local professionals.')}</p></div>
+    <div className="relative hidden overflow-hidden bg-brand lg:block">
+      <div className="absolute inset-0 text-gold/35 [mask-image:radial-gradient(75%_75%_at_70%_35%,black,transparent)]"><Muggu cell={72} /></div>
+      <div className="absolute inset-x-0 bottom-0 p-14"><p className="max-w-lg text-[34px] font-semibold leading-[1.18] tracking-tight text-white">{t('Local Services.')}<br />{t('Made Easy.')}</p><p className="mt-4 max-w-md text-base text-gold">{t('Connecting villages and towns across India with trusted local professionals.')}</p></div>
     </div>
   </div>;
 }
