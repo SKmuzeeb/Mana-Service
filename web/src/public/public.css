@@ -2,39 +2,13 @@
 @source '../components';
 @source '.';
 
-/* The colours of our phone apps: midnight navy and champagne gold, with white cards on ivory. The admin portal keeps its greens. Larger text and touch targets, because most customers and providers are on a phone. */
+/* Larger text and touch targets, because most customers and providers are on a phone. */
 @theme {
   --spacing-control: 44px;
   --text-2xs: 12.5px;
   --text-xs: 13.5px;
   --text-sm: 15px;
   --text-base: 16.5px;
-  --color-brand: #0f1e3a;
-  --color-brand-hover: #1d2d4d;
-  --color-brand-deep: #091b3a;
-  --color-brand-soft: #e8edf7;
-  --color-brand-soft-hover: #d9e1f1;
-  --color-gold: #e8d5ba;
-  --color-gold-bright: #e6bd76;
-  --color-gold-hover: #f0e2cd;
-  --color-gold-ink: #331a08;
-  --color-bronze: #855234;
-  --color-sand: #faf1e8;
-  --color-sand-line: #eadbca;
-  --color-canvas: #f6f3ef;
-  --color-hover: #f1ede7;
-  --color-ink: #1c1c1a;
-  --color-ink-soft: #494845;
-  --color-muted: #5f5d58;
-  --color-faint: #77746d;
-  --color-line: #e5e0d7;
-  --color-line-strong: #c9c3b7;
-  --color-line-hover: #a9a294;
-  --color-avatar: #f6e8d8;
-  --color-switch: #c9c3b7;
-  --color-star: #b9771f;
-  --color-info: #2b4a7f;
-  --color-info-soft: #e8edf7;
   --radius-panel: 16px;
   --radius-control: 10px;
   --shadow-card: 0 1px 2px rgb(15 30 58 / 0.04), 0 6px 20px -8px rgb(15 30 58 / 0.10);
@@ -50,10 +24,4 @@
   @media (width < 48rem) { input[type='time'] { width: 106px !important; } input[type='time']::-webkit-calendar-picker-indicator { display: none; } }
   /* iOS zooms into inputs with text under 16px. */
   @media (width < 48rem) { input, textarea, select { font-size: 16px !important; } }
-  /* Our logo in the same two colours. */
-  [class^='logo-'] { fill: var(--color-brand); }
-  .logo-roof, .logo-left, .logo-right { fill: var(--color-bronze); }
-  /* Controls on the dark blue header, as in the apps. */
-  .on-navy { --color-ink: #fff; --color-ink-soft: #fff; --color-muted: #cfd3da; --color-hover: rgb(252 249 245 / 0.12); --color-canvas: rgb(252 249 245 / 0.12); --color-line: rgb(252 249 245 / 0.18); --color-avatar: #e8d5ba; color: #fff; }
-  .on-navy :focus-visible { outline-color: var(--color-gold); }
 }
