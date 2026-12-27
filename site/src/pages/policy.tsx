@@ -20,7 +20,7 @@ const TEXT: Record<string, Record<Name, Text>> = {
       ['If the work was not good', 'Tell us with "Report a problem" in the booking. We look at it and correct the work or refund a fair part of the price.'],
       ['How refunds are paid', 'Refunds go back to the card, bank account or UPI you paid with. Banks usually take 5 to 7 working days after we send the refund.'] ] },
     privacy: { title: 'Privacy', parts: [
-      ['What we keep', 'Your name, phone number, email if you give it, address, and the bookings, messages and reviews you make.'],
+      ['What we keep', 'Your name, email, phone number if you give it, address, and the bookings, messages and reviews you make.'],
       ['Why', 'To arrange your visits, answer you and keep a record of payments. We do not sell your details.'],
       ['Who sees it', 'The person who does your job sees your name, address and phone number only while the job is open. Cashfree receives your name, phone number and the amount when you pay online.'],
       ['Your choice', 'You can change your details in your account. To have your account removed, contact us. We may have to keep payment records as the law requires.'] ] },

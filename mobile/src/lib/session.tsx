@@ -6,12 +6,13 @@ import { about, askNotifications, isProvider, kept, onPhone, phone } from './pho
 import type { Customer, Provider } from './types';
 
 type Me = Customer & Partial<Omit<Provider, keyof Customer>>;
-export interface Newcomer { proof: { pass: string; secret: string }; name: string; email: string }
+type Proof = { credential: string } | { pass: string; secret: string };
+export interface Newcomer { proof: Proof; name: string; email: string }
 interface Session {
   /** `undefined` until the phone has looked for a saved sign-in. */
   user: Me | null | undefined; setUser: (u: Me) => void;
-  signIn: (phone: string, password: string) => Promise<void>; signUp: (body: object) => Promise<void>; signOut: () => Promise<void>;
-  newcomer: Newcomer | null; dropNewcomer: () => void; join: (body: object) => Promise<void>; googleError: string; googleBusy: boolean; google: () => Promise<void>;
+  signIn: (login: string, password: string) => Promise<void>; signUp: (body: object) => Promise<void>; signOut: () => Promise<void>;
+  newcomer: Newcomer | null; dropNewcomer: () => void; join: (body: object) => Promise<void>; googleError: string; googleBusy: boolean; google: (clientId: string) => Promise<void>;
 }
 const Ctx = createContext<Session>(null!);
 export const useSession = () => use(Ctx);
@@ -52,6 +53,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return onPhone((w) => { if (w === 'phone') tell(); else void cache.invalidateQueries(); });
   }, [id, cache]);
 
+  const withGoogle = useCallback(async (proof: Proof) => {
+    setBusy(true); setGoogleError('');
+    try {
+      const r = await api.post<Tokens & { needsPhone?: boolean; name: string; email: string }>('/auth/mobile/google', { type: audience, proof, language: kept.lang ?? 'en' });
+      if (r.needsPhone) setNewcomer({ proof, name: r.name, email: r.email }); else await enter(r);
+    } catch (e) { setGoogleError((e as Error).message); } finally { setBusy(false); }
+  }, [enter]);
+
   // Back from the browser after signing in with Google.
   useEffect(() => {
     let done = '';
@@ -61,25 +70,26 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       done = pass;
       const secret = await phone.googleSecret();
       if (!secret) return; // an old link, or not asked for by this app
-      setBusy(true); setGoogleError('');
-      try {
-        const proof = { pass, secret }, r = await api.post<Tokens & { needsPhone?: boolean; name: string; email: string }>('/auth/mobile/google', { type: audience, proof });
-        if (r.needsPhone) setNewcomer({ proof, name: r.name, email: r.email }); else await enter(r);
-      } catch (e) { setGoogleError((e as Error).message); } finally { setBusy(false); }
+      await withGoogle({ pass, secret });
     };
     void Linking.getInitialURL().then(take);
     const s = Linking.addEventListener('url', (e) => void take(e.url));
     return () => s.remove();
-  }, [enter]);
+  }, [withGoogle]);
 
   const value = useMemo<Session>(() => ({
     user, setUser, newcomer, googleError, googleBusy, dropNewcomer: () => setNewcomer(null),
-    signIn: async (number, password) => enter(await api.post<Tokens>('/auth/mobile/login', { type: audience, phone: number, password })),
+    signIn: async (login, password) => enter(await api.post<Tokens>('/auth/mobile/login', { type: audience, login: login.trim(), password })),
     signUp: async (body) => enter(await api.post<Tokens>(`/auth/register/${audience}`, body)),
     join: async (body) => enter(await api.post<Tokens>('/auth/mobile/google/join', { type: audience, proof: newcomer!.proof, ...body })),
-    google: async () => { setGoogleError(''); if (!(await phone.googleSignIn())) setGoogleError('Google sign-in did not work. Please try again.'); },
+    google: async (clientId) => {
+      setGoogleError('');
+      const credential = await phone.googleSheet(clientId);
+      if (credential === 'cancelled') return;
+      if (credential) await withGoogle({ credential }); else if (!(await phone.googleSignIn())) setGoogleError('Google sign-in did not work. Please try again.');
+    },
     signOut: async () => { const refreshToken = await phone.readSecret('refresh'); await api.post('/auth/logout', { refreshToken }).catch(() => {}); await setTokens(null); clear(); },
-  }), [user, newcomer, googleError, googleBusy, enter, setUser, clear]);
+  }), [user, newcomer, googleError, googleBusy, enter, withGoogle, setUser, clear]);
   return <Ctx value={value}>{children}</Ctx>;
 }
 export const useMe = () => useSession().user as Customer;

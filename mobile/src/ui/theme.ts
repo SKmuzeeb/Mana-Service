@@ -2,7 +2,7 @@ import type { TextStyle, ViewStyle } from 'react-native';
 
 /** Midnight sapphire, silk ivory and champagne bronze, from the Homiwell design system. */
 export const C = {
-  navy: '#0F1E3A', slate: '#1D2D4D', gold: '#E8D5BA', goldInk: '#331A08', bronze: '#855234', sand: '#F6E8D8', sandLight: '#FAF1E8', tint: '#E8EDF7', tintInk: '#091B3A', bg: '#F8F6F2', field: '#FAF8F5', low: '#F6F3EF', mid: '#F0EDE9', white: '#FFFFFF', ink: '#1C1C1A', soft: '#494845', faint: '#6A6863', line: '#DDD8CE', strong: '#C9C3B7',
+  navy: '#0F1E3A', slate: '#1D2D4D', gold: '#E8D5BA', goldBright: '#E6BD76', goldInk: '#331A08', bronze: '#855234', sand: '#F6E8D8', sandLight: '#FAF1E8', tint: '#E8EDF7', tintInk: '#091B3A', bg: '#F8F6F2', field: '#FAF8F5', low: '#F6F3EF', mid: '#F0EDE9', white: '#FFFFFF', ink: '#1C1C1A', soft: '#494845', faint: '#6A6863', line: '#DDD8CE', strong: '#C9C3B7',
   onNavy: '#CFD3DA', glass: 'rgba(252,249,245,0.12)', glassLine: 'rgba(252,249,245,0.16)', bad: '#B4271F', badInk: '#910809', badSoft: '#FFECE9', badLine: '#EFC2BD', star: '#8A5100',
 };
 /** Every box has soft corners: 8 for time slots, 12 for fields and small boxes, 16 for buttons, 20 for cards, 24 for headers. */

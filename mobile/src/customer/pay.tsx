@@ -5,14 +5,16 @@ import { AppState, Pressable, View } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
-import { api } from '../lib/api';
+import { api, ApiError } from '../lib/api';
 import { inr } from '../lib/format';
+import { cleanPhone, phoneError } from '../lib/hooks';
 import { useT } from '../lib/i18n';
 import { origin, phone } from '../lib/phone';
-import type { BookingDetail } from '../lib/types';
+import { useSession } from '../lib/session';
+import type { BookingDetail, Customer } from '../lib/types';
 import { useGo, type Pages } from '../shared/nav';
 import { CircleAlert, CircleCheck, Lock, Payments, Qr, Wallet, type Icon } from '../ui/icons';
-import { Button, Card, edge, Empty, Head, Loading, Pill, Screen, T } from '../ui/kit';
+import { Button, Card, edge, Empty, Head, Input, Loading, Pill, Screen, T } from '../ui/kit';
 import { C, R, row } from '../ui/theme';
 import { toast } from '../ui/toast';
 
@@ -22,10 +24,14 @@ const WAYS: [Icon, string][] = [[Wallet, 'PhonePe'], [Payments, 'GPay'], [Qr, 'P
 export function PayPage() {
   const { id } = useRoute<RouteProp<Pages, 'Pay'>>().params, t = useT(), nav = useGo(), cache = useQueryClient(), i = useSafeAreaInsets();
   const [booking, setBooking] = useState<BookingDetail | null>(null), [order, setOrder] = useState<Order | null>(null), [busy, setBusy] = useState(false), [problem, setProblem] = useState(''), [wait, setWait] = useState(false), was = useRef<string | undefined>(undefined), over = useRef(false);
+  // Nobody pays without a phone number, so it is asked for here if we have none.
+  const { user, setUser } = useSession(), [number, setNumber] = useState(''), [asked, setAsked] = useState(false), [wrong, setWrong] = useState(''), noPhone = asked || !user?.phone;
   const load = useCallback(async () => { setProblem(''); try { const b = await api.get<BookingDetail>(`/customer/bookings/${id}`); was.current = b.paymentStatus; setBooking(b); } catch (e) { setProblem((e as Error).message); } }, [id]);
   const start = async () => {
+    const bad = noPhone ? (number.trim() ? phoneError(number) : 'Add your mobile number before you pay') : undefined;
+    if (bad) { setProblem(''); setWrong(bad); return; }
     setProblem(''); setWait(false); setBusy(true);
-    try { if (!booking) await load(); setOrder(await api.post<Order>(`/customer/bookings/${id}/pay`)); } catch (e) { setProblem((e as Error).message); } finally { setBusy(false); }
+    try { if (!booking) await load(); setOrder(await api.post<Order>(`/customer/bookings/${id}/pay`, noPhone ? { phone: cleanPhone(number) } : undefined)); if (noPhone) { setAsked(false); void api.get<Customer>('/customer/me').then(setUser, () => {}); } } catch (e) { const p = e instanceof ApiError && e.fields.phone; if (p) { setAsked(true); setWrong(p); } else setProblem((e as Error).message); } finally { setBusy(false); }
   };
   /** Only our server says whether the money arrived, never the page. */
   const check = useCallback(async () => {
@@ -61,6 +67,7 @@ export function PayPage() {
   </View>;
   return <Screen head={head}>{!booking && !problem ? <Loading rows={1} height={300} /> : <>
     {booking && due > 0 && <Card style={{ padding: 22, gap: 16, marginTop: 8 }}><View style={[row, { justifyContent: 'space-between', gap: 12, borderBottomWidth: 1, borderColor: C.line, paddingBottom: 10 }]}><View style={{ flex: 1 }}><T s="tiny" w="semi" color={C.soft}>{t(booking.advanceWaiting ? 'Homiwell advance' : 'Homiwell bill')}</T><T s="lead" w="semi">{booking.serviceName}</T></View><View style={[row, { gap: 4 }]}><Lock size={16} color={C.navy} /><T s="tiny" w="semi" color={C.navy}>{t('Safe & encrypted')}</T></View></View>
+      {noPhone && <Input name="Mobile number" need hint="Needed for the payment. The person who comes can also call you." placeholder="98480 12345" before="+91" keyboardType="phone-pad" autoComplete="tel" maxLength={14} value={number} onChangeText={(x) => { setNumber(x); setWrong(''); }} error={wrong || undefined} />}
       <View style={{ gap: 6 }}><T s="small" w="semi">{t('Pay using any UPI app, card or bank')}</T><View style={{ flexDirection: 'row', gap: 8 }}>{WAYS.map(([I, name]) => <Pressable key={name} accessibilityRole="button" disabled={busy || wait} onPress={() => void start()} android_ripple={{ color: C.low }} style={[edge, { flex: 1, minHeight: 66, borderRadius: R.s, alignItems: 'center', justifyContent: 'center', gap: 4, overflow: 'hidden' }]}><I size={22} color={C.navy} /><T s="tiny" w="semi">{name}</T></Pressable>)}</View></View>
       <T s="small" color={C.soft}>{t('Choose how to pay on the next step. Your UPI app opens, then you return here. Our server confirms the payment and opens your booking automatically.')}</T>
       <Button next busy={busy || wait} onPress={() => void start()}>{t('Confirm {amount} payment', { amount: inr(due) })}</Button></Card>}

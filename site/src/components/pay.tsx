@@ -3,17 +3,20 @@ import { ShieldCheck } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import { api } from '@/lib/api';
+import { Field, Input } from '@/components/ui/fields';
+import { api, ApiError } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { inr } from '@/lib/utils';
 import { inApp } from '@/public/get-app';
+import { phone } from '@/public/sign-in';
+import { useAuth } from '~/lib/auth';
 import { openPayment } from '~/lib/pay';
-import type { BookingDetail } from '~/lib/types';
+import type { BookingDetail, Me } from '~/lib/types';
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-/** `start` opens the payment at once, straight after booking. */
+/** `start` opens the payment at once, straight after booking. Nobody pays without a phone number, so it is asked for here if we have none. */
 export function PayNow({ b, start }: { b: BookingDetail; start?: boolean }) {
-  const t = useT(), cache = useQueryClient(), [busy, setBusy] = useState(false), [note, setNote] = useState(''), away = useRef(false), started = useRef(false);
+  const t = useT(), cache = useQueryClient(), { user, setUser } = useAuth(), [number, setNumber] = useState(''), [asked, setAsked] = useState(false), [wrong, setWrong] = useState(''), noPhone = asked || !user?.phone, [busy, setBusy] = useState(false), [note, setNote] = useState(''), away = useRef(false), started = useRef(false);
   const check = useCallback(async (tries: number) => {
     for (let i = 0; i < tries; i++) {
       if (i) await wait(2500);
@@ -29,17 +32,22 @@ export function PayNow({ b, start }: { b: BookingDetail; start?: boolean }) {
     return () => document.removeEventListener('visibilitychange', seen);
   }, [check]);
   const pay = async () => {
-    setBusy(true); setNote('');
+    if (noPhone && !phone.safeParse(number).success) { setWrong(number.trim() ? 'Enter a 10-digit Indian mobile number' : 'Add your mobile number before you pay'); return; }
+    setBusy(true); setNote(''); setWrong('');
     try {
-      const s = await api.post<{ sessionId: string; mode: string }>(`/customer/bookings/${b.id}/pay`);
+      const s = await api.post<{ sessionId: string; mode: string }>(`/customer/bookings/${b.id}/pay`, noPhone ? { phone: number } : undefined);
+      if (noPhone) { setAsked(false); void api.get<Me>('/customer/me').then(setUser, () => {}); }
       if (inApp) { away.current = true; location.assign(`${import.meta.env.BASE_URL}pay/google#${s.mode}/${encodeURIComponent(s.sessionId)}`); setTimeout(() => setBusy(false), 4000); return; }
       const { tried } = await openPayment(s.mode, s.sessionId);
       if (!(await check(tried ? 6 : 1)) && tried) setNote('We are still waiting for the bank. This page updates by itself.');
-    } catch (e) { toast.error(t((e as Error).message)); await cache.invalidateQueries(); }
+    } catch (e) {
+      const bad = e instanceof ApiError && e.fields.phone;
+      if (bad) { setAsked(true); setWrong(bad); setBusy(false); return; }
+      toast.error(t((e as Error).message)); await cache.invalidateQueries(); }
     setBusy(false);
   };
-  useEffect(() => { if (start && !started.current) { started.current = true; void pay(); } }, [start]); // eslint-disable-line
-  return <div className={b.advanceWaiting ? 'mt-4' : 'mt-4 border-t pt-4'}><Button size="lg" className="w-full" loading={busy} onClick={pay}>{t(b.advanceWaiting ? 'Pay {amount} and book' : 'Pay {amount} now', { amount: inr(b.payNow) })}</Button>
+  useEffect(() => { if (start && !noPhone && !started.current) { started.current = true; void pay(); } }, [start]); // eslint-disable-line
+  return <div className={b.advanceWaiting ? 'mt-4' : 'mt-4 border-t pt-4'}>{noPhone && <Field label={t('Mobile number')} required error={wrong || undefined} hint={t('Needed for the payment. The person who comes can also call you.')} className="mb-4">{(a) => <Input {...a} type="tel" inputMode="tel" autoComplete="tel" placeholder="98765 43210" value={number} onChange={(e) => { setNumber(e.target.value); setWrong(''); }} onKeyDown={(e) => { if (e.key === 'Enter') void pay(); }} />}</Field>}<Button size="lg" className="w-full" loading={busy} onClick={pay}>{t(b.advanceWaiting ? 'Pay {amount} and book' : 'Pay {amount} now', { amount: inr(b.payNow) })}</Button>
     {note && <p role="status" className="mt-3 text-sm">{t(note)}</p>}
     <p className="mt-3 flex gap-2 text-xs text-muted"><ShieldCheck className="size-4 shrink-0 text-brand" />{t(b.advanceWaiting ? 'UPI, card or net banking, through Cashfree.' : 'UPI, card or net banking, through Cashfree. You can also pay after the visit.')}</p></div>;
 }

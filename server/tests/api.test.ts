@@ -510,30 +510,34 @@ describe('Google sign-in', () => {
       jwt.sign({ sub: 'x', email: mail, email_verified: true }, other.privateKey, { algorithm: 'RS256', keyid: 'test', audience: 'test-client', issuer: 'https://accounts.google.com' }),
       jwt.sign({ sub: 'x', email: mail, email_verified: true }, 'secret', { keyid: 'test', audience: 'test-client', issuer: 'https://accounts.google.com' })]) expect((await post('google', { credential })).status).toBe(401);
   });
-  it('asks a new customer for a phone number, then signs in directly', async () => {
+  it('gives a new customer an account at once, without a phone number', async () => {
     const proof = { credential: token('c1', 'asha@gmail.test') };
-    expect(ok(await post('site/google', { proof }))).toMatchObject({ needsPhone: true, email: 'asha@gmail.test' });
-    const joined = ok(await post('site/google/join', { proof, fullName: 'Asha', phone: '9876500001' }), 201);
-    expect(ok(await client(joined.accessToken).get('/customer/me'))).toMatchObject({ phone: '9876500001', hasPassword: false });
-    const again = client(ok(await post('site/google', { proof })).accessToken);
+    const first = client(ok(await post('site/google', { proof, language: 'te' })).accessToken), again = client(ok(await post('site/google', { proof })).accessToken);
+    const me = ok(await first.get('/customer/me')); expect(me).toMatchObject({ phone: null, email: 'asha@gmail.test', hasPassword: false });
+    expect(ok(await again.get('/customer/me')).id).toBe(me.id);
     expect((await again.post('/customer/me/password', { newPassword: 'Fresh-password-1' })).status).toBeLessThan(300);
     expect((await again.post('/customer/me/password', { newPassword: 'Other-password-1' })).status).toBe(422);
+    ok(await post('site/login', { login: 'Asha@Gmail.test', password: 'Fresh-password-1' })); // the password now works with the email too
+    expect((await post('site/register', { fullName: 'X', email: 'asha@gmail.test', password: PASSWORD })).body.error.fields.email).toMatch(/already exists/);
   });
   it('never opens an existing account from a typed phone number or email', async () => {
     await app_('customer', '9876500002', { email: 'victim@gmail.test' });
-    const proof = { credential: token('c2', 'victim@gmail.test') };
-    expect(ok(await post('site/google', { proof })).needsPhone).toBe(true);
-    expect((await post('site/google/join', { proof, fullName: 'V', phone: '9876500002' })).status).toBe(422);
-    await pool.query(`INSERT INTO customers (full_name, phone) VALUES ('Walk-in', '9876500003')`);
-    expect((await post('site/google/join', { proof, fullName: 'V', phone: '9876500003' })).status).toBe(422);
+    const r = await post('site/google', { proof: { credential: token('c2', 'victim@gmail.test') } });
+    expect(r.status).toBe(409); expect(r.body.error.message).toMatch(/sign in with your password/); expect(r.body.data).toBeUndefined();
+    await pool.query(`INSERT INTO customers (full_name, phone, email) VALUES ('Walk-in', '9876500003', 'walkin@gmail.test')`);
+    const walk = client(ok(await post('site/google', { proof: { credential: token('c3', 'walkin@gmail.test') } })).accessToken);
+    expect(ok(await walk.get('/customer/me'))).toMatchObject({ phone: null }); // a new profile, not the office's
+    const proof = { credential: token('c4', 'old-app@gmail.test') };
+    for (const phone of ['9876500002', '9876500003']) expect((await post('site/google/join', { proof, fullName: 'V', phone })).status).toBe(422);
     expect((await post('site/google/join', { proof, fullName: 'V', phone: '9876500004' })).status).toBe(201);
   });
   it('signs the phone apps in with Google and gives them their own tokens', async () => {
     const proof = { credential: token('m1', 'mobile@gmail.test') };
-    expect(ok(await post('mobile/google', { type: 'customer', proof }))).toMatchObject({ needsPhone: true, email: 'mobile@gmail.test' });
-    expect(ok(await post('mobile/google/join', { type: 'customer', proof, fullName: 'Mo', phone: '9876500021' }), 201)).toMatchObject({ accessToken: expect.any(String), refreshToken: expect.any(String) });
-    const again = ok(await post('mobile/google', { type: 'customer', proof })); expect(again.refreshToken).toBeTruthy();
-    expect(ok(await client(again.accessToken).get('/customer/me')).phone).toBe('9876500021');
+    expect(ok(await post('mobile/google', { type: 'customer', proof }))).toMatchObject({ accessToken: expect.any(String), refreshToken: expect.any(String) });
+    expect(ok(await post('mobile/google', { type: 'provider', proof }))).toMatchObject({ needsPhone: true, email: 'mobile@gmail.test' });
+    expect((await post('mobile/google/join', { type: 'provider', proof, fullName: 'Mo' })).body.error.fields.phone).toBeTruthy();
+    const joined = ok(await post('mobile/google/join', { type: 'provider', proof, fullName: 'Mo', phone: '9876500021' }), 201);
+    expect(ok(await client(joined.accessToken).get('/provider/me')).phone).toBe('9876500021');
     expect((await post('mobile/google', { type: 'admin', proof })).status).toBe(422);
   });
   it('carries a sign-in to the Android app only with its secret', async () => {
@@ -583,6 +587,79 @@ describe('phone and password without SMS', () => {
     expect((await post('/auth/partner/login', a)).status).toBe(401); ok(await post('/auth/partner/login', b));
     expect(await one(`SELECT made_by_office, email FROM users WHERE phone = '9000000714'`)).toEqual({ made_by_office: true, email: 'given@example.test' });
     expect(JSON.stringify(await rows(`SELECT * FROM audit_logs WHERE entity_id = $1`, [p.id]))).not.toContain(b.password);
+  });
+});
+
+describe('email and password, with the phone number later', () => {
+  const post = (path: string, body: object) => http().post(`/api/v1/auth${path}`).send(body);
+  const join = async (email: string, extra = {}) => client(ok(await post('/site/register', { fullName: 'Mail Person', email, password: PASSWORD, ...extra }), 201).accessToken);
+  const can = async (login: string, path = '/site/login') => (await post(path, { login, password: PASSWORD, type: 'customer' })).status;
+  it('signs up and in with an email address, on the website and in the apps', async () => {
+    const a = await join('First@Mail.test');
+    expect(ok(await a.get('/customer/me'))).toMatchObject({ email: 'first@mail.test', phone: null });
+    expect(await can(' FIRST@mail.test ')).toBe(200); expect(await can('first@mail.test', '/mobile/login')).toBe(201);
+    expect((await post('/site/login', { login: 'first@mail.test', password: 'wrong-password-1' })).body.error.message).toMatch(/email and password/);
+    for (const login of ['', 'nonsense', 'a@', '12345']) expect((await post('/site/login', { login, password: PASSWORD })).body.error.fields.login).toBeTruthy();
+    expect((await post('/site/login', { phone: '123', password: PASSWORD })).body.error.fields.phone).toBeTruthy(); // apps from before
+    expect((await post('/partner/login', { login: 'first@mail.test', password: PASSWORD })).status).toBe(401); // customers and providers stay apart
+    expect((await post('/site/register', { fullName: 'B', email: 'FIRST@mail.test', password: PASSWORD })).body.error.fields.email).toMatch(/already exists/);
+    expect((await post('/site/register', { fullName: 'B', password: PASSWORD })).body.error.fields.email).toBeTruthy();
+    expect((await post('/partner/register', { fullName: 'B', email: 'prov@mail.test', password: PASSWORD })).body.error.fields.phone).toBeTruthy(); // providers must be reachable
+  });
+  it('lets a customer add, change and share a number without ever opening another account', async () => {
+    const a = await join('phone-a@mail.test'), b = await join('phone-b@mail.test');
+    ok(await a.patch('/customer/me', { phone: '+91 90000 00801' })); expect(await can('9000000801')).toBe(200);
+    expect(ok(await b.patch('/customer/me', { phone: '9000000801' })).phone).toBe('9000000801'); // one phone at home
+    expect((await post('/site/login', { login: '9000000801', password: PASSWORD })).status).toBe(200);
+    expect(await rows(`SELECT email FROM users WHERE phone = '9000000801'`)).toEqual([{ email: 'phone-a@mail.test' }]);
+    ok(await a.patch('/customer/me', { phone: '9000000802' })); expect(await can('9000000801')).toBe(401); expect(await can('9000000802')).toBe(200);
+    expect((await a.patch('/customer/me', { phone: '12' })).body.error.fields.phone).toBeTruthy();
+    expect(ok(await a.patch('/customer/me', { phone: '' })).phone).toBeNull(); expect(await can('phone-a@mail.test')).toBe(200);
+    expect((await a.patch('/customer/me', { email: '' })).body.error.fields.email).toBeTruthy(); // the only way in
+    expect((await a.patch('/customer/me', { email: 'phone-b@mail.test' })).body.error.fields.email).toMatch(/already exists/);
+    ok(await a.patch('/customer/me', { email: 'phone-c@mail.test' })); expect(await can('phone-a@mail.test')).toBe(401); expect(await can('phone-c@mail.test')).toBe(200);
+    const old = await app_('customer', '9000000803'); // signed up with a phone number, as before
+    expect((await old.patch('/customer/me', { phone: '9000000802', email: '' })).status).toBe(200);
+    expect((await old.patch('/customer/me', { phone: '' })).body.error.fields.phone).toBeTruthy();
+    ok(await old.patch('/customer/me', { email: 'old@mail.test' })); expect(await can('old@mail.test')).toBe(200);
+  });
+  it('keeps an office profile closed to a number that was only typed', async () => {
+    const made = ok(await root.post('/admin/customers', { fullName: 'Office Lady', phone: '9000000804' }), 201), c = await join('typed@mail.test');
+    expect(ok(await c.patch('/customer/me', { phone: '9000000804' })).id).not.toBe(made.id);
+    expect(await one(`SELECT phone FROM users WHERE email = 'typed@mail.test'`)).toEqual({ phone: null });
+    const given = ok(await root.post(`/admin/customers/${made.id}/password`)); expect(given).toMatchObject({ phone: '9000000804', email: null });
+    ok(await post('/site/login', { login: given.phone, password: given.password }));
+  });
+  it('lets the office add and edit people by email, and moves their sign-in', async () => {
+    expect((await root.post('/admin/customers', { fullName: 'Nobody' })).status).toBe(422);
+    const c = ok(await root.post('/admin/customers', { fullName: 'Mail Only', email: 'only@mail.test' }), 201);
+    const given = ok(await root.post(`/admin/customers/${c.id}/password`)); expect(given).toMatchObject({ phone: null, email: 'only@mail.test' });
+    const s = client(ok(await post('/site/login', { login: given.email, password: given.password })).accessToken);
+    expect((await root.put(`/admin/customers/${c.id}`, { fullName: 'Mail Only', email: 'typed@mail.test' })).status).toBe(422);
+    ok(await root.put(`/admin/customers/${c.id}`, { fullName: 'Mail Only', email: 'moved@mail.test' })); expect((await s.get('/customer/me')).status).toBe(401);
+    ok(await post('/site/login', { login: 'moved@mail.test', password: given.password }));
+    expect((await root.post('/admin/customers', { fullName: 'Twice', phone: '9000000804' })).status).toBe(409);
+    expect(ok(await root.get('/admin/search?q=moved@mail')).customers ?? []).toBeDefined(); ok(await root.get('/admin/customers/export')); ok(await root.get('/admin/customers?search=moved'));
+  });
+  it('asks for a phone number before any online payment, and never books or charges without one', async () => {
+    const real = globalThis.fetch, asked: any[] = [];
+    Object.assign(config, { CASHFREE_APP_ID: 'TEST-app', CASHFREE_SECRET_KEY: 'test-secret', CASHFREE_ENV: 'sandbox' });
+    globalThis.fetch = (async (_u: string, init?: any) => { if (init?.body) asked.push(JSON.parse(init.body)); return new Response(JSON.stringify({ payment_session_id: 'ps', order_status: 'ACTIVE' })); }) as never;
+    try {
+      const s = ok(await manager.post('/admin/services', service(category, { allLocations: true, translations: { en: { name: 'Phone rule', shortDescription: 'x', description: 'x' } } })), 201);
+      const set = (n: number) => pool.query('UPDATE services SET advance_amount = $2 WHERE id = $1', [s.id, n]); await set(20);
+      const c = await join('payer@mail.test'), want = { serviceId: s.id, scheduledDate: day(3), startTime: '10:00', locationId: village.id, address: '2 Pay street' }, count = async () => (await one('SELECT count(*)::int n FROM bookings WHERE service_id = $1', [s.id]))!.n;
+      const no = await c.post('/customer/bookings', want); expect(no.status).toBe(422); expect(no.body.error).toMatchObject({ code: 'phone_required', fields: { phone: expect.any(String) } }); expect(await count()).toBe(0);
+      expect((await c.post('/customer/bookings', { ...want, phone: '123' })).status).toBe(422);
+      const b = ok(await c.post('/customer/bookings', { ...want, phone: '9000000805' }), 201); expect(b.advance).toBe(20);
+      ok(await c.post(`/customer/bookings/${b.id}/pay`)); expect(asked.at(-1).customer_details.customer_phone).toMatch(/9000000805$/);
+      expect((await c.patch('/customer/me', { phone: '' })).body.error.fields.phone).toMatch(/open booking/);
+      await set(0); const d = await join('later@mail.test'); // no advance: they may book first, and pay online later
+      const x = ok(await d.post('/customer/bookings', { ...want, startTime: '12:00' }), 201), n = asked.length;
+      const provider = await one(`SELECT id FROM providers LIMIT 1`); await pool.query(`UPDATE bookings SET status = 'provider_assigned', provider_id = $2 WHERE id = $1`, [x.id, provider!.id]);
+      const stop = await d.post(`/customer/bookings/${x.id}/pay`); expect(stop.status).toBe(422); expect(stop.body.error.code).toBe('phone_required'); expect(asked).toHaveLength(n);
+      ok(await d.post(`/customer/bookings/${x.id}/pay`, { phone: '9000000805' })); expect(ok(await d.get('/customer/me')).phone).toBe('9000000805');
+    } finally { globalThis.fetch = real; Object.assign(config, { CASHFREE_APP_ID: '', CASHFREE_SECRET_KEY: '' }); }
   });
 });
 
@@ -694,7 +771,7 @@ describe('ringing jobs', () => {
     const go = async (sub: string, email: string) => ok(await http().post('/api/v1/auth/partner/google').send({ proof: { credential: credential(sub, email) } }));
     expect((await go('g8', 'other@gmail.test')).needsPhone).toBe(true);
     for (const _ of [1, 2]) expect(ok(await client((await go('g9', 'office@gmail.test')).accessToken).get('/provider/me'))).toMatchObject({ fullName: 'Office added', status: 'approved', phone: '9820000001' });
-    expect((await go('g10', 'office@gmail.test')).needsPhone).toBe(true); // a second Google account cannot take it over
+    expect((await http().post('/api/v1/auth/partner/google').send({ proof: { credential: credential('g10', 'office@gmail.test') } })).status).toBe(409); // a second Google account cannot take it over
     config.GOOGLE_CLIENT_ID = was;
   });
 });

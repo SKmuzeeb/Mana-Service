@@ -46,6 +46,8 @@ export function useAction<V = void, R = any>(fn: (v: V) => Promise<R>, opts: { s
     onError: (e) => { if (!opts.onError?.(e)) toast.error(t(e.message), { description: Object.values(e.fields ?? {}).filter((x) => x !== e.message).slice(0, 3).join(' · ') || undefined }); },
   });
 }
+/** A problem higher up the page would otherwise go unseen, and the button would seem to do nothing. */
+const showProblem = () => requestAnimationFrame(() => document.querySelector('form [aria-invalid="true"], form [role="alert"]')?.scrollIntoView({ block: 'center', behavior: 'smooth' }));
 /** React Hook Form + Zod, with server-side field errors shown beside the right inputs. */
 export function useApiForm<V extends FieldValues>(schema: ZodType<any, any> | null, defaultValues: DefaultValues<V>, submit: (v: V) => Promise<any>, opts: { success?: string; onSuccess?: (r: any) => void } = {}) {
   const form = useForm<V>({ defaultValues, resolver: schema ? (zodResolver(schema as any) as any) : undefined, mode: 'onTouched' });
@@ -54,5 +56,5 @@ export function useApiForm<V extends FieldValues>(schema: ZodType<any, any> | nu
     for (const k of names) form.setError(k as Path<V>, { type: 'server', message: e.fields[k] }, { shouldFocus: k === names[0] });
     if (names.length && e.code === 'validation_failed') { toast.error(e.message); return true; }
   } });
-  return { form, onSubmit: form.handleSubmit((v) => action.mutate(v as V)), pending: action.isPending };
+  return { form, onSubmit: form.handleSubmit((v) => action.mutate(v as V), showProblem), pending: action.isPending };
 }

@@ -48,4 +48,6 @@ export function useForm<V extends object>(first: V, check: (v: V) => Errors<V>, 
 export const need = (x: string, m: string) => (x.trim() ? undefined : m);
 export const phoneError = (x: string) => (/^[6-9]\d{9}$/.test(cleanPhone(x)) ? undefined : 'Enter a valid 10-digit mobile number');
 export const cleanPhone = (x: string) => x.replace(/\D/g, '').replace(/^(91|0)(?=\d{10}$)/, '');
+/** What people sign in with: an email address, or the mobile number of an older account. */
+export const loginError = (x: string) => (!x.trim() ? 'Enter your email address' : x.includes('@') ? emailError(x) : phoneError(x) && 'Enter your email address, or your 10-digit mobile number');
 export const emailError = (x: string) => (!x.trim() || /^\S+@\S+\.\S{2,}$/.test(x.trim()) ? undefined : 'Enter a valid email address');
