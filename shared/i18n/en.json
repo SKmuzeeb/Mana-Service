@@ -1113,7 +1113,6 @@
  "We make your home happy": "We make your home happy",
  "Google sign-in did not work. Please try again.": "Google sign-in did not work. Please try again.",
  "Continue with Google": "Continue with Google",
- "Join with your Google account, then add your mobile number.": "Join with your Google account, then add your mobile number.",
  "One more step": "One more step",
  "Signed in as {email}. Add your mobile number so we can reach you about bookings.": "Signed in as {email}. Add your mobile number so we can reach you about bookings.",
  "You are signed in": "You are signed in",
@@ -1222,5 +1221,16 @@
  "Advance changed for {n} services": "Advance changed for {n} services",
  "Set advance": "Set advance",
  "Set the advance for {n} services": "Set the advance for {n} services",
- "Enter 0 to let customers book without paying first.": "Enter 0 to let customers book without paying first."
+ "Enter 0 to let customers book without paying first.": "Enter 0 to let customers book without paying first.",
+ "Our office already has this number. Please call us and we will give you a password.": "Our office already has this number. Please call us and we will give you a password.",
+ "Forgot your password? Call our office for a new one:": "Forgot your password? Call our office for a new one:",
+ "Sign-in password": "Sign-in password",
+ "Give {name} a new password?": "Give {name} a new password?",
+ "They sign in with their phone number and this password. An old password stops working and their devices are signed out.": "They sign in with their phone number and this password. An old password stops working and their devices are signed out.",
+ "Give password": "Give password",
+ "Password for {name}": "Password for {name}",
+ "Tell only this person. It is not shown again. They can change it in their profile.": "Tell only this person. It is not shown again. They can change it in their profile.",
+ "Copied": "Copied",
+ "Could not copy. Please write it down.": "Could not copy. Please write it down.",
+ "Copy": "Copy"
 }

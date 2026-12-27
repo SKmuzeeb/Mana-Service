@@ -8,6 +8,7 @@ import { config } from '../src/config.ts';
 import { one, pool, rows } from '../src/db.ts';
 import { keys } from '../src/lib/google.ts';
 import { ringJobs } from '../src/lib/offers.ts';
+import { withoutSms } from '../src/lib/phone-codes.ts';
 import { pushed } from '../src/lib/push.ts';
 import { clearUnpaid } from '../src/modules/payments.ts';
 import { checkSpace } from '../src/lib/space.ts';
@@ -534,6 +535,34 @@ describe('Google sign-in', () => {
     expect((await post('site/google', { proof: { pass, secret } })).status).toBe(401);
     const joined = ok(await post('partner/google/join', { proof: { pass, secret }, fullName: 'Ravi', phone: '9876500005', experienceYears: 4 }), 201);
     expect(ok(await client(joined.accessToken).get('/provider/me'))).toMatchObject({ status: 'pending', hasPassword: false });
+  });
+});
+
+describe('phone and password without SMS', () => {
+  const post = (path: string, body: object) => http().post(`/api/v1${path}`).send(body);
+  afterAll(() => { withoutSms.on = false; });
+  it('signs people up without a code, but never into an account or a profile the office made', async () => {
+    withoutSms.on = true;
+    expect(ok(await http().get('/api/v1/public/config')).smsCodes).toBe(false);
+    const join = { fullName: 'No Sms', phone: '9000000711', email: '', password: PASSWORD };
+    ok(await post('/auth/site/register', join), 201); ok(await post('/auth/partner/register', { ...join, locationId: village.id }), 201);
+    ok(await post('/auth/site/login', { phone: join.phone, password: PASSWORD })); ok(await post('/auth/partner/login', { phone: join.phone, password: PASSWORD }));
+    expect((await one(`SELECT phone_verified_at FROM users WHERE phone = '9000000711' AND user_type = 'customer'`))!.phone_verified_at).toBeNull();
+    expect((await post('/auth/site/register', join)).body.error.fields.phone).toMatch(/already exists/);
+    ok(await root.post('/admin/customers', { fullName: 'Office made', phone: '9000000712' }), 201); ok(await root.post('/admin/providers', { fullName: 'Office made', phone: '9000000712' }), 201);
+    for (const p of ['site', 'partner']) expect((await post(`/auth/${p}/register`, { ...join, phone: '9000000712' })).body.error.fields.phone).toMatch(/give you a password/);
+    withoutSms.on = false;
+    expect((await post('/auth/site/register', { ...join, phone: '9000000713' })).body.error.fields.code).toBeTruthy();
+  });
+  it('lets the office give a password, which works once and replaces the old one', async () => {
+    const p = ok(await root.post('/admin/providers', { fullName: 'Given one', phone: '9000000714', email: 'given@example.test' }), 201);
+    expect((await support.post(`/admin/providers/${p.id}/password`)).status).toBe(403);
+    const a = ok(await root.post(`/admin/providers/${p.id}/password`)); expect(a.phone).toBe('9000000714'); expect(a.password).toMatch(/^[a-z]{4}-\d{4}-[a-z]{4}$/);
+    ok(await post('/auth/partner/login', a));
+    const b = ok(await root.post(`/admin/providers/${p.id}/password`)); expect(b.password).not.toBe(a.password);
+    expect((await post('/auth/partner/login', a)).status).toBe(401); ok(await post('/auth/partner/login', b));
+    expect(await one(`SELECT made_by_office, email FROM users WHERE phone = '9000000714'`)).toEqual({ made_by_office: true, email: 'given@example.test' });
+    expect(JSON.stringify(await rows(`SELECT * FROM audit_logs WHERE entity_id = $1`, [p.id]))).not.toContain(b.password);
   });
 });
 

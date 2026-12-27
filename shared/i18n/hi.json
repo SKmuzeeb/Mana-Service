@@ -568,7 +568,6 @@
  "We make your home happy": "हम आपके घर को खुशहाल बनाते हैं",
  "Google sign-in did not work. Please try again.": "Google साइन इन नहीं हुआ। कृपया फिर कोशिश करें।",
  "Continue with Google": "Google से जारी रखें",
- "Join with your Google account, then add your mobile number.": "अपने Google खाते से जुड़ें, फिर अपना मोबाइल नंबर दें।",
  "One more step": "बस एक कदम और",
  "Signed in as {email}. Add your mobile number so we can reach you about bookings.": "{email} से साइन इन हुआ। बुकिंग के बारे में संपर्क करने के लिए अपना मोबाइल नंबर दें।",
  "You are signed in": "आप साइन इन हो गए हैं",
@@ -678,5 +677,16 @@
  "Advance changed for {n} services": "{n} सेवाओं का एडवांस बदला गया",
  "Set advance": "एडवांस तय करें",
  "Set the advance for {n} services": "{n} सेवाओं का एडवांस तय करें",
- "Enter 0 to let customers book without paying first.": "बिना पहले भुगतान बुक करने देने के लिए 0 डालें।"
+ "Enter 0 to let customers book without paying first.": "बिना पहले भुगतान बुक करने देने के लिए 0 डालें।",
+ "Our office already has this number. Please call us and we will give you a password.": "यह नंबर हमारे दफ़्तर में पहले से है। हमें फ़ोन करें, हम आपको पासवर्ड दे देंगे।",
+ "Forgot your password? Call our office for a new one:": "पासवर्ड भूल गए? नए पासवर्ड के लिए हमारे दफ़्तर को फ़ोन करें:",
+ "Sign-in password": "साइन-इन पासवर्ड",
+ "Give {name} a new password?": "{name} को नया पासवर्ड दें?",
+ "They sign in with their phone number and this password. An old password stops working and their devices are signed out.": "वे अपने फ़ोन नंबर और इस पासवर्ड से साइन इन करेंगे। पुराना पासवर्ड काम नहीं करेगा और उनके सभी डिवाइस साइन आउट हो जाएँगे।",
+ "Give password": "पासवर्ड दें",
+ "Password for {name}": "{name} का पासवर्ड",
+ "Tell only this person. It is not shown again. They can change it in their profile.": "सिर्फ़ इसी व्यक्ति को बताएँ। यह दोबारा नहीं दिखेगा। वे अपनी प्रोफ़ाइल में इसे बदल सकते हैं।",
+ "Copied": "कॉपी हो गया",
+ "Could not copy. Please write it down.": "कॉपी नहीं हो सका। कृपया लिख लें।",
+ "Copy": "कॉपी करें"
 }
