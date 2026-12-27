@@ -1,0 +1,20 @@
+# Checks the phone apps and compiles their code for Android. `npm run apps:upload` puts the result into the signed apps.
+name: App code
+on:
+  push: { branches: [main] }
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  code:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults: { run: { working-directory: mobile } }
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm, cache-dependency-path: mobile/package-lock.json }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: node bundle.mjs --fast
+      - uses: actions/upload-artifact@v7
+        with: { name: app-code, path: mobile/android/app/js, retention-days: 30, if-no-files-found: error }

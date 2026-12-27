@@ -1,0 +1,107 @@
+import { useEffect, type ReactNode } from 'react';
+import { Image, Linking, Pressable, ScrollView, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Path } from 'react-native-svg';
+import { phoneText } from '../lib/format';
+import { cleanPhone, need, phoneError, useConfig, useEndless, useForm } from '../lib/hooks';
+import { useI18n, useT } from '../lib/i18n';
+import { isProvider } from '../lib/phone';
+import { useSession } from '../lib/session';
+import type { Ref } from '../lib/types';
+import { CalendarDays, MapPin, Support, Tag, Verified, type Icon } from '../ui/icons';
+import { Button, Card, Dot, Head, Input, Notice, Screen, T, type Tone } from '../ui/kit';
+import { Brand } from '../ui/logo';
+import { pictureFor, welcome } from '../ui/pictures';
+import { PlacePick } from '../ui/place';
+import { C, R, row } from '../ui/theme';
+import { LanguageButton } from './language';
+import { useGo } from './nav';
+
+export const passwordError = (x: string) => (x.length < 10 ? 'Use at least 10 characters' : !/[A-Za-z]/.test(x) ? 'Include a letter' : !/\d/.test(x) ? 'Include a number' : undefined);
+
+/** The first page. Customers may look around without an account. */
+export function Welcome() {
+  const t = useT(), nav = useGo(), i = useSafeAreaInsets(), places = useEndless<{ id: string; name: string }>('/public/locations', { type: 'village,town,city,locality' }, { size: 3 });
+  const points: [Icon, Tone, string, string][] = isProvider ? [[MapPin, 'blue', 'Jobs near your home', 'This phone rings when a customer near you books.'], [Tag, 'amber', 'See the price first', 'You know the pay before you accept.'], [CalendarDays, 'blue', 'Work when you like', 'You choose your days, hours and services.']]
+    : [[MapPin, 'blue', 'People from your area', 'Verified specialists who live and work near you.'], [Tag, 'amber', 'Price before booking', 'Clear rates, shown before you book.'], [CalendarDays, 'blue', 'Choose day and time', 'Pick a morning, afternoon, or evening slot that fits.']];
+  return <ScrollView style={{ flex: 1, backgroundColor: C.bg }} bounces={false} showsVerticalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1 }}>
+    <View style={{ backgroundColor: C.navy, borderBottomLeftRadius: R.xl, borderBottomRightRadius: R.xl, paddingHorizontal: 16, paddingTop: i.top + 14, paddingBottom: 30 }}>
+      <View style={[row, { justifyContent: 'space-between', gap: 8, marginBottom: 16 }]}><Brand /><LanguageButton /></View>
+      <View style={{ borderRadius: R.l, overflow: 'hidden', borderWidth: 1, borderColor: C.glassLine, marginBottom: 16 }}><Image source={isProvider ? pictureFor('fan') : welcome} resizeMode="cover" style={{ width: '100%', height: 176 }} />
+        {!!places.list?.length && places.total <= 3 && <View style={[row, { position: 'absolute', left: 8, bottom: 8, gap: 4, backgroundColor: 'rgba(15,30,58,0.92)', borderRadius: R.pill, borderWidth: 1, borderColor: 'rgba(232,213,186,0.4)', paddingHorizontal: 9, paddingVertical: 4 }]}><Verified size={14} color={C.gold} /><T s="tiny" w="semi" color={C.white}>{places.list.map((p) => p.name).join(' & ')}</T></View>}</View>
+      <T s="huge" w="bold" color={C.white} accessibilityRole="header">{t(isProvider ? 'Good work, close to home' : 'We make your home happy')}</T>
+      <T color={C.onNavy} style={{ marginTop: 4 }}>{t(isProvider ? 'We find the customers. You do the work you are good at.' : 'Vetted neighborhood specialists, transparent pricing, effortless booking.')}</T>
+    </View>
+    <View style={{ flex: 1, padding: 16, paddingTop: 24, paddingBottom: i.bottom + 12, justifyContent: 'space-between', gap: 24 }}>
+      <Card style={{ paddingVertical: 4 }}>{points.map(([I, tone, a, b], n) => <View key={a} style={[row, { gap: 16, paddingVertical: 16, borderTopWidth: n ? 1 : 0, borderColor: C.line }]}><Dot icon={I} tone={tone} /><View style={{ flex: 1 }}><T s="lead" w="semi">{t(a)}</T><T s="small" color={C.soft}>{t(b)}</T></View></View>)}</Card>
+      <View style={{ gap: 8 }}><Button next onPress={() => nav.navigate('SignIn')}>{t('Sign in')}</Button><Button kind="line" onPress={() => nav.navigate('SignUp')}>{t(isProvider ? 'Apply to work with us' : 'Create account')}</Button>
+        {!isProvider && <Button kind="plain" small onPress={() => nav.navigate('Tabs')}>{t('Look around first (no account needed)')}</Button>}</View>
+    </View>
+  </ScrollView>;
+}
+
+function Frame({ over, title, sub, children, below }: { over: string; title: string; sub: string; children: ReactNode; below?: ReactNode }) {
+  const nav = useGo();
+  return <Screen gap={0} head={<Head big over={over} title={title} sub={sub} back={() => (nav.canGoBack() ? nav.goBack() : nav.navigate('Welcome'))} />}><Card style={{ padding: 22, gap: 16, marginTop: 8, marginBottom: 20 }}>{children}</Card>{below}</Screen>;
+}
+const G = () => <Svg viewBox="0 0 48 48" width={20} height={20}><Path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" /><Path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" /><Path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24s.92 7.54 2.56 10.78l7.97-6.19z" /><Path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" /></Svg>;
+/** The second way in, below the form. */
+function Google({ note }: { note?: boolean }) {
+  const t = useT(), s = useSession(), c = useConfig();
+  if (!c?.googleClientId) return null;
+  return <View style={{ gap: 20 }}><View style={[row, { gap: 16 }]}><View style={{ flex: 1, height: 1, backgroundColor: C.line }} /><T s="small" color={C.soft}>{t('or')}</T><View style={{ flex: 1, height: 1, backgroundColor: C.line }} /></View><View style={{ gap: 8 }}><Button kind="line" lead={<G />} busy={s.googleBusy} onPress={() => void s.google()}>{t('Continue with Google')}</Button>{note && <T s="small" center color={C.soft}>{t('First time with Google? We will also ask your name, mobile number, and place.')}</T>}{!!s.googleError && <Notice tone="red">{t(s.googleError)}</Notice>}</View></View>;
+}
+const Other = ({ ask, act, onPress }: { ask: string; act: string; onPress: () => void }) => <Pressable accessibilityRole="button" onPress={onPress} style={{ marginTop: 'auto', minHeight: 56, justifyContent: 'center' }}><T center color={C.soft}>{ask}  <T w="semi" color={C.navy}>{act}</T></T></Pressable>;
+/** Signed in: close these pages and go back to what they were doing. */
+function useLeave() {
+  const { user } = useSession(), nav = useGo(), id = user?.id;
+  useEffect(() => {
+    if (!id || isProvider) return; // the provider app shows its own pages by itself
+    const routes = nav.getState()?.routes ?? [], n = routes.findIndex((r) => ['Welcome', 'SignIn', 'SignUp'].includes(r.name)), before = routes.slice(0, n).filter((r) => r.name !== 'Welcome');
+    if (n < 0) return;
+    const keep = before.length ? before : [{ name: 'Tabs' as const }];
+    nav.reset({ index: keep.length - 1, routes: keep as never });
+  }, [id, nav]);
+}
+export function SignIn() {
+  const t = useT(), nav = useGo(), s = useSession(), c = useConfig(); useLeave();
+  const f = useForm({ phone: '', password: '' }, (v) => ({ phone: phoneError(v.phone), password: need(v.password, 'Enter your password') }), (v) => s.signIn(cleanPhone(v.phone), v.password));
+  if (s.newcomer) return <Newcomer />;
+  return <Frame over={t(isProvider ? 'Homiwell for professionals' : 'Member access')} title={t('Sign in')} sub={t('Welcome back to Homiwell')} below={<><Google /><Other ask={t('New to Homiwell?')} act={t(isProvider ? 'Apply to work with us' : 'Create account')} onPress={() => nav.navigate('SignUp')} /></>}>
+    <Input name="Mobile number" placeholder="98480 12345" before="+91" keyboardType="phone-pad" autoComplete="tel" maxLength={14} value={f.v.phone} onChangeText={f.put('phone')} error={f.errors.phone} />
+    <Input name="Password" placeholder={t('Enter your password')} secret autoCapitalize="none" autoComplete="current-password" value={f.v.password} onChangeText={f.put('password')} error={f.errors.password} onSubmitEditing={() => void f.submit()} returnKeyType="go" />
+    {!!f.error && <Notice tone="red">{t(f.error)}</Notice>}
+    {c?.supportPhone && <Pressable accessibilityRole="button" onPress={() => void Linking.openURL(`tel:${c.supportPhone}`)} style={[row, { gap: 6, backgroundColor: C.sandLight, borderWidth: 1, borderColor: '#EADBCA', borderRadius: R.s, padding: 10, flexWrap: 'wrap' }]}><Support size={18} color={C.bronze} /><T s="small" color={C.soft} style={{ flexGrow: 1 }}>{t('Forgot your password?')}</T><T s="small" w="semi" color={C.navy}>{t('Call us')}: {phoneText(c.supportPhone)}</T></Pressable>}
+    <Button next busy={f.busy} onPress={() => void f.submit()}>{t('Sign in')}</Button>
+  </Frame>;
+}
+export function SignUp() {
+  const { t, lang } = useI18n(), nav = useGo(), s = useSession(); useLeave();
+  const f = useForm({ fullName: '', phone: '', password: '', locationId: null as Ref | null, experienceYears: '' }, (v) => ({ fullName: need(v.fullName, 'Enter your name'), phone: phoneError(v.phone), password: passwordError(v.password), locationId: isProvider && !v.locationId ? 'Choose your village, town or city' : undefined, experienceYears: /^\d{0,2}$/.test(v.experienceYears) && Number(v.experienceYears) <= 70 ? undefined : 'Enter 70 or less' }),
+    (v) => s.signUp({ fullName: v.fullName.trim(), phone: cleanPhone(v.phone), password: v.password, locationId: v.locationId?.id ?? null, language: lang, ...(isProvider ? { experienceYears: Number(v.experienceYears || 0) } : {}) }));
+  if (s.newcomer) return <Newcomer />;
+  return <Frame over={t(isProvider ? 'Work with Homiwell' : 'Join Homiwell')} title={t(isProvider ? 'Apply to work with us' : 'Create account')} sub={t(isProvider ? 'Our office checks your details and calls you.' : 'No SMS code needed')} below={<><Google note /><Other ask={t('Already have an account?')} act={t('Sign in')} onPress={() => nav.navigate('SignIn')} /></>}>
+    <Input name="Full name" placeholder="Ananya Reddy" autoComplete="name" autoCapitalize="words" maxLength={100} value={f.v.fullName} onChangeText={f.put('fullName')} error={f.errors.fullName} />
+    <Input name="Mobile number" placeholder="98480 12345" before="+91" keyboardType="phone-pad" autoComplete="tel" maxLength={14} value={f.v.phone} onChangeText={f.put('phone')} error={f.errors.phone} />
+    <Input name="Password" placeholder={t('Create a password')} secret autoCapitalize="none" autoComplete="new-password" hint="10+ characters, with at least a letter and a number." value={f.v.password} onChangeText={f.put('password')} error={f.errors.password} />
+    <PlacePick boxes value={f.v.locationId} onChange={f.put('locationId')} error={f.errors.locationId} />
+    {isProvider && <Input name="Years of experience" keyboardType="number-pad" maxLength={2} value={f.v.experienceYears} onChangeText={f.put('experienceYears')} error={f.errors.experienceYears} />}
+    {!!f.error && <Notice tone="red">{t(f.error)}</Notice>}
+    <Button next busy={f.busy} onPress={() => void f.submit()}>{t(isProvider ? 'Send application' : 'Create account')}</Button>
+  </Frame>;
+}
+/** First visit with Google. The phone number is still needed, because customer and provider call each other. */
+function Newcomer() {
+  const { t, lang } = useI18n(), s = useSession(), n = s.newcomer!;
+  const f = useForm({ fullName: n.name, phone: '', locationId: null as Ref | null, experienceYears: '' }, (v) => ({ fullName: need(v.fullName, 'Enter your name'), phone: phoneError(v.phone), locationId: isProvider && !v.locationId ? 'Choose your village, town or city' : undefined }),
+    (v) => s.join({ fullName: v.fullName.trim(), phone: cleanPhone(v.phone), locationId: v.locationId?.id ?? null, language: lang, ...(isProvider ? { experienceYears: Math.min(70, Number(v.experienceYears || 0)) } : {}) }));
+  return <Frame over={t(isProvider ? 'Work with Homiwell' : 'Join Homiwell')} title={t('One more step')} sub={t('Signed in as {email}. Add your mobile number so we can reach you about bookings.', { email: n.email })}>
+    <Input name="Full name" value={f.v.fullName} onChangeText={f.put('fullName')} error={f.errors.fullName} />
+    <Input name="Mobile number" placeholder="98480 12345" before="+91" keyboardType="phone-pad" autoComplete="tel" maxLength={14} value={f.v.phone} onChangeText={f.put('phone')} error={f.errors.phone} />
+    <PlacePick boxes value={f.v.locationId} onChange={f.put('locationId')} error={f.errors.locationId} />
+    {isProvider && <Input name="Years of experience" keyboardType="number-pad" maxLength={2} value={f.v.experienceYears} onChangeText={f.put('experienceYears')} />}
+    {!!f.error && <Notice tone="red">{t(f.error)}</Notice>}
+    <Button next busy={f.busy} onPress={() => void f.submit()}>{t(isProvider ? 'Send application' : 'Create account')}</Button>
+    <Button kind="plain" onPress={s.dropNewcomer}>{t('Use a phone number and password')}</Button>
+  </Frame>;
+}

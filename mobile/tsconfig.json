@@ -1,0 +1,6 @@
+{
+  "extends": "@react-native/typescript-config",
+  "compilerOptions": { "strict": true, "noUnusedLocals": true, "resolveJsonModule": true, "lib": ["es2023"], "types": [] },
+  "include": ["src/**/*.ts", "src/**/*.tsx"],
+  "exclude": ["node_modules"]
+}

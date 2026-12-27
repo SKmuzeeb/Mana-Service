@@ -82,7 +82,7 @@ Photos and the Android apps are kept in the database, so they count towards its 
 
 ## Online payments (Cashfree)
 
-- `FIREBASE_KEY` (the Firebase service-account JSON as base64) lets the server ring a locked phone. It goes into the same two places. `deploy/private/firebase.json` holds the project, API key, sender and the two app ids that `android/build-apps.ts` puts into the apps. Without them jobs ring only while the app is open.
+- `FIREBASE_KEY` (the Firebase service-account JSON as base64) lets the server ring a locked phone. It goes into the same two places. `deploy/private/firebase.json` holds the project, API key, sender and the two app ids that `mobile/build-apps.ts` puts into the apps. Without them jobs ring only while the app is open.
 - `CASHFREE_APP_ID`, `CASHFREE_SECRET_KEY` and `CASHFREE_ENV` go into `deploy/private/<env>.json` and the `APP_SETTINGS` secret. Use `sandbox` keys on dev and QA and `production` keys on prod; the app refuses to start with the wrong kind. Without keys the Pay button is hidden.
 - The customer sees **Pay now** once the office confirms the booking and it has a price. The server asks Cashfree for the result before it counts any money.
 - Cashfree reports results to `/api/v1/payments/cashfree`. Each order carries this address, so nothing has to be added under Webhooks.
