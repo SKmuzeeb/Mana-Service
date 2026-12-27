@@ -5,6 +5,7 @@ import { one, rows, Where } from '../db.ts';
 import { notFound } from '../errors.ts';
 import { csvList, flag, isoDate, limit, listQuery, orderBy, Page, route, uuid } from '../http.ts';
 import { openSlots } from '../lib/booking.ts';
+import { siteUrls } from '../lib/addresses.ts';
 import { requestLanguage, tr } from '../lib/i18n.ts';
 import { getSettings } from '../lib/settings.ts';
 import { liveLocation } from './locations.ts';
@@ -20,7 +21,7 @@ const published = `s.status = 'published' AND s.deleted_at IS NULL`;
 
 route('get', '/public/config', { tag, summary: 'Business details and languages for app start-up' }, async () => {
   const { businessName, tagline, supportPhone, supportEmail, acceptNewProviders, address } = await getSettings();
-  return { businessName, tagline, supportPhone, supportEmail, address, acceptNewProviders, googleClientId: config.GOOGLE_CLIENT_ID, smsCodes: !!config.SMS_PROVIDER || config.isTest, languages: await rows('SELECT code, name, native_name, is_default FROM languages WHERE is_active ORDER BY sort_order') };
+  return { businessName, tagline, supportPhone, supportEmail, address, acceptNewProviders, sites: await siteUrls(), googleClientId: config.GOOGLE_CLIENT_ID, smsCodes: !!config.SMS_PROVIDER || config.isTest, languages: await rows('SELECT code, name, native_name, is_default FROM languages WHERE is_active ORDER BY sort_order') };
 });
 route('get', '/public/i18n/:language', { tag, summary: 'Interface text for one language, keyed by English source' }, async ({ params, res }) => {
   const list = await rows('SELECT key, value FROM ui_translations WHERE language = $1', [params.language]);

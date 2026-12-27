@@ -201,7 +201,6 @@
  "Book again": "మళ్లీ బుక్ చేయండి",
  "Book this service": "ఈ సేవను బుక్ చేయండి",
  "Booking cancelled": "బుకింగ్ రద్దయింది",
- "Booking costs nothing online. The price is shown before you book.": "ఆన్‌లైన్‌లో బుక్ చేయడానికి ఏమీ చెల్లించనక్కర్లేదు. బుక్ చేసే ముందే ధర కనిపిస్తుంది.",
  "Call to book": "బుక్ చేయడానికి కాల్ చేయండి",
  "Cancel free at any time before work starts.": "పని మొదలయ్యే ముందు ఎప్పుడైనా ఉచితంగా రద్దు చేయవచ్చు.",
  "Cancel free up to {h} hours before a confirmed visit. After that the fee is {p}% of the price.": "నిర్ధారించిన సందర్శనకు {h} గంటల ముందు వరకు ఉచితంగా రద్దు చేయవచ్చు. ఆ తర్వాత ధరలో {p}% రుసుము ఉంటుంది.",
@@ -267,7 +266,6 @@
  "New password": "కొత్త పాస్‌వర్డ్",
  "Next": "తర్వాత",
  "No date chosen yet": "ఇంకా తేదీ ఎంచుకోలేదు",
- "No online payment": "ఆన్‌లైన్ చెల్లింపు లేదు",
  "No past bookings": "పాత బుకింగ్‌లు లేవు",
  "No reviews yet": "ఇంకా సమీక్షలు లేవు",
  "No services match": "సరిపోయే సేవలు లేవు",
@@ -608,5 +606,15 @@
  "Refunds and cancellations": "రీఫండ్‌లు, రద్దు",
  "Privacy": "గోప్యత",
  "Policies": "విధానాలు",
- "About a booking? Open it in My bookings and send a message there. We answer faster.": "బుకింగ్ గురించా? నా బుకింగ్‌లలో దాన్ని తెరిచి అక్కడ సందేశం పంపండి. త్వరగా జవాబిస్తాము."
+ "About a booking? Open it in My bookings and send a message there. We answer faster.": "బుకింగ్ గురించా? నా బుకింగ్‌లలో దాన్ని తెరిచి అక్కడ సందేశం పంపండి. త్వరగా జవాబిస్తాము.",
+ "Pay online or after the visit": "ఆన్‌లైన్‌లో లేదా పని అయ్యాక చెల్లించండి",
+ "The price is shown before you book. Pay by UPI, card or net banking once we confirm, or pay after the work.": "బుక్ చేసే ముందే ధర కనిపిస్తుంది. మేము నిర్ధారించాక UPI, కార్డ్ లేదా నెట్ బ్యాంకింగ్‌తో చెల్లించండి, లేదా పని అయ్యాక చెల్లించండి.",
+ "Scan to open Seva Connect": "సేవా కనెక్ట్ తెరవడానికి స్కాన్ చేయండి",
+ "Point your phone camera at a code, or share it with someone.": "మీ ఫోన్ కెమెరాను కోడ్ వైపు చూపండి, లేదా ఎవరికైనా పంపండి.",
+ "For customers": "కస్టమర్ల కోసం",
+ "Book a repair, cleaning or home help and see who is coming.": "రిపేర్, క్లీనింగ్ లేదా ఇంటి పని సహాయం బుక్ చేయండి, ఎవరు వస్తున్నారో చూడండి.",
+ "Get jobs in your area and manage them from your phone.": "మీ ప్రాంతంలో పనులు పొందండి, వాటిని ఫోన్ నుంచే చూసుకోండి.",
+ "Book a service": "సర్వీస్ బుక్ చేయండి",
+ "Find work": "పని పొందండి",
+ "Home services in Macherla and Manikonda": "మాచర్ల, మణికొండలో ఇంటి సేవలు"
 }

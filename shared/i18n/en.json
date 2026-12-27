@@ -780,7 +780,6 @@
  "Book again": "Book again",
  "Book this service": "Book this service",
  "Booking cancelled": "Booking cancelled",
- "Booking costs nothing online. The price is shown before you book.": "Booking costs nothing online. The price is shown before you book.",
  "Call to book": "Call to book",
  "Cancel free at any time before work starts.": "Cancel free at any time before work starts.",
  "Cancel free up to {h} hours before a confirmed visit. After that the fee is {p}% of the price.": "Cancel free up to {h} hours before a confirmed visit. After that the fee is {p}% of the price.",
@@ -837,7 +836,6 @@
  "New here?": "New here?",
  "Next": "Next",
  "No date chosen yet": "No date chosen yet",
- "No online payment": "No online payment",
  "No past bookings": "No past bookings",
  "No times are left on this day. Please choose another date.": "No times are left on this day. Please choose another date.",
  "Nobody has reviewed this service yet.": "Nobody has reviewed this service yet.",
@@ -1152,5 +1150,15 @@
  "Refunds and cancellations": "Refunds and cancellations",
  "Privacy": "Privacy",
  "Policies": "Policies",
- "About a booking? Open it in My bookings and send a message there. We answer faster.": "About a booking? Open it in My bookings and send a message there. We answer faster."
+ "About a booking? Open it in My bookings and send a message there. We answer faster.": "About a booking? Open it in My bookings and send a message there. We answer faster.",
+ "Pay online or after the visit": "Pay online or after the visit",
+ "The price is shown before you book. Pay by UPI, card or net banking once we confirm, or pay after the work.": "The price is shown before you book. Pay by UPI, card or net banking once we confirm, or pay after the work.",
+ "Scan to open Seva Connect": "Scan to open Seva Connect",
+ "Point your phone camera at a code, or share it with someone.": "Point your phone camera at a code, or share it with someone.",
+ "For customers": "For customers",
+ "Book a repair, cleaning or home help and see who is coming.": "Book a repair, cleaning or home help and see who is coming.",
+ "Get jobs in your area and manage them from your phone.": "Get jobs in your area and manage them from your phone.",
+ "Book a service": "Book a service",
+ "Find work": "Find work",
+ "Home services in Macherla and Manikonda": "Home services in Macherla and Manikonda"
 }

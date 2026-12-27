@@ -15,6 +15,7 @@ import { openapi, router } from './http.ts';
 import { guardSpace } from './lib/space.ts';
 import { images } from './lib/storage.ts';
 import { logger } from './logger.ts';
+import { seoFiles, seoPage } from './lib/seo.ts';
 import './modules/auth.ts';
 import './modules/categories.ts';
 import './modules/services.ts';
@@ -68,6 +69,7 @@ const appFor = (q: Request) => {
   const port = config.isProd ? 0 : q.socket.localPort;
   return port === config.SITE_PORT ? 'site' : port === config.PROVIDER_PORT ? 'provider' : 'web';
 };
+seoFiles(app);
 const PATHS = { web: '/admin', provider: '/work', site: '/' };
 for (const name of ['provider', 'web', 'site'] as const) {
   const dist = join(import.meta.dirname, `../../${name}/dist`);
@@ -75,7 +77,9 @@ for (const name of ['provider', 'web', 'site'] as const) {
   const files = express.static(dist, { index: false, maxAge: '1h', setHeaders: (r, file) => { if (/[\\/]assets[\\/]/.test(file)) r.set('Cache-Control', 'public, max-age=31536000, immutable'); } }); // names in /assets change with their content
   if (config.ONE_ADDRESS) {
     app.use(PATHS[name], files);
-    app.get(name === 'site' ? /^\/(?!api\/)/ : new RegExp(`^${PATHS[name]}(/|$)`), (_q, r) => r.sendFile(join(dist, 'index.html')));
+    if (name === 'web') { app.get(/^\/admin(\/|$)/, (_q, r) => { r.set('X-Robots-Tag', 'noindex').sendFile(join(dist, 'index.html')); }); continue; }
+    const page = seoPage(join(dist, 'index.html'));
+    app.get(name === 'site' ? /^\/(?!api\/)/ : /^\/work(\/|$)/, async (q, r) => { r.set('Cache-Control', 'no-cache').type('html').send((await page(q.path)).html); });
     continue;
   }
   app.use((q, r, next) => (appFor(q) === name ? files(q, r, next) : next()));
