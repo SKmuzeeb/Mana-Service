@@ -9,7 +9,9 @@ import { useT } from '@/lib/i18n';
 import { cn, phoneText } from '@/lib/utils';
 import { useSession } from '@/public/session';
 import { inApp } from '@/public/get-app';
+import { PhoneLink } from '@/public/phone';
 import { LanguageMenu, Notifications, useConfig } from '@/public/shell';
+import { Calls } from './calls';
 
 const NAV = [['/', ClipboardList, 'Jobs'], ['/profile', UserRound, 'Profile']] as const;
 export function Layout() {
@@ -29,5 +31,6 @@ export function Layout() {
     <main id="main" className="flex-1"><Suspense fallback={<BrandLoader />}><Outlet /></Suspense></main>
     <footer className="mt-16 border-t bg-canvas"><div className="wrap flex flex-wrap items-center justify-between gap-x-8 gap-y-3 py-6 text-sm"><p className="text-muted">{t(c?.tagline ?? '')}</p>{!inApp && <Link to="/app" className="hover:text-brand">{t('Get the app')}</Link>}{(c?.supportPhone || c?.supportEmail) && <div className="flex flex-wrap gap-x-6 gap-y-2">{c.supportPhone && <a href={`tel:${c.supportPhone}`} className="flex items-center gap-2 hover:text-brand"><Phone className="size-4 text-muted" />{c.supportPhone}</a>}{c.supportEmail && <a href={`mailto:${c.supportEmail}`} className="flex items-center gap-2 hover:text-brand"><Mail className="size-4 text-muted" />{c.supportEmail}</a>}</div>}</div></footer>
     {user && !job && <nav aria-label={t('Main')} className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-2 border-t bg-white pb-[env(safe-area-inset-bottom)] md:hidden">{NAV.map(([to, I, l]) => <NavLink key={to} to={to} end className={({ isActive }) => cn('flex h-16 flex-col items-center justify-center gap-1 text-2xs font-medium', isActive ? 'text-brand' : 'text-muted')}><I className="size-5" />{t(l)}</NavLink>)}</nav>}
+    <PhoneLink /><Calls />
   </div>;
 }

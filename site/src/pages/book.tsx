@@ -1,8 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
-import { Minus, Plus, SearchX, Tag, X } from 'lucide-react';
+import { LocateFixed, Minus, Plus, SearchX, Tag, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { FormProvider } from 'react-hook-form';
 import { Link, useNavigate, useParams } from 'react-router';
+import { toast } from 'sonner';
 import { z } from 'zod';
 import { FormField } from '@/components/form-field';
 import { Thumb } from '@/components/icons';
@@ -22,7 +23,7 @@ import type { Me, Service } from '~/lib/types';
 import { PriceNote } from './service';
 
 interface Form { scheduledDate: string; startTime: string; hours: number | null; locationId: Ref | null; address: string; landmark: string; altPhone: string; notes: string; keep: boolean }
-interface Quote { price: number | null; discount: number; total: number | null; offer: string | null }
+interface Quote { price: number | null; discount: number; total: number | null; offer: string | null; advance: number }
 const Part = ({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) => <section className="rounded-panel border p-5 sm:p-6"><h2 className="text-lg font-semibold">{title}</h2>{hint && <p className="mt-1 text-sm text-muted">{hint}</p>}<div className="mt-5 space-y-4">{children}</div></section>;
 
 export default function Book() {
@@ -47,14 +48,16 @@ function BookForm({ s }: { s: Service }) {
     notes: asks('problem_description') ? z.string().trim().min(5, 'Tell us a little about the work').max(800) : z.string().max(800),
   });
   const [code, setCode] = useState(''), [coupon, setCoupon] = useState(''), [couponError, setCouponError] = useState(''), [checking, setChecking] = useState(false);
+  const [spot, setSpot] = useState<{ latitude: number; longitude: number } | null>(null), [finding, setFinding] = useState(false);
+  const locate = () => { setFinding(true); navigator.geolocation.getCurrentPosition((p) => { setSpot({ latitude: p.coords.latitude, longitude: p.coords.longitude }); setFinding(false); }, () => { setFinding(false); toast.error(t('Your phone could not find where you are. Turn on location and try again.')); }, { enableHighAccuracy: true, timeout: 20_000 }); };
   const { form, onSubmit, pending } = useApiForm<Form>(schema, { scheduledDate: '', startTime: '', hours: hourly ? min : null, locationId: place ?? saved, address: user!.address ?? '', landmark: '', altPhone: '', notes: '', keep: !user!.address }, async (v) => {
-    const address = home ? [v.address.trim(), v.landmark.trim() && `Near ${v.landmark.trim()}`].filter(Boolean).join(', ') : '';
+    const address = home ? [v.address.trim(), v.landmark.trim() && `Near ${v.landmark.trim().replace(/^near\s+/i, '')}`].filter(Boolean).join(', ') : '';
     const customerNotes = [v.notes.trim(), v.altPhone.trim() && `Alternate phone: ${v.altPhone.trim()}`, asks('preferred_language') && `Preferred language: ${{ te: 'Telugu', hi: 'Hindi' }[document.documentElement.lang] ?? 'English'}`].filter(Boolean).join('\n');
     try {
-      const b = await api.post<{ id: string }>('/customer/bookings', { serviceId: s.id, scheduledDate: v.scheduledDate, startTime: v.startTime, hours: v.hours, locationId: home ? v.locationId!.id : null, address, customerNotes, couponCode: coupon || null });
+      const b = await api.post<{ id: string; advance: number }>('/customer/bookings', { serviceId: s.id, scheduledDate: v.scheduledDate, startTime: v.startTime, hours: v.hours, locationId: home ? v.locationId!.id : null, address, customerNotes, couponCode: coupon || null, ...spot });
       // The booking already exists, so a failure to save the address must not look like a failed booking.
       if (home && v.keep) await api.patch<Me>('/customer/me', { address: v.address.trim(), locationId: v.locationId!.id }).then(setUser).catch(() => {});
-      go(`/bookings/${b.id}?new=1`, { replace: true });
+      go(`/bookings/${b.id}?${b.advance > 0 ? 'pay=1' : 'new=1'}`, { replace: true });
     } catch (e) { if (e instanceof ApiError && e.fields.couponCode) { setCoupon(''); setCouponError(e.fields.couponCode); } throw e; }
   });
   const v = form.watch(), { errors } = form.formState;
@@ -74,9 +77,10 @@ function BookForm({ s }: { s: Service }) {
       <div className="flex justify-between"><dt className="text-muted">{t('Price')}{hourly && ` (${t('{n} hours', { n: v.hours ?? min })})`}</dt><dd className="tnum">{open ? price(s.pricing, t) : inr(q.price)}</dd></div>
       {q.discount > 0 && <div className="flex justify-between text-brand"><dt>{q.offer}</dt><dd className="tnum">−{inr(q.discount)}</dd></div>}
       <div className="flex items-baseline justify-between border-t pt-3 text-base font-semibold"><dt>{t(open ? 'From' : 'Total')}</dt><dd className="tnum">{inr(q.total)}</dd></div></>}</dl>
+    {!!q?.advance && <div className="mt-4 rounded-lg bg-brand-soft p-3.5 text-sm text-brand-deep"><p className="flex justify-between gap-3 font-semibold"><span>{t('Pay now to book')}</span><span className="tnum">{inr(q.advance)}</span></p><p className="mt-1">{t('It is part of your final bill, not extra.')}{!!q.total && !open && q.total > q.advance && ` ${t('After the work you pay {amount}.', { amount: inr(q.total - q.advance) })}`}</p></div>}
     {open && <PriceNote s={s} />}
   </>;
-  const send = <Button type="submit" form="book" size="lg" className="w-full" loading={pending}>{t(s.confirmationType === 'instant' ? 'Confirm booking' : 'Send booking request')}</Button>;
+  const send = <Button type="submit" form="book" size="lg" className="w-full" loading={pending}>{q?.advance ? t('Pay {amount} and book', { amount: inr(q.advance) }) : t(s.confirmationType === 'instant' ? 'Confirm booking' : 'Send booking request')}</Button>;
   return <div className="wrap pt-8"><Link to={`/services/${s.slug}`} className="text-sm text-muted hover:text-brand">← {s.name}</Link><h1 className="mt-2 text-[28px] font-semibold tracking-tight">{t('Book a visit')}</h1>
     <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-8"><FormProvider {...form}><form id="book" onSubmit={onSubmit} noValidate className="min-w-0 space-y-5">
       <Part title={t('When should we come?')} hint={s.durationMinutes && !hourly ? undefined : hourly ? t('Choose how long you need, then a date and time.') : undefined}>
@@ -87,6 +91,7 @@ function BookForm({ s }: { s: Service }) {
         <FormField name="locationId" label={t('Village, town or city')} required>{(f, a) => <Picker {...a} source="place" value={f.value} onChange={f.onChange} placeholder={t('Search by name or PIN code')} />}</FormField>
         <FormField name="address" label={t('House number and street')} required>{(f, a) => <Input {...a} {...f} autoComplete="street-address" />}</FormField>
         <FormField name="landmark" label={t('Nearby landmark')} required={asks('landmark')} hint={t('A temple, school or shop that is easy to find.')}>{(f, a) => <Input {...a} {...f} />}</FormField>
+        {'geolocation' in navigator && (spot ? <p className="flex items-center gap-2 text-sm text-brand-deep"><LocateFixed className="size-4 text-brand" />{t('We will call the people nearest to you.')}<button type="button" className="font-medium underline" onClick={() => setSpot(null)}>{t('Remove')}</button></p> : <div><Button variant="soft" loading={finding} onClick={locate}><LocateFixed />{t('I am at this address now')}</Button><p className="mt-1.5 text-xs text-muted">{t('Shares your location once, so the nearest person is called first.')}</p></div>)}
         <FormField name="keep" label="" className="[&>label]:hidden">{(f, a) => <label className="flex items-center gap-2.5 text-sm"><Checkbox id={a.id} checked={f.value} onChange={f.onChange} />{t('Save this address for next time')}</label>}</FormField>
       </Part>}
       <Part title={t('Tell us about the work')}>
@@ -94,7 +99,7 @@ function BookForm({ s }: { s: Service }) {
         {asks('alternate_phone') && <FormField name="altPhone" label={t('Another phone number')} required>{(f, a) => <Input {...a} {...f} type="tel" inputMode="tel" />}</FormField>}
       </Part>
     </form></FormProvider>
-    <aside><div className="rounded-panel border p-5 lg:sticky lg:top-24">{summary}<div className="mt-5 hidden lg:block">{send}<p className="mt-3 text-center text-xs text-muted">{t('Nothing to pay online.')}</p></div></div></aside></div>
+    <aside><div className="rounded-panel border p-5 lg:sticky lg:top-24">{summary}<div className="mt-5 hidden lg:block">{send}{q && !q.advance && <p className="mt-3 text-center text-xs text-muted">{t('Nothing to pay online.')}</p>}</div></div></aside></div>
     <div className="fixed inset-x-0 bottom-0 z-40 border-t bg-white px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden">{send}</div>
   </div>;
 }

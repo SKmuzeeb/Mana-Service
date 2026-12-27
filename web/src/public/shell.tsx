@@ -23,7 +23,12 @@ export function useTitle(title?: string | null) {
 }
 
 export function LanguageMenu() {
-  const { lang, setLang, t } = useI18n(); const c = useConfig();
+  const { lang, setLang, t } = useI18n(), { audience, user } = useSession(); const c = useConfig();
+  // News on the phone is written by the server, so the account has to know the language chosen here.
+  useEffect(() => {
+    const now = `${user?.id}:${lang}`;
+    if (user && localStorage.getItem('mana-lang-saved') !== now) api.patch(`/${audience}/me`, { language: lang }).then(() => localStorage.setItem('mana-lang-saved', now)).catch(() => {});
+  }, [audience, user?.id, lang]);
   const list = c?.languages ?? [];
   if (list.length < 2) return null;
   return <Menu trigger={<Button variant="ghost" className="px-2.5" aria-label={t('Language')}><Globe /><span className="hidden sm:inline">{list.find((l) => l.code === lang)?.nativeName}</span></Button>}
@@ -33,7 +38,7 @@ interface Note { id: string; title: string; body: string; link: string | null; t
 export function Notifications({ to, empty }: { to: string; empty: string }) {
   const { audience } = useSession();
   const t = useT(), go = useNavigate(); const [open, set] = useState(false);
-  const { data, refetch } = useGet<Note[]>(`/${audience}/notifications`, { staleTime: 30_000 });
+  const { data, refetch } = useGet<Note[]>(`/${audience}/notifications`, { staleTime: 15_000, refetchInterval: 30_000 });
   const fresh = data?.filter((n) => !n.readAt).length ?? 0;
   const toggle = (o: boolean) => { set(o); if (!o && fresh) api.post(`/${audience}/notifications/read`).then(() => refetch()).catch(() => {}); };
   return <Popover open={open} onOpenChange={toggle} className="w-[min(22rem,calc(100vw-2rem))]" trigger={

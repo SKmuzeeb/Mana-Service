@@ -27,6 +27,8 @@ const parsed = z.object({
   CASHFREE_APP_ID: z.string().default(''),
   CASHFREE_SECRET_KEY: z.string().default(''),
   CASHFREE_ENV: z.enum(['sandbox', 'production']).default('sandbox'),
+  /** Rings the provider app on locked phones: Firebase's service account key, as base64. */
+  FIREBASE_KEY: z.string().default(''),
   /** One address for all three websites: customers at /, providers at /work, admin at /admin. */
   ONE_ADDRESS: z.enum(['', 'true']).default(''),
   DATABASE_CA: z.string().default('').transform((s) => s.replaceAll('\\n', '\n')),

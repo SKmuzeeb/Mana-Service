@@ -7,15 +7,15 @@ type Name = 'terms' | 'refunds' | 'privacy';
 const TEXT: Record<string, Record<Name, Text>> = {
   en: {
     terms: { title: 'Terms and conditions', parts: [
-      ['What we do', 'We help you book people for work at home, such as cleaning, repairs and house help. We check each request, confirm it and send someone to you.'],
+      ['What we do', 'We help you book people for work at home, such as cleaning, repairs and house help. We call the people nearest to you, and the first one free takes the job.'],
       ['Booking', 'A booking is a request until we confirm it. Please give the right address and phone number, and be at home, or have someone there, at the time you chose.'],
       ['Prices', 'Prices are in rupees. A starting price can change after we see the work. We tell you the new price first, and you decide whether to go ahead.'],
-      ['Payment', 'You can pay online through Cashfree after we confirm the booking, or pay after the visit. We never see or keep your card or UPI PIN.'],
+      ['Payment', 'Some services ask for a small advance through Cashfree when you book. It is part of your final bill, not extra. You can pay the rest online once your booking is confirmed, or after the visit. We never see or keep your card or UPI PIN.'],
       ['Your account', 'Keep your password private. We may close accounts that are used for false bookings or to harm others.'],
       ['Problems', 'If something is not right, open the booking and choose "Report a problem", or contact us.'] ] },
     refunds: { title: 'Refunds and cancellations', parts: [
       ['Cancelling', 'You can cancel in My bookings before the work starts. The page of each service says how late you can cancel for free, and whether a late fee applies.'],
-      ['If we cancel', 'If we cannot take your booking, or nobody can come, you get back everything you paid.'],
+      ['If we cancel', 'If we cannot take your booking, or nobody can come, you get back everything you paid, including the advance.'],
       ['If you cancel', 'You get back what you paid, less the late cancellation fee if one applies. The fee is shown before you confirm.'],
       ['If the work was not good', 'Tell us with "Report a problem" in the booking. We look at it and correct the work or refund a fair part of the price.'],
       ['How refunds are paid', 'Refunds go back to the card, bank account or UPI you paid with. Banks usually take 5 to 7 working days after we send the refund.'] ] },
@@ -27,15 +27,15 @@ const TEXT: Record<string, Record<Name, Text>> = {
   },
   te: {
     terms: { title: 'నిబంధనలు, షరతులు', parts: [
-      ['మేము ఏం చేస్తాము', 'శుభ్రపరచడం, మరమ్మతులు, ఇంటి పనుల వంటి వాటికి మనుషులను బుక్ చేసుకోవడంలో సహాయం చేస్తాము. ప్రతి అభ్యర్థనను చూసి, నిర్ధారించి, మీ దగ్గరికి ఒకరిని పంపిస్తాము.'],
+      ['మేము ఏం చేస్తాము', 'శుభ్రపరచడం, మరమ్మతులు, ఇంటి పనుల వంటి వాటికి మనుషులను బుక్ చేసుకోవడంలో సహాయం చేస్తాము. మీకు దగ్గరలో ఉన్నవారికి కాల్ చేస్తాము, ఖాళీగా ఉన్న మొదటి వ్యక్తి పని తీసుకుంటారు.'],
       ['బుకింగ్', 'మేము నిర్ధారించే వరకు బుకింగ్ ఒక అభ్యర్థన మాత్రమే. సరైన చిరునామా, ఫోన్ నంబర్ ఇవ్వండి. మీరు ఎంచుకున్న సమయానికి మీరు లేదా మీ వారు ఇంట్లో ఉండాలి.'],
       ['ధరలు', 'ధరలు రూపాయల్లో ఉంటాయి. పని చూసిన తర్వాత ప్రారంభ ధర మారవచ్చు. కొత్త ధర ముందే చెబుతాము, కొనసాగాలో లేదో మీరే నిర్ణయించుకోవచ్చు.'],
-      ['చెల్లింపు', 'మేము బుకింగ్ నిర్ధారించిన తర్వాత Cashfree ద్వారా ఆన్‌లైన్‌లో చెల్లించవచ్చు, లేదా పని అయిన తర్వాత చెల్లించవచ్చు. మీ కార్డు వివరాలు, UPI PIN మాకు కనిపించవు, మేము దాచుకోము.'],
+      ['చెల్లింపు', 'కొన్ని సేవలకు బుక్ చేసేటప్పుడు Cashfree ద్వారా చిన్న అడ్వాన్స్ చెల్లించాలి. అది మీ చివరి బిల్లులో భాగమే, అదనం కాదు. మిగిలినది బుకింగ్ నిర్ధారించిన తర్వాత ఆన్‌లైన్‌లో లేదా పని అయిన తర్వాత చెల్లించవచ్చు. మీ కార్డు వివరాలు, UPI PIN మాకు కనిపించవు, మేము దాచుకోము.'],
       ['మీ ఖాతా', 'మీ పాస్‌వర్డ్ ఎవరికీ చెప్పకండి. తప్పుడు బుకింగ్‌లకు లేదా ఇతరులకు హాని చేయడానికి వాడే ఖాతాలను మూసివేయవచ్చు.'],
       ['సమస్యలు', 'ఏదైనా సరిగా లేకపోతే, బుకింగ్ తెరిచి "సమస్య తెలియజేయండి" ఎంచుకోండి, లేదా మమ్మల్ని సంప్రదించండి.'] ] },
     refunds: { title: 'రీఫండ్‌లు, రద్దు', parts: [
       ['రద్దు చేయడం', 'పని మొదలయ్యే ముందు నా బుకింగ్‌లలో రద్దు చేయవచ్చు. ఎప్పటివరకు ఉచితంగా రద్దు చేయవచ్చో, ఆలస్య రుసుము ఉందో లేదో ప్రతి సేవ పేజీలో ఉంటుంది.'],
-      ['మేము రద్దు చేస్తే', 'మీ బుకింగ్ తీసుకోలేకపోతే, లేదా ఎవరూ రాలేకపోతే, మీరు చెల్లించినదంతా తిరిగి ఇస్తాము.'],
+      ['మేము రద్దు చేస్తే', 'మీ బుకింగ్ తీసుకోలేకపోతే, లేదా ఎవరూ రాలేకపోతే, అడ్వాన్స్‌తో సహా మీరు చెల్లించినదంతా తిరిగి ఇస్తాము.'],
       ['మీరు రద్దు చేస్తే', 'ఆలస్య రద్దు రుసుము ఉంటే అది తీసివేసి, మిగిలినది తిరిగి ఇస్తాము. మీరు నిర్ధారించే ముందే ఆ రుసుము చూపిస్తాము.'],
       ['పని బాగా లేకపోతే', 'బుకింగ్‌లో "సమస్య తెలియజేయండి" ద్వారా చెప్పండి. మేము చూసి పనిని సరిచేస్తాము లేదా ధరలో న్యాయమైన భాగం తిరిగి ఇస్తాము.'],
       ['రీఫండ్ ఎలా వస్తుంది', 'మీరు చెల్లించిన కార్డు, బ్యాంకు ఖాతా లేదా UPI కే డబ్బు తిరిగి వస్తుంది. మేము పంపిన తర్వాత బ్యాంకులకు సాధారణంగా 5 నుండి 7 పని దినాలు పడుతుంది.'] ] },
@@ -47,15 +47,15 @@ const TEXT: Record<string, Record<Name, Text>> = {
   },
   hi: {
     terms: { title: 'नियम और शर्तें', parts: [
-      ['हम क्या करते हैं', 'सफ़ाई, मरम्मत और घर के काम के लिए लोगों को बुक करने में हम आपकी मदद करते हैं। हम हर अनुरोध देखते हैं, उसे पक्का करते हैं और किसी को आपके पास भेजते हैं।'],
+      ['हम क्या करते हैं', 'सफ़ाई, मरम्मत और घर के काम के लिए लोगों को बुक करने में हम आपकी मदद करते हैं। हम आपके सबसे पास के लोगों को बुलाते हैं, और जो पहले खाली हो वह काम लेता है।'],
       ['बुकिंग', 'जब तक हम पक्का न करें, बुकिंग केवल एक अनुरोध है। सही पता और फ़ोन नंबर दें। चुने हुए समय पर आप या आपका कोई व्यक्ति घर पर रहे।'],
       ['कीमतें', 'कीमतें रुपये में हैं। काम देखने के बाद शुरुआती कीमत बदल सकती है। नई कीमत हम पहले बताते हैं, आगे बढ़ना है या नहीं यह आप तय करते हैं।'],
-      ['भुगतान', 'बुकिंग पक्की होने के बाद आप Cashfree से ऑनलाइन भुगतान कर सकते हैं, या काम के बाद दे सकते हैं। आपका कार्ड या UPI PIN हम न देखते हैं, न रखते हैं।'],
+      ['भुगतान', 'कुछ सेवाओं में बुक करते समय Cashfree से थोड़ा एडवांस देना होता है। यह आपके आख़िरी बिल का हिस्सा है, अलग से नहीं। बाकी पैसा बुकिंग पक्की होने के बाद ऑनलाइन या काम के बाद दे सकते हैं। आपका कार्ड या UPI PIN हम न देखते हैं, न रखते हैं।'],
       ['आपका खाता', 'अपना पासवर्ड किसी को न बताएँ। झूठी बुकिंग या दूसरों को नुकसान पहुँचाने वाले खाते हम बंद कर सकते हैं।'],
       ['समस्या', 'कुछ ठीक न हो तो बुकिंग खोलकर "समस्या बताएं" चुनें, या हमसे संपर्क करें।'] ] },
     refunds: { title: 'रिफ़ंड और रद्द करना', parts: [
       ['रद्द करना', 'काम शुरू होने से पहले आप मेरी बुकिंग में जाकर रद्द कर सकते हैं। कब तक मुफ़्त रद्द कर सकते हैं और देर का शुल्क है या नहीं, यह हर सेवा के पेज पर लिखा है।'],
-      ['अगर हम रद्द करें', 'अगर हम बुकिंग न ले पाएँ या कोई न आ सके, तो आपका दिया पूरा पैसा वापस मिलता है।'],
+      ['अगर हम रद्द करें', 'अगर हम बुकिंग न ले पाएँ या कोई न आ सके, तो एडवांस सहित आपका दिया पूरा पैसा वापस मिलता है।'],
       ['अगर आप रद्द करें', 'देर से रद्द करने का शुल्क हो तो उसे घटाकर बाकी पैसा वापस मिलता है। पक्का करने से पहले शुल्क दिखाया जाता है।'],
       ['अगर काम ठीक न हो', 'बुकिंग में "समस्या बताएं" से हमें बताएँ। हम देखकर काम ठीक करते हैं या कीमत का उचित हिस्सा लौटाते हैं।'],
       ['रिफ़ंड कैसे मिलता है', 'पैसा उसी कार्ड, बैंक खाते या UPI में लौटता है जिससे आपने दिया था। हमारे भेजने के बाद बैंक को आम तौर पर 5 से 7 कामकाजी दिन लगते हैं।'] ] },

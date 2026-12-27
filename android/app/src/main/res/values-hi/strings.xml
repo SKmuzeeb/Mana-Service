@@ -6,4 +6,14 @@
     <string name="no_app">इस लिंक को खोलने वाला ऐप फ़ोन में नहीं है</string>
     <string name="test_help">यह टेस्ट वर्शन है। इसे उसी Wi-Fi की ज़रूरत है जिस पर Seva Connect वाला कंप्यूटर है। कंप्यूटर का पता बदला हो तो नया डालें।</string>
     <string name="test_address">सर्वर का पता</string>
+    <string name="channel_news">आपकी बुकिंग की जानकारी</string>
+    <string name="channel_jobs">बजने वाले नए काम</string>
+    <string name="new_job">आपके पास नया काम</string>
+    <string name="accept">स्वीकार करें</string>
+    <string name="decline">मना करें</string>
+    <string name="away">आपसे %1$s दूर</string>
+    <string name="more_jobs">%1$d काम आपके जवाब का इंतज़ार कर रहे हैं</string>
+    <string name="job_yours">काम आपका हुआ। ग्राहक को बता दिया है।</string>
+    <string name="job_taken">यह काम अब खाली नहीं है</string>
+    <string name="answer_first">कृपया काम स्वीकार करें या मना करें</string>
 </resources>

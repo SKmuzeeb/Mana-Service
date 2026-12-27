@@ -7,9 +7,10 @@ import { config } from '../config.ts';
 import { insert, one, rows, tx } from '../db.ts';
 import { AppError, conflict, notFound } from '../errors.ts';
 import { route } from '../http.ts';
-import { notifyProfile, notifyTeam } from '../lib/activity.ts';
-import { amountDue, lock, recordPayment, type Actor } from '../lib/booking.ts';
+import { notifyTeam, tellCustomer } from '../lib/activity.ts';
+import { amountDue, lock, dropUnpaid, recordPayment, type Actor } from '../lib/booking.ts';
 import { cashfreeOn, createOrder, getOrder, getPayments, signatureValid } from '../lib/cashfree.ts';
+import { ringSoon } from '../lib/offers.ts';
 import { getSettings } from '../lib/settings.ts';
 import { logger } from '../logger.ts';
 
@@ -35,12 +36,21 @@ async function settle(id: string): Promise<'open' | 'paid' | 'closed'> {
     const paymentId = await recordPayment(db, o.booking_id, { kind: 'payment', amount: Number(o.amount), method: 'gateway', reference: String(paid.cf_payment_id) }, cashfree);
     await db.query(`UPDATE payment_orders SET status = 'paid', payment_id = $2, updated_at = now() WHERE id = $1`, [id, paymentId]);
     const b = (await one('SELECT id, code, customer_id FROM bookings WHERE id = $1', [o.booking_id], db))!;
-    await notifyProfile('customers', b.customer_id, { type: 'booking', title: `We received ₹${o.amount} for ${b.code}`, link: b.id }, db);
+    await tellCustomer(b, 'paid', { amount: `₹${o.amount}` }, db);
     await notifyTeam('payments.manage', { type: 'booking', title: `${b.code}: ₹${o.amount} paid online`, link: `/bookings/${b.id}` }, db);
   });
+  ringSoon();
   return 'paid';
 }
 const settleAll = async (bookingId: string) => { for (const o of await rows(`SELECT id FROM payment_orders WHERE booking_id = $1 AND status = 'open'`, [bookingId])) await settle(o.id); };
+/** Clears bookings whose advance did not come within half an hour. Cashfree is asked first, in case the money is already there. */
+export async function clearUnpaid() {
+  for (const b of await rows(`SELECT id FROM bookings WHERE advance_waiting AND created_at < now() - interval '30 minutes' ORDER BY created_at LIMIT 20`)) {
+    if (cashfreeOn()) await settleAll(b.id);
+    if (await one(`SELECT 1 FROM payment_orders WHERE booking_id = $1 AND status = 'open'`, [b.id])) continue; // still on the payment page
+    await tx((db) => dropUnpaid(db, b.id));
+  }
+}
 const own = async (id: string, customerId: string | null) => { if (!(await one('SELECT 1 FROM bookings WHERE id = $1 AND customer_id = $2', [id, customerId]))) throw notFound('Booking'); };
 
 route('post', '/customer/bookings/:id/pay', { tag: c, summary: 'Start an online payment for what is due. Open Cashfree checkout with the session it returns.', auth: 'customer', use: [limited] }, async ({ user, params, res }) => {

@@ -77,9 +77,10 @@ export async function refreshSession(req: Request, res: Response, site?: Site) {
   if (typeof token !== 'string') throw unauthorized();
   const hash = sha256(token);
   const next = randomBytes(32).toString('base64url');
-  const s = await one(`UPDATE sessions s SET previous_hash = token_hash, token_hash = $2, rotated_at = now()
-    FROM users u WHERE u.id = s.user_id AND u.is_active AND s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > now()
-    RETURNING s.id, s.user_id, u.user_type`, [hash, sha256(next)]);
+  const s = await one(`UPDATE sessions s SET previous_hash = token_hash, token_hash = $2, rotated_at = now(),
+      expires_at = CASE WHEN u.user_type = 'admin' THEN s.expires_at ELSE now() + make_interval(days => $3) END -- someone who uses the app stays signed in, so their phone keeps ringing
+        FROM users u WHERE u.id = s.user_id AND u.is_active AND s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > now()
+    RETURNING s.id, s.user_id, u.user_type`, [hash, sha256(next), config.refreshTokenDays]);
   if (s) return deliver(res, s.user_type, accessToken(s.user_id, s.id), next, site);
 
   const old = await one(`SELECT s.id, s.user_id, u.user_type, s.rotated_at > now() - interval '30 seconds' AS grace
