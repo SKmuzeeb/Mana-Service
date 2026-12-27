@@ -7,12 +7,15 @@ import { GetAppPage } from '@/public/get-app';
 import { Layout } from './components/layout';
 import { PlaceProvider } from './lib/site';
 import Home from './pages/home';
+import { PayDone, PayOutside } from './pages/pay';
+import { ContactPage, PolicyPage } from './pages/policy';
 import { SignUpPage } from './pages/sign-up';
 import './index.css';
 
 const Services = lazy(() => import('./pages/services')), Service = lazy(() => import('./pages/service')), Book = lazy(() => import('./pages/book')), Bookings = lazy(() => import('./pages/bookings')), Booking = lazy(() => import('./pages/booking')), Account = lazy(() => import('./pages/account'));
 const router = createBrowserRouter([{ element: <Layout />, errorElement: <Crash />, children: [
   { index: true, element: <Home /> }, { path: 'services', element: <Services /> }, { path: 'services/:slug', element: <Service /> }, { path: 'sign-in', element: <SignInPage /> }, { path: 'sign-up', element: <SignUpPage /> }, { path: 'app', element: <GetAppPage /> }, { path: 'google', element: <GooglePage /> }, { path: 'reset-password', element: <ResetPage /> },
+  { path: 'pay/google', element: <PayOutside /> }, { path: 'pay/done', element: <PayDone /> }, { path: 'contact', element: <ContactPage /> }, { path: 'terms', element: <PolicyPage name="terms" /> }, { path: 'refunds', element: <PolicyPage name="refunds" /> }, { path: 'privacy', element: <PolicyPage name="privacy" /> },
   { element: <SignedIn />, children: [{ path: 'book/:slug', element: <Book /> }, { path: 'bookings', element: <Bookings /> }, { path: 'bookings/:id', element: <Booking /> }, { path: 'account', element: <Account /> }] },
   { path: '*', element: <NotFound /> },
 ] }], { basename: import.meta.env.BASE_URL });

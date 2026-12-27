@@ -1,4 +1,4 @@
-import { createHash, generateKeyPairSync } from 'node:crypto';
+import { createHash, createHmac, generateKeyPairSync } from 'node:crypto';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -365,6 +365,39 @@ describe('booking lifecycle across both apps', () => {
     expect((await customer.post(`/customer/bookings/${booking.id}/reschedule`, { scheduledDate: day(4), startTime: '11:00' })).status).toBe(204);
     const b = ok(await support.get(`/admin/bookings/${booking.id}`));
     expect(b).toMatchObject({ scheduledDate: day(4), startTime: '11:00', endTime: '12:00', rescheduleCount: 1 });
+  });
+  it('takes online payments once, and only when Cashfree confirms them', async () => {
+    Object.assign(config, { CASHFREE_APP_ID: 'TEST-app', CASHFREE_SECRET_KEY: 'test-secret', CASHFREE_ENV: 'sandbox' });
+    const orders = new Map<string, any>(), real = globalThis.fetch;
+    globalThis.fetch = (async (url: string, o: any) => {
+      expect(url).toMatch(/^https:\/\/sandbox\.cashfree\.com\/pg\/orders/);
+      const id = decodeURIComponent(url.split('/')[5] ?? '');
+      if (o.method === 'POST') { const b = JSON.parse(o.body), order = { ...b, order_status: 'ACTIVE', payment_session_id: `session_${b.order_id}` }; orders.set(b.order_id, order); return Response.json(order); }
+      return Response.json(url.endsWith('/payments') ? [{ cf_payment_id: 77, payment_status: orders.get(id).order_status === 'PAID' ? 'SUCCESS' : 'FAILED' }] : orders.get(id));
+    }) as typeof fetch;
+    const hook = (id: string, key = 'test-secret') => { const raw = JSON.stringify({ type: 'PAYMENT_SUCCESS_WEBHOOK', data: { order: { order_id: id } } }); return http().post('/api/v1/payments/cashfree').set({ 'Content-Type': 'application/json', 'x-webhook-timestamp': '1', 'x-webhook-signature': createHmac('sha256', key).update(`1${raw}`).digest('base64') }).send(raw); };
+    try {
+      const x = ok(await stranger.post('/customer/bookings', book({ scheduledDate: day(5) })), 201), at = `/customer/bookings/${x.id}`;
+      expect((await stranger.post(`${at}/pay`)).status).toBe(409); // not accepted yet
+      ok(await support.post(`/admin/bookings/${x.id}/status`, { status: 'confirmed' }));
+      expect(ok(await stranger.get(at)).payNow).toBe(500);
+      expect((await customer.post(`${at}/pay`)).status).toBe(404);
+      const s = ok(await stranger.post(`${at}/pay`));
+      expect(s).toMatchObject({ mode: 'sandbox', amount: 500 });
+      expect(ok(await stranger.post(`${at}/pay`)).sessionId).toBe(s.sessionId); // a second window reuses the order
+      const id = [...orders.keys()][0]!;
+      expect((await hook(id, 'wrong')).status).toBe(400);
+      expect(ok(await hook(id)).status).toBe('open'); // the message alone proves nothing
+      expect(ok(await stranger.post(`${at}/pay/check`)).paymentStatus).toBe('unpaid');
+      orders.get(id).order_status = 'PAID';
+      await Promise.all([hook(id), hook(id), stranger.post(`${at}/pay/check`)]);
+      expect(ok(await hook(id)).status).toBe('paid');
+      expect(ok(await hook('unknown')).status).toBe('ignored');
+      expect(ok(await stranger.get(at))).toMatchObject({ paymentStatus: 'paid', payNow: 0 });
+      expect(ok(await support.get(`/admin/bookings/${x.id}`)).payments).toMatchObject([{ kind: 'payment', amount: 500, method: 'gateway', reference: '77' }]);
+      expect((await stranger.post(`${at}/pay`)).status).toBe(409);
+      expect(orders.size).toBe(1);
+    } finally { globalThis.fetch = real; Object.assign(config, { CASHFREE_APP_ID: '', CASHFREE_SECRET_KEY: '' }); }
   });
   it('completes, takes payment and accepts one review', async () => {
     expect((await customer.post(`/customer/bookings/${booking.id}/review`, { rating: 5 })).status).toBe(409);

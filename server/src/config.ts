@@ -23,6 +23,10 @@ const parsed = z.object({
   MSG91_AUTH_KEY: z.string().default(''),
   MSG91_TEMPLATE_ID: z.string().default(''),
   GOOGLE_CLIENT_ID: z.string().default(''),
+  /** Online payments. Without both keys, customers simply do not see the pay button. */
+  CASHFREE_APP_ID: z.string().default(''),
+  CASHFREE_SECRET_KEY: z.string().default(''),
+  CASHFREE_ENV: z.enum(['sandbox', 'production']).default('sandbox'),
   /** One address for all three websites: customers at /, providers at /work, admin at /admin. */
   ONE_ADDRESS: z.enum(['', 'true']).default(''),
   DATABASE_CA: z.string().default('').transform((s) => s.replaceAll('\\n', '\n')),
@@ -38,6 +42,7 @@ const parsed = z.object({
 }).transform((e) => ({ ...e, APP_ENV: e.APP_ENV || (e.NODE_ENV === 'production' ? 'prod' as const : 'local' as const) })).superRefine((e, c) => {
   if (e.APP_ENV === 'prod' && e.SMS_PROVIDER === 'console') c.addIssue({ code: 'custom', path: ['SMS_PROVIDER'], message: 'must not be console in production, because it shows codes to anyone' });
   if (e.APP_ENV === 'prod' && !e.SMS_PROVIDER && !e.GOOGLE_CLIENT_ID) c.addIssue({ code: 'custom', path: ['SMS_PROVIDER'], message: 'or GOOGLE_CLIENT_ID is needed in production, because sign-up depends on one of them' });
+  if (e.CASHFREE_APP_ID && (e.CASHFREE_ENV === 'production') !== (e.APP_ENV === 'prod')) c.addIssue({ code: 'custom', path: ['CASHFREE_ENV'], message: 'must be production in prod and sandbox everywhere else, so test money never counts as real and tests never charge anyone' });
   if (e.SMS_PROVIDER === 'msg91') for (const k of ['MSG91_AUTH_KEY', 'MSG91_TEMPLATE_ID'] as const) if (!e[k]) c.addIssue({ code: 'custom', path: [k], message: 'is required when SMS_PROVIDER is msg91' });
 }).safeParse({ ...process.env, PORT: process.env.X_ZOHO_CATALYST_LISTEN_PORT ?? process.env.PORT }) /* Zoho Catalyst chooses the port */;
 
