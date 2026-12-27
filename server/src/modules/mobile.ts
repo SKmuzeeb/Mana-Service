@@ -5,10 +5,12 @@ import type { AuthUser } from '../auth.ts';
 import { config } from '../config.ts';
 import { insert, one, rows, tx, update, Where } from '../db.ts';
 import { conflict, forbidden, invalid, notFound } from '../errors.ts';
-import { csvList, isoDate, limit, listQuery, optEmail, optText, Page, route, text, time, uuid } from '../http.ts';
+import { csvList, isoDate, limit, listQuery, optEmail, optText, Page, phone, route, text, time, uuid } from '../http.ts';
 import { notifyProfile, notifyTeam } from '../lib/activity.ts';
 import { advanceFor, amountDue, callOthers, createBooking, customerOptions, findDiscount, history, lock, paidSoFar, quote, rescheduleBooking, sameBooking, setBookingStatus, type Actor } from '../lib/booking.ts';
 import { answerOffer, ringingFor, ringSoon, stillRinging } from '../lib/offers.ts';
+import { changeCustomer, phoneForPaying } from '../lib/customer.ts';
+import { moveLogin } from '../lib/phone-codes.ts';
 import { placeOf, requestLanguage, tr } from '../lib/i18n.ts';
 import { bankBody, CAN_WORK, identityBody, providerDetail, saveBank, saveIdentity, setAreas, setAvailability } from './providers.ts';
 import { payOnline } from './payments.ts';
@@ -60,13 +62,13 @@ const c = 'Customer app';
 const mine = async (user: AuthUser, id: string) => { if (!(await one('SELECT 1 FROM bookings WHERE id = $1 AND customer_id = $2', [id, user.profileId]))) throw notFound('Booking'); };
 const customer = (id: string | null) => one(`SELECT c.id, c.full_name, c.phone, c.email, c.address, c.location_id, ${placeOf('c.location_id')} place, c.status, c.created_at, (SELECT u.password_hash IS NOT NULL FROM users u WHERE u.id = c.user_id) has_password FROM customers c WHERE c.id = $1`, [id]);
 route('get', '/customer/me', { tag: c, summary: 'Own profile', auth: 'customer' }, ({ user }) => customer(user.profileId));
-route('patch', '/customer/me', { tag: c, summary: 'Update own profile', auth: 'customer', body: z.object({ fullName: text(100, 'Name').optional(), email: optEmail, address: z.string().trim().max(300).optional(), locationId: uuid.nullish(), language: z.enum(['en', 'te', 'hi']).optional() }) }, ({ user, body: b }) => tx(async (db) => {
+route('patch', '/customer/me', { tag: c, summary: 'Update own profile', auth: 'customer', body: z.object({ fullName: text(100, 'Name').optional(), phone: z.union([z.literal('').transform(() => null), phone]).nullish(), email: optEmail, address: z.string().trim().max(300).optional(), locationId: uuid.nullish(), language: z.enum(['en', 'te', 'hi']).optional() }) }, ({ user, body: b }) => tx(async (db) => {
   const { language, ...rest } = b;
-  await update('customers', user.profileId!, rest, db);
+  await changeCustomer(user, rest, db);
   await update('users', user.id, { language, fullName: b.fullName }, db);
 }).then(() => customer(user.profileId)));
 const spot = { latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180) };
-const booking = z.object({ latitude: spot.latitude.nullish(), longitude: spot.longitude.nullish(), serviceId: uuid, scheduledDate: isoDate, startTime: time, hours: z.number().min(0.5).max(24).nullish(), locationId: uuid.nullish(), address: optText(300), customerNotes: optText(1000), couponCode: z.string().trim().max(20).nullish() });
+const booking = z.object({ latitude: spot.latitude.nullish(), longitude: spot.longitude.nullish(), serviceId: uuid, scheduledDate: isoDate, startTime: time, hours: z.number().min(0.5).max(24).nullish(), locationId: uuid.nullish(), address: optText(300), customerNotes: optText(1000), phone: phone.nullish(), couponCode: z.string().trim().max(20).nullish() });
 route('post', '/customer/quote', { tag: c, summary: 'Price and discount before booking', auth: 'customer', body: booking.pick({ serviceId: true, hours: true, couponCode: true }) }, async ({ user, body: b, res }) => { const online = await payOnline(); return tx(async (db) => {
   const p = await one(`SELECT p.*, s.advance_amount FROM pricing_configurations p JOIN services s ON s.id = p.service_id WHERE s.id = $1 AND s.status = 'published' AND s.deleted_at IS NULL`, [b.serviceId], db);
   if (!p) throw notFound('Service');
@@ -76,10 +78,15 @@ route('post', '/customer/quote', { tag: c, summary: 'Price and discount before b
   const total = price == null ? null : price - (offer?.discount ?? 0);
   return { price, discount: offer?.discount ?? 0, total, offer: offer?.name ?? null, advance: online ? advanceFor(p, total) : 0 };
 }); });
-route('post', '/customer/bookings', { tag: c, summary: 'Book a service', auth: 'customer', body: booking }, async ({ user, body: b }) => {
+route('post', '/customer/bookings', { tag: c, summary: 'Book a service', auth: 'customer', body: booking }, async ({ user, body: { phone: number, ...b } }) => {
   const askAdvance = await payOnline();
   const n = { ...b, customerId: user.profileId!, askAdvance };
-  const x = await tx(async (db) => (await sameBooking(db, n)) ?? createBooking(db, n, actor(user)));
+  const x = await tx(async (db) => {
+    if (number) await changeCustomer(user, { phone: number }, db);
+    const made = (await sameBooking(db, n)) ?? await createBooking(db, n, actor(user));
+    if (made.advance_waiting) await phoneForPaying(user, null, db); // refused here, nothing is booked
+    return made;
+  });
   ringSoon();
   return { id: x.id, code: x.code, status: x.status, price: x.price, discount: x.discount, total: x.total, advance: x.advance };
 });
@@ -108,7 +115,8 @@ const job = async (user: AuthUser, id: string) => { if (user.profileStatus !== '
 route('get', '/provider/me', { tag: p, summary: 'Own profile, services, areas and hours', auth: 'provider' }, async ({ user }) => ({ ...(await providerDetail(user.profileId!)), ...(await one('SELECT password_hash IS NOT NULL has_password FROM users WHERE id = $1', [user.id])) }));
 route('patch', '/provider/me', { tag: p, summary: 'Update own profile', auth: 'provider', body: z.object({ fullName: text(100, 'Name').optional(), email: optEmail, bio: z.string().trim().max(1000).optional(), address: z.string().trim().max(300).optional(), locationId: uuid.nullish(), experienceYears: z.number().int().min(0).max(70).optional(), areaIds: z.array(uuid).max(500).optional(), availability: slots.optional(), language: z.enum(['en', 'te', 'hi']).optional() }) }, ({ user, body: b }) => tx(async (db) => {
   const { areaIds, availability, language, ...rest } = b;
-  await update('providers', user.profileId!, rest, db);
+  const before = (await one('SELECT * FROM providers WHERE id = $1 FOR UPDATE', [user.profileId], db))!, after = await update('providers', user.profileId!, rest, db);
+  if (after) await moveLogin('provider', before, after, db, 'self');
   await update('users', user.id, { language, fullName: b.fullName }, db);
   if (areaIds) await setAreas(user.profileId!, areaIds, db);
   if (availability) await setAvailability(user.profileId!, availability, db);

@@ -4,9 +4,9 @@ import { useT } from '@/lib/i18n';
 import { cn, label } from '@/lib/utils';
 import { Button } from './button';
 
-const TONES = { green: 'bg-brand-soft text-brand-deep', amber: 'bg-warn-soft text-warn', red: 'bg-danger-soft text-danger', blue: 'bg-info-soft text-info', gray: 'bg-[#eff3f0] text-[#56645b]' };
+const TONES = { green: 'bg-brand-soft text-brand-deep', amber: 'bg-warn-soft text-warn', red: 'bg-danger-soft text-danger', blue: 'bg-info-soft text-info', gray: 'bg-hover text-ink-soft' };
 type Tone = keyof typeof TONES;
-const DOTS: Record<Tone, string> = { green: 'bg-brand', amber: 'bg-[#d69a2d]', red: 'bg-danger', blue: 'bg-info', gray: 'bg-[#9aa79f]' };
+const DOTS: Record<Tone, string> = { green: 'bg-brand', amber: 'bg-star', red: 'bg-danger', blue: 'bg-info', gray: 'bg-faint' };
 const STATUS: Record<string, Tone> = {
   published: 'green', draft: 'gray', archived: 'amber', pending: 'amber', approved: 'blue', active: 'green', inactive: 'gray', rejected: 'red', suspended: 'red',
   requested: 'amber', pending_confirmation: 'amber', confirmed: 'blue', provider_assigned: 'blue', in_progress: 'blue', completed: 'green', cancelled: 'gray',
@@ -18,13 +18,13 @@ export function Status({ value }: { value: string }) { const t = useT(); const t
 const initials = (n: string) => n.split(/\s+/).slice(0, 2).map((w) => [...w][0]).join('').toUpperCase();
 export function Avatar({ name, src, size = 32 }: { name: string; src?: string | null; size?: number }) {
   return src ? <img src={src} alt="" width={size} height={size} className="shrink-0 rounded-full object-cover" style={{ width: size, height: size }} />
-    : <span aria-hidden className="grid shrink-0 place-items-center rounded-full bg-[#e3ece5] font-medium text-[#3f5546]" style={{ width: size, height: size, fontSize: size * 0.36 }}>{initials(name)}</span>;
+    : <span aria-hidden className="grid shrink-0 place-items-center rounded-full bg-avatar font-medium text-ink-soft" style={{ width: size, height: size, fontSize: size * 0.36 }}>{initials(name)}</span>;
 }
 export function Rating({ value, count }: { value: number; count?: number }) {
   if (count === 0) return <span className="text-muted">–</span>;
-  return <span className="tnum inline-flex items-center gap-1"><Star className="size-3.5 fill-[#d69a2d] text-[#d69a2d]" /><span className="font-medium">{value.toFixed(1)}</span>{count != null && <span className="text-muted">({count})</span>}</span>;
+  return <span className="tnum inline-flex items-center gap-1"><Star className="size-3.5 fill-star text-star" /><span className="font-medium">{value.toFixed(1)}</span>{count != null && <span className="text-muted">({count})</span>}</span>;
 }
-export function Stars({ value }: { value: number }) { const t = useT(); return <span className="inline-flex gap-0.5" role="img" aria-label={t('{n} out of 5', { n: value })}>{[1, 2, 3, 4, 5].map((i) => <Star key={i} className={cn('size-3.5', i <= value ? 'fill-[#d69a2d] text-[#d69a2d]' : 'text-line-strong')} />)}</span>; }
+export function Stars({ value }: { value: number }) { const t = useT(); return <span className="inline-flex gap-0.5" role="img" aria-label={t('{n} out of 5', { n: value })}>{[1, 2, 3, 4, 5].map((i) => <Star key={i} className={cn('size-3.5', i <= value ? 'fill-star text-star' : 'text-line-strong')} />)}</span>; }
 export function Delta({ now, before }: { now: number; before: number }) {
   if (!before) return null;
   const p = Math.round(((now - before) / before) * 100);
@@ -61,5 +61,5 @@ export function ErrorState({ error, retry }: { error: Error; retry?: () => void 
 
 export function Tabs({ value, onChange, items, className }: { value: string; onChange: (v: string) => void; className?: string; items: { value: string; label: string; count?: number }[] }) {
   return <div role="tablist" className={cn('flex gap-5 overflow-x-auto border-b [scrollbar-width:none]', className)}>{items.map((i) => <button key={i.value} role="tab" type="button" aria-selected={value === i.value} onClick={() => onChange(i.value)}
-    className={cn('-mb-px flex shrink-0 items-center gap-1.5 border-b-2 pb-2.5 pt-1 text-sm transition-colors focus-visible:outline-offset-[-2px]', value === i.value ? 'border-brand font-medium text-ink' : 'border-transparent text-muted hover:text-ink')}>{i.label}{i.count != null && <span className={cn('tnum rounded-full px-1.5 text-2xs', value === i.value ? 'bg-brand-soft text-brand-deep' : 'bg-[#eff3f0] text-muted')}>{i.count}</span>}</button>)}</div>;
+    className={cn('-mb-px flex shrink-0 items-center gap-1.5 border-b-2 pb-2.5 pt-1 text-sm transition-colors focus-visible:outline-offset-[-2px]', value === i.value ? 'border-brand font-medium text-ink' : 'border-transparent text-muted hover:text-ink')}>{i.label}{i.count != null && <span className={cn('tnum rounded-full px-1.5 text-2xs', value === i.value ? 'bg-brand-soft text-brand-deep' : 'bg-hover text-muted')}>{i.count}</span>}</button>)}</div>;
 }

@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { insert, one, rows, tx, update, Where } from '../db.ts';
-import { notFound } from '../errors.ts';
+import { insert, one, rows, tx, update, Where, type Db } from '../db.ts';
+import { conflict, notFound } from '../errors.ts';
 import { moveLogin } from '../lib/phone-codes.ts';
 import { csvList, isoDate, limit, listQuery, optEmail, optText, orderBy, Page, phone, route, text, uuid } from '../http.ts';
 import { audit, diff, notifyProfile } from '../lib/activity.ts';
@@ -28,7 +28,9 @@ route('get', '/admin/customers/export', { tag, summary: 'Export filtered custome
   await audit(user, 'export', 'customer', null, `Exported ${data.length} customers`);
   sendCsv(res, 'customers', [['Name', 'full_name'], ['Phone', 'phone'], ['Email', 'email'], ['Place', 'place'], ['Status', 'status'], ['Bookings', 'booking_count'], ['Registered', 'created_at']], data);
 });
-const body = z.object({ fullName: text(100, 'Name'), phone, email: optEmail, address: optText(300), locationId: uuid.nullish(), notes: optText(2000) });
+const body = z.object({ fullName: text(100, 'Name'), phone: z.union([z.literal('').transform(() => null), phone]).nullish().transform((x) => x ?? null), email: optEmail, address: optText(300), locationId: uuid.nullish(), notes: optText(2000) }).refine((b) => b.phone || b.email, { path: ['phone'], message: 'Add a phone number or an email address' });
+/** Two people may give us the same number themselves. Staff should find the customer who is already there instead. */
+const free = async (number: string | null, db?: Db) => { if (number && (await one('SELECT 1 FROM customers WHERE phone = $1', [number], db))) throw conflict('A customer with this phone number already exists', { phone: 'A customer with this phone number already exists' }); };
 export const customerDetail = async (id: string) => {
   const c = await one(`SELECT c.*, c.user_id IS NOT NULL has_app, ${placeOf('c.location_id')} place,
     (SELECT jsonb_build_object('total', count(*), 'completed', count(*) FILTER (WHERE status = 'completed'), 'cancelled', count(*) FILTER (WHERE status IN ('cancelled','rejected')), 'open', count(*) FILTER (WHERE status NOT IN ('completed','cancelled','rejected')), 'last_booking_at', max(created_at)) FROM bookings WHERE customer_id = c.id) stats,
@@ -37,6 +39,7 @@ export const customerDetail = async (id: string) => {
   return c;
 };
 route('post', '/admin/customers', { tag, summary: 'Add a customer (for phone bookings)', auth: 'admin', perm: ['customers.manage', 'bookings.manage'], body }, async ({ body: b, user }) => {
+  await free(b.phone);
   const c = await insert('customers', b);
   await audit(user, 'create', 'customer', c.id, `Added customer "${c.full_name}"`);
   return customerDetail(c.id);
@@ -46,8 +49,9 @@ route('put', '/admin/customers/:id', { tag, summary: 'Update a customer', auth: 
   await tx(async (db) => {
     const before = await one('SELECT * FROM customers WHERE id = $1 FOR UPDATE', [params.id], db);
     if (!before) throw notFound('Customer');
+    if (b.phone !== before.phone) await free(b.phone, db);
     const c = (await update('customers', params.id!, { ...b, email: b.email ?? null, locationId: b.locationId ?? null }, db))!;
-    await moveLogin(before, c, db);
+    await moveLogin('customer', before, c, db, 'staff');
     await audit(user, 'update', 'customer', c.id, `Updated customer "${c.full_name}"`, diff(before, c, ['full_name', 'phone', 'email', 'address', 'location_id']), db);
   });
   return customerDetail(params.id!);

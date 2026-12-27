@@ -18,6 +18,13 @@ import android.provider.Settings;
 import androidx.browser.customtabs.CustomTabsIntent;
 import androidx.core.content.ContextCompat;
 import androidx.core.location.LocationManagerCompat;
+import androidx.credentials.Credential;
+import androidx.credentials.CredentialManager;
+import androidx.credentials.CredentialManagerCallback;
+import androidx.credentials.GetCredentialRequest;
+import androidx.credentials.GetCredentialResponse;
+import androidx.credentials.exceptions.GetCredentialCancellationException;
+import androidx.credentials.exceptions.GetCredentialException;
 import com.facebook.react.bridge.Arguments;
 import com.facebook.react.bridge.Promise;
 import com.facebook.react.bridge.ReactApplicationContext;
@@ -27,6 +34,8 @@ import com.facebook.react.bridge.ReadableArray;
 import com.facebook.react.bridge.ReadableMap;
 import com.facebook.react.bridge.WritableMap;
 import com.facebook.react.modules.core.DeviceEventManagerModule;
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption;
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
 import com.google.firebase.messaging.FirebaseMessaging;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
@@ -149,7 +158,27 @@ public class PhoneModule extends ReactContextBaseJavaModule {
         } catch (URISyntaxException e) { done.resolve(false); }
     }
     /**
-     * Google allows signing in only in a real browser, which opens as a sheet over the app.
+     * Android's own "Choose an account" sheet, inside the app. Gives Google's token, "cancelled" when the person closed the sheet,
+     * or nothing when this phone cannot show it (no Google Play, or the app is not registered with Google). The browser is used then.
+     */
+    @ReactMethod public void googleSheet(String clientId, Promise done) {
+        Activity a = getReactApplicationContext().getCurrentActivity();
+        if (a == null) { done.resolve(null); return; }
+        GetCredentialRequest ask = new GetCredentialRequest.Builder().addCredentialOption(new GetSignInWithGoogleOption.Builder(clientId).build()).build();
+        CredentialManager.create(a).getCredentialAsync(a, ask, new CancellationSignal(), ContextCompat.getMainExecutor(a), new CredentialManagerCallback<GetCredentialResponse, GetCredentialException>() {
+            @Override public void onResult(GetCredentialResponse r) {
+                Credential x = r.getCredential();
+                try { done.resolve(GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL.equals(x.getType()) ? GoogleIdTokenCredential.createFrom(x.getData()).getIdToken() : null); } catch (RuntimeException e) { done.resolve(null); }
+            }
+            @Override public void onError(GetCredentialException e) {
+                android.util.Log.w("Homiwell", "Google sheet: " + e.getType() + " " + e.getMessage());
+                // Google also says "cancelled" when it could not check the account, which is no choice of the person.
+                done.resolve(e instanceof GetCredentialCancellationException && !String.valueOf(e.getMessage()).contains("reauth") ? "cancelled" : null);
+            }
+        });
+    }
+    /**
+     * The other way: Google's page in the phone's browser, which opens as a sheet over the app.
      * The browser gets the hash of a secret, and hands back a pass that works only together with that secret.
      */
     @ReactMethod public void googleSignIn(Promise done) {

@@ -16,7 +16,7 @@ route('get', '/admin/search', { tag: 'Search', summary: 'Search services, bookin
     find('services.view', `SELECT s.id, ${nameOf('service', 's.id')} title, ${nameOf('category', 's.category_id')} subtitle FROM services s WHERE s.deleted_at IS NULL AND EXISTS (SELECT 1 FROM service_translations t WHERE t.service_id = s.id AND t.name ILIKE $1) ORDER BY title LIMIT 5`),
     find('bookings.view', `SELECT b.id, b.code title, c.full_name || ' · ' || ${nameOf('service', 'b.service_id')} subtitle FROM bookings b JOIN customers c ON c.id = b.customer_id WHERE b.code ILIKE $1 OR c.full_name ILIKE $1 OR c.phone ILIKE $1 ORDER BY b.created_at DESC LIMIT 5`),
     find('providers.view', `SELECT p.id, p.full_name title, ${placeOf('p.location_id')} subtitle FROM providers p WHERE p.full_name ILIKE $1 OR p.phone ILIKE $1 ORDER BY p.full_name LIMIT 5`),
-    find('customers.view', `SELECT c.id, c.full_name title, c.phone subtitle FROM customers c WHERE c.full_name ILIKE $1 OR c.phone ILIKE $1 ORDER BY c.full_name LIMIT 5`),
+    find('customers.view', `SELECT c.id, c.full_name title, coalesce(c.phone, c.email) subtitle FROM customers c WHERE c.full_name ILIKE $1 OR c.phone ILIKE $1 OR c.email ILIKE $1 ORDER BY c.full_name LIMIT 5`),
   ]);
   return { services, bookings, providers, customers };
 });

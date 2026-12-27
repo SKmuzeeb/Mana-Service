@@ -57,9 +57,34 @@ export async function checkCode(type: Type, phone: string, purpose: Purpose, cod
 export async function consumeCode(id: string, db: Db) {
   if (!(await one('UPDATE phone_codes SET consumed_at = now() WHERE id = $1 AND consumed_at IS NULL RETURNING id', [id], db))) throw invalid('code', 'That code has expired. Ask for a new one.');
 }
-/** When staff change a phone number, the login moves with it. Otherwise whoever holds the old SIM could reset the password. */
-export async function moveLogin(before: Row, after: Row, db: Db) {
-  if (!after.user_id || before.phone === after.phone) return;
-  await db.query('UPDATE users SET phone = $2, phone_verified_at = NULL WHERE id = $1', [after.user_id, after.phone]);
-  await db.query('UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [after.user_id]);
+/** Whether somebody else signs in with this number, or the office already keeps a profile under it. */
+export const phoneTaken = async (type: Type, phone: string, db: Db, self: { userId?: string | null; profileId?: string } = {}) =>
+  !!(await one(`SELECT 1 WHERE EXISTS (SELECT 1 FROM users WHERE user_type = $1 AND phone = $2 AND id IS DISTINCT FROM $3::uuid) OR EXISTS (SELECT 1 FROM ${type}s WHERE phone = $2 AND user_id IS NULL AND id IS DISTINCT FROM $4::uuid)`, [type, phone, self.userId ?? null, self.profileId ?? null], db));
+export const emailTaken = async (type: Type, email: string, db: Db, userId: string | null = null) =>
+  !!(await one('SELECT 1 FROM users WHERE user_type = $1 AND lower(email) = lower($2) AND id IS DISTINCT FROM $3::uuid', [type, email, userId], db));
+
+/**
+ * When the phone number or email on a profile changes, the sign-in moves with it. Otherwise whoever holds the old SIM could reset the password.
+ * A number that somebody else signs in with may still be the one to call. It then does not sign this person in, their email does.
+ */
+export async function moveLogin(type: Type, before: Row, after: Row, db: Db, by: 'staff' | 'self') {
+  const newPhone = before.phone !== after.phone, newEmail = (before.email ?? null) !== (after.email ?? null);
+  if (!after.user_id || (!newPhone && !newEmail)) return;
+  const u = (await one('SELECT * FROM users WHERE id = $1 FOR UPDATE', [after.user_id], db))!;
+  let { phone, email } = u;
+  if (newEmail) {
+    email = after.email ?? null;
+    if (email && (await emailTaken(type, email, db, u.id))) throw invalid('email', 'An account with this email already exists');
+  }
+  if (newPhone) {
+    phone = after.phone ?? null;
+    if (phone && (await phoneTaken(type, phone, db, { userId: u.id, profileId: after.id }))) {
+      if (!email) throw invalid('phone', 'An account with this phone number already exists');
+      phone = null;
+    }
+  }
+  if (!phone && !email) throw invalid(newEmail ? 'email' : 'phone', 'This is needed to sign in, so it cannot be empty');
+  // Google opens an account that the office made by its email. An email that the person typed themselves is not proof enough for that.
+  await db.query('UPDATE users SET phone = $2, phone_verified_at = CASE WHEN phone IS NOT DISTINCT FROM $2 THEN phone_verified_at END, email = $3, made_by_office = made_by_office AND NOT $4 WHERE id = $1', [u.id, phone, email, by === 'self' && newEmail]);
+  if (by === 'staff' && ((u.phone && u.phone !== phone) || (u.email && u.email !== email))) await db.query('UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [u.id]);
 }

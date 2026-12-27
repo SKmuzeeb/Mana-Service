@@ -88,7 +88,7 @@ for (const name of ['provider', 'web', 'site'] as const) {
 
 const CONSTRAINTS: Record<string, string> = {
   service_categories_slug_key: 'That URL slug is already used by another category', services_slug_key: 'That URL slug is already used by another service',
-  customers_phone_key: 'A customer with this phone number already exists', providers_phone_key: 'A provider with this phone number already exists',
+  customers_office_phone_uq: 'A customer with this phone number already exists', providers_phone_key: 'A provider with this phone number already exists',
   users_email_uq: 'An account with this email already exists', users_phone_uq: 'An account with this phone number already exists',
   coupons_code_key: 'That coupon code is already in use', locations_name_uq: 'A location with this name already exists here',
   reviews_booking_id_key: 'This booking has already been reviewed',

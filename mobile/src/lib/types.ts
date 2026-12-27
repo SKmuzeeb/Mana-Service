@@ -6,7 +6,7 @@ export interface Message { id: string; senderType: string; senderName: string; b
 export interface Notice { id: string; type: string; title: string; body: string | null; link: string | null; readAt: string | null; createdAt: string }
 interface Step { event: string; from: string | null; to: string; at: string }
 
-export interface Customer { id: string; fullName: string; phone: string; email: string | null; address: string | null; locationId: string | null; place: string | null }
+export interface Customer { id: string; fullName: string; phone: string | null; email: string | null; address: string | null; locationId: string | null; place: string | null }
 export interface Category { id: string; parentId: string | null; icon: string; coverUrl: string | null; name: string; serviceCount: number }
 export interface Card { id: string; slug: string; name: string; shortDescription: string | null; categoryId: string; categoryName: string; categoryIcon: string; serviceType: string; durationMinutes: number | null; thumbnailUrl: string | null; onlineBooking: boolean; ratingAvg: number; ratingCount: number; pricing: Pricing }
 export interface Rules { cancellationAllowed: boolean; cancellationWindowHours: number; cancellationFeePercent: number; rescheduleAllowed: boolean; rescheduleWindowHours: number; minAdvanceHours: number; maxAdvanceDays: number }

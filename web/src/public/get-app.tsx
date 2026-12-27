@@ -17,7 +17,7 @@ export function GetAppPage() {
   const t = useT(), { audience } = useSession(), name = audience === 'customer' ? 'Homiwell' : 'Homiwell Provider';
   const { data, error, refetch } = useGet<{ storeUrl: string; build: { version: string; bytes: number; builtAt: string } | null }>(`/public/apps/${audience}`); useTitle(t('Get the app'));
   const apple = /iPhone|iPad|iPod/.test(navigator.userAgent), b = data?.build;
-  return <div className="relative"><div aria-hidden className="absolute inset-x-0 top-0 h-72 bg-brand-soft"><div className="h-full text-brand/12 [mask-image:linear-gradient(to_bottom,black,transparent)]"><Muggu cell={56} /></div></div>
+  return <div className="relative"><div aria-hidden className="absolute inset-x-0 top-0 h-72 rounded-b-[28px] overflow-hidden bg-brand"><div className="h-full text-gold/20 [mask-image:linear-gradient(to_bottom,black,transparent)]"><Muggu cell={56} /></div></div>
     <div className="wrap relative flex justify-center pt-10 md:pt-16"><div className="w-full max-w-md rounded-[14px] border bg-white p-6 sm:p-8">
       <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" width="68" height="68" className="rounded-[17px] border" />
       <h1 className="mt-4 text-[24px] font-semibold tracking-tight">{t('Get the {name} app', { name })}</h1><p className="mt-1.5 text-sm text-muted">{t(audience === 'customer' ? 'Book services and follow your bookings from your phone.' : 'See your jobs, start them and mark them done from your phone.')}</p>

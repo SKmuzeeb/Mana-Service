@@ -1,6 +1,6 @@
 import type { Pricing, Slot } from '@/lib/types';
 
-export interface Me { id: string; fullName: string; phone: string; email: string | null; address: string; locationId: string | null; place: string | null }
+export interface Me { id: string; fullName: string; phone: string | null; email: string | null; address: string; locationId: string | null; place: string | null }
 export interface Category { id: string; parentId: string | null; slug: string; icon: string; coverUrl: string | null; name: string; description: string | null; serviceCount: number }
 export interface Card {
   id: string; slug: string; name: string; shortDescription: string | null; categoryId: string; categoryName: string; categoryIcon: string; serviceType: string; offeringType: string;

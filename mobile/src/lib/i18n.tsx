@@ -16,7 +16,7 @@ const apply = (l: string) => { setApiLang(l); setLocale(l); return l; };
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [lang, set] = useState(() => apply(kept.lang ?? 'en'));
   const { data: saved } = useQuery({ queryKey: ['i18n', lang], queryFn: () => api.get<Record<string, string>>(`/public/i18n/${lang}`), enabled: lang !== 'en', staleTime: 5 * 60_000 });
-  const setLang = useCallback((l: string) => { phone.keep('lang', l); set(apply(l)); }, []);
+  const setLang = useCallback((l: string) => { kept.lang = l; phone.keep('lang', l); set(apply(l)); }, []);
   const t = useCallback<T>((key, vars) => {
     const s = (lang !== 'en' && (saved?.[key] || bundled[lang]?.[key])) || key;
     return vars ? s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m)) : s;
