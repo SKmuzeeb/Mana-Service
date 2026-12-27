@@ -12,7 +12,7 @@ import { withoutSms } from '../src/lib/phone-codes.ts';
 import { pushed } from '../src/lib/push.ts';
 import { clearUnpaid } from '../src/modules/payments.ts';
 import { checkSpace } from '../src/lib/space.ts';
-import { outbox } from '../src/lib/sms.ts';
+import { outbox, ways } from '../src/lib/sms.ts';
 import { app_, client, codeFor, day, http, PASSWORD, resetDatabase, service, staff, stateId, type Client } from './helpers.ts';
 
 let root: Client, manager: Client, support: Client, category: string, svc: any, village: any, otherVillage: any;
@@ -551,7 +551,8 @@ describe('phone and password without SMS', () => {
   afterAll(() => { withoutSms.on = false; });
   it('signs people up without a code, but never into an account or a profile the office made', async () => {
     withoutSms.on = true;
-    expect(ok(await http().get('/api/v1/public/config')).smsCodes).toBe(false);
+    expect(ok(await http().get('/api/v1/public/config'))).toMatchObject({ smsCodes: false, resetCodes: '' });
+    expect((await post('/auth/code', { phone: '9000000711', purpose: 'reset' })).status).toBe(503);
     const join = { fullName: 'No Sms', phone: '9000000711', email: '', password: PASSWORD };
     ok(await post('/auth/site/register', join), 201); ok(await post('/auth/partner/register', { ...join, locationId: village.id }), 201);
     ok(await post('/auth/site/login', { phone: join.phone, password: PASSWORD })); ok(await post('/auth/partner/login', { phone: join.phone, password: PASSWORD }));
@@ -561,6 +562,17 @@ describe('phone and password without SMS', () => {
     for (const p of ['site', 'partner']) expect((await post(`/auth/${p}/register`, { ...join, phone: '9000000712' })).body.error.fields.phone).toMatch(/give you a password/);
     withoutSms.on = false;
     expect((await post('/auth/site/register', { ...join, phone: '9000000713' })).body.error.fields.code).toBeTruthy();
+  });
+  it('sends a WhatsApp code in the form Meta asks for, and reports a refusal', async () => {
+    const real = globalThis.fetch, asked: any[] = []; let answer = new Response(JSON.stringify({ messages: [{ id: 'wamid.1' }] }));
+    globalThis.fetch = (async (_url: string, init: any) => { asked.push(JSON.parse(init.body)); return answer; }) as never;
+    try {
+      await ways.whatsapp('9000000711', '012345', 10);
+      expect(asked[0]).toMatchObject({ messaging_product: 'whatsapp', to: '+919000000711', type: 'template' });
+      expect(asked[0].template.components.map((x: any) => [x.type, x.parameters[0].text])).toEqual([['body', '012345'], ['button', '012345']]);
+      answer = new Response(JSON.stringify({ error: { code: 131026, message: 'Message undeliverable' } }), { status: 400 });
+      await expect(ways.whatsapp('9000000711', '012345', 10)).rejects.toThrow(/131026/);
+    } finally { globalThis.fetch = real; }
   });
   it('lets the office give a password, which works once and replaces the old one', async () => {
     const p = ok(await root.post('/admin/providers', { fullName: 'Given one', phone: '9000000714', email: 'given@example.test' }), 201);
@@ -583,6 +595,7 @@ describe('ringing jobs', () => {
   beforeAll(async () => {
     await pool.query('UPDATE bookings SET rings = false');
     work = ok(await manager.post('/admin/services', service(category, { allLocations: true, availability: Array.from({ length: 7 }, (_, weekday) => ({ weekday, startTime: '00:00', endTime: '23:59' })), translations: { en: { name: 'Fan repair', shortDescription: 'Fans', description: 'Repairs fans.' }, te: { name: 'ఫ్యాన్ మరమ్మతు' } } })), 201);
+    await pool.query('UPDATE services SET min_advance_hours = 0 WHERE id = $1', [work.id]); // these tests book for today, also late in the evening
     const state = await stateId('Telangana');
     near = await one(`INSERT INTO locations (parent_id, type, name, latitude, longitude) VALUES ($1, 'town', 'Ring town', 16.48, 79.43) RETURNING *`, [state]);
     far = await one(`INSERT INTO locations (parent_id, type, name, latitude, longitude) VALUES ($1, 'town', 'Far town', 17.40, 78.38) RETURNING *`, [state]);

@@ -30,6 +30,7 @@ android {
         [FCM_PROJECT: 'fcmProject', FCM_API_KEY: 'fcmApiKey', FCM_SENDER: 'fcmSender'].each { k, v -> buildConfigField 'String', k, "\"${given(v, '')}\"" }
     }
     buildFeatures { buildConfig true }
+    packaging { jniLibs { useLegacyPackaging true } } // half the download; our hosting cannot send files over about 30 MB
     flavorDimensions 'audience'
     productFlavors {
         def app = { flavor, String id, String url ->

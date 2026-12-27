@@ -28,9 +28,9 @@ npm run dev       # database, API, admin console and both websites together
 
 Demo staff `manager@manaservices.test` (Service Manager) and `support@manaservices.test` (Support Staff) use the Super Admin's seed password. So does the demo customer, who signs in to the customer site with mobile number `9000000200`, and the demo provider, who signs in to the provider site with `9000000300`. All demo people, phone numbers and bookings are fictional.
 
-## Sign-up codes
+## Codes for a forgotten password
 
-Sign-up and password reset need a 6-digit SMS code. A code lasts 10 minutes, works once and allows 5 tries. One number can get 5 codes an hour, 45 seconds apart, and `SMS_DAILY_LIMIT` caps the total. The limits are in `server/src/lib/phone-codes.ts`.
+Signing up needs no code unless `SMS_PROVIDER` is set. A forgotten password is reset with a 6-digit code that `RESET_CODES` sends: `whatsapp`, or `console` for tests, which shows the code on the page. When both are empty, the sign-in page asks people to call the office. A code lasts 10 minutes, works once and allows 5 tries. One number can get 5 codes an hour, 45 seconds apart, and `SMS_DAILY_LIMIT` caps the total. The limits are in `server/src/lib/phone-codes.ts`.
 
 If staff already added a customer with the same number, the new account takes over that profile and its bookings. The same is true for providers, who also keep their approval.
 
@@ -44,8 +44,8 @@ npm run apps
 
 This builds the websites and both apps, and puts the apps where the API serves them. The QR codes are in the admin portal under **Mobile apps** (http://localhost:5173/apps). A code opens the "Get the app" page, which has the download button.
 
-- Test phones must be on the same Wi-Fi as this computer. They use ports 4001 (customers) and 4002 (providers), which serve the built websites, so run `npm run apps` or `npm run build` after changing a website.
-- If this computer's Wi-Fi address changes, run `npm run apps` again and scan the new code. In an installed test app, you can also type the new address on the "Cannot connect" page.
+- Test phones must be on the same Wi-Fi as this computer. They use ports 4001 (customers) and 4002 (providers), which also serve the API.
+- If this computer's Wi-Fi address changes, run `npm run apps` again and scan the new code.
 - **Back up `android/signing/`.** It holds the signing key and is not in git. Without it, installed apps can never be updated.
 
 To go live, put the websites on public https addresses, set `SITE_URL` and `PROVIDER_URL` in `server/.env`, and run `npm run apps` again. For Google Play, run `npm run apps:store`, upload both bundles from your Play Console account, then paste the store links into **Mobile apps**. The app IDs `com.manaservices.app` and `com.manaservices.provider` cannot change after publishing.

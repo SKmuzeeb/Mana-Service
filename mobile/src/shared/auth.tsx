@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Image, Linking, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
@@ -6,6 +6,7 @@ import { phoneText } from '../lib/format';
 import { cleanPhone, need, phoneError, useConfig, useEndless, useForm } from '../lib/hooks';
 import { useI18n, useT } from '../lib/i18n';
 import { isProvider } from '../lib/phone';
+import { api, audience } from '../lib/api';
 import { useSession } from '../lib/session';
 import type { Ref } from '../lib/types';
 import { CalendarDays, MapPin, Support, Tag, Verified, type Icon } from '../ui/icons';
@@ -57,11 +58,44 @@ function useLeave() {
   const { user } = useSession(), nav = useGo(), id = user?.id;
   useEffect(() => {
     if (!id || isProvider) return; // the provider app shows its own pages by itself
-    const routes = nav.getState()?.routes ?? [], n = routes.findIndex((r) => ['Welcome', 'SignIn', 'SignUp'].includes(r.name)), before = routes.slice(0, n).filter((r) => r.name !== 'Welcome');
+    const routes = nav.getState()?.routes ?? [], n = routes.findIndex((r) => ['Welcome', 'SignIn', 'SignUp', 'Reset'].includes(r.name)), before = routes.slice(0, n).filter((r) => r.name !== 'Welcome');
     if (n < 0) return;
     const keep = before.length ? before : [{ name: 'Tabs' as const }];
     nav.reset({ index: keep.length - 1, routes: keep as never });
   }, [id, nav]);
+}
+function CallUs({ ask }: { ask: string }) {
+  const t = useT(), c = useConfig();
+  return c?.supportPhone ? <Pressable accessibilityRole="button" onPress={() => void Linking.openURL(`tel:${c.supportPhone}`)} style={[row, { gap: 6, backgroundColor: C.sandLight, borderWidth: 1, borderColor: '#EADBCA', borderRadius: R.s, padding: 10, flexWrap: 'wrap' }]}><Support size={18} color={C.bronze} /><T s="small" color={C.soft} style={{ flexGrow: 1 }}>{t(ask)}</T><T s="small" w="semi" color={C.navy}>{t('Call us')}: {phoneText(c.supportPhone)}</T></Pressable> : null;
+}
+/** A forgotten password: a code comes by WhatsApp, then they choose a new one and are signed in. */
+export function Reset() {
+  const t = useT(), nav = useGo(), s = useSession(), c = useConfig(), [sent, setSent] = useState<{ phone: string; until: number; testCode?: string } | null>(null), [now, setNow] = useState(0); useLeave();
+  const left = sent ? Math.max(0, Math.ceil((sent.until - now) / 1000)) : 0, byWhatsApp = c?.resetCodes === 'whatsapp';
+  useEffect(() => { if (!left) return; const h = setInterval(() => setNow(Date.now()), 500); return () => clearInterval(h); }, [left > 0]); // eslint-disable-line react-hooks/exhaustive-deps
+  const send = async (number: string) => { const r = await api.post<{ resendAfter: number; testCode?: string }>('/auth/code', { type: audience, phone: number, purpose: 'reset' }); setNow(Date.now()); setSent({ phone: number, until: Date.now() + r.resendAfter * 1000, testCode: r.testCode }); };
+  // Going back to fix a typo and returning does not spend another message while the last code is fresh.
+  const ask = useForm({ phone: '' }, (v) => ({ phone: phoneError(v.phone) }), async (v) => { const n = cleanPhone(v.phone); if (sent?.phone !== n || sent.until <= Date.now()) await send(n); setAsking(true); }), [asking, setAsking] = useState(false);
+  const again = useForm({}, () => ({}), () => send(sent!.phone));
+  const f = useForm({ code: '', newPassword: '' }, (v) => ({ code: /^\d{6}$/.test(v.code) ? undefined : 'Enter the 6-digit code', newPassword: passwordError(v.newPassword) }),
+    async (v) => { await api.post('/auth/password/reset', { type: audience, phone: sent!.phone, ...v }); await s.signIn(sent!.phone, v.newPassword); });
+  const below = <Other ask={t('Remembered it?')} act={t('Sign in')} onPress={() => nav.navigate('SignIn')} />;
+  if (!asking || !sent) return <Frame over={t('Member access')} title={t('Forgot your password?')} sub={t(byWhatsApp ? 'Enter your mobile number and we will send a code to your WhatsApp.' : 'Enter your mobile number and we will text you a code.')} below={below}>
+    <Input name="Mobile number" placeholder="98480 12345" before="+91" keyboardType="phone-pad" autoComplete="tel" maxLength={14} value={ask.v.phone} onChangeText={ask.put('phone')} error={ask.errors.phone} />
+    {!!ask.error && <Notice tone="red">{t(ask.error)}</Notice>}
+    <Button next busy={ask.busy} onPress={() => void ask.submit()}>{t('Send code')}</Button>
+    <CallUs ask={byWhatsApp ? 'Not on WhatsApp?' : 'Need help?'} />
+  </Frame>;
+  return <Frame over={t('Member access')} title={t('Choose a new password')} sub={t(byWhatsApp ? 'If {phone} has an account, a 6-digit code is on its way to its WhatsApp.' : 'If {phone} has an account, a 6-digit code is on its way.', { phone: phoneText(sent.phone) })} below={below}>
+    {!!sent.testCode && <Notice tone="amber">{t('Test mode: nothing was sent. Your code is {code}.', { code: sent.testCode })}</Notice>}
+    <Input name="6-digit code" mono keyboardType="number-pad" autoComplete="one-time-code" maxLength={6} value={f.v.code} onChangeText={(x) => f.put('code')(x.replace(/\D/g, ''))} error={f.errors.code} />
+    <Input name="New password" placeholder={t('Create a password')} secret autoCapitalize="none" autoComplete="new-password" hint="10+ characters, with at least a letter and a number." value={f.v.newPassword} onChangeText={f.put('newPassword')} error={f.errors.newPassword} />
+    {!!(f.error || again.error) && <Notice tone="red">{t(f.error || again.error)}</Notice>}
+    <Button next busy={f.busy} onPress={() => void f.submit()}>{t('Save and sign in')}</Button>
+    {left > 0 ? <T s="small" center color={C.soft}>{t('You can ask for a new code in {n} seconds.', { n: left })}</T> : <Button kind="plain" small busy={again.busy} onPress={() => void again.submit()}>{t('Send a new code')}</Button>}
+    <Button kind="plain" small onPress={() => setAsking(false)}>{t('Change number')}</Button>
+    <CallUs ask={byWhatsApp ? 'Not on WhatsApp?' : 'Need help?'} />
+  </Frame>;
 }
 export function SignIn() {
   const t = useT(), nav = useGo(), s = useSession(), c = useConfig(); useLeave();
@@ -71,7 +105,7 @@ export function SignIn() {
     <Input name="Mobile number" placeholder="98480 12345" before="+91" keyboardType="phone-pad" autoComplete="tel" maxLength={14} value={f.v.phone} onChangeText={f.put('phone')} error={f.errors.phone} />
     <Input name="Password" placeholder={t('Enter your password')} secret autoCapitalize="none" autoComplete="current-password" value={f.v.password} onChangeText={f.put('password')} error={f.errors.password} onSubmitEditing={() => void f.submit()} returnKeyType="go" />
     {!!f.error && <Notice tone="red">{t(f.error)}</Notice>}
-    {c?.supportPhone && <Pressable accessibilityRole="button" onPress={() => void Linking.openURL(`tel:${c.supportPhone}`)} style={[row, { gap: 6, backgroundColor: C.sandLight, borderWidth: 1, borderColor: '#EADBCA', borderRadius: R.s, padding: 10, flexWrap: 'wrap' }]}><Support size={18} color={C.bronze} /><T s="small" color={C.soft} style={{ flexGrow: 1 }}>{t('Forgot your password?')}</T><T s="small" w="semi" color={C.navy}>{t('Call us')}: {phoneText(c.supportPhone)}</T></Pressable>}
+    {c?.resetCodes ? <Pressable accessibilityRole="button" hitSlop={10} onPress={() => nav.navigate('Reset')} style={{ alignSelf: 'flex-end' }}><T s="small" w="semi" color={C.navy}>{t('Forgot your password?')}</T></Pressable> : <CallUs ask="Forgot your password?" />}
     <Button next busy={f.busy} onPress={() => void f.submit()}>{t('Sign in')}</Button>
   </Frame>;
 }
