@@ -21,6 +21,6 @@ export function settings(env: Env): Record<string, string> {
   return {
     SMS_PROVIDER: '', ...saved, // an empty value stops server/.env of this computer from filling it in
     NODE_ENV: 'production', APP_ENV: env, ONE_ADDRESS: 'true', TRUST_PROXY: '1',
-    ...(at ? { WEB_ORIGIN: at, SITE_URL: at, PROVIDER_URL: `${at}/work` } : {}),
+    ...(at ? { WEB_ORIGIN: `${at},${at.replace('.development.', '.')}`, /* the second is its promoted copy */ SITE_URL: at, PROVIDER_URL: `${at}/work` } : {}),
   };
 }
