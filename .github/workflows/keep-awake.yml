@@ -1,0 +1,13 @@
+# The free database may be switched off when nobody uses it. One visit a day keeps it on, and tells us if production is down.
+name: Keep awake
+on:
+  schedule: [{ cron: '30 3 * * *' }] # 9:00 in India
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  visit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: curl --fail --silent --show-error --retry 5 --retry-all-errors --max-time 30 "$(jq -r .prod deploy/addresses.json)/health"
