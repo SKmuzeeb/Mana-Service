@@ -6,6 +6,11 @@ import { AppError, invalid } from '../errors.ts';
 import { logger } from '../logger.ts';
 import { sendCodeSms } from './sms.ts';
 
+/** Without an SMS service nobody can prove a number, so signing up asks for no code. */
+export const smsReady = () => config.isTest ? !withoutSms.on : !!config.SMS_PROVIDER;
+/** Lets the tests act like a server without SMS. */
+export const withoutSms = { on: false };
+
 export type Purpose = 'register' | 'reset';
 type Type = 'customer' | 'provider';
 export const CODE_MINUTES = 10, RESEND_SECONDS = 45;

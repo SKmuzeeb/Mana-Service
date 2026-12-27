@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import type { Request, Response } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import multer from 'multer';
@@ -8,11 +8,11 @@ import { z } from 'zod';
 import { endSession, loadUser, refreshSession, startSession, type AuthUser, type Site } from '../auth.ts';
 import { config } from '../config.ts';
 import { insert, one, pool, rows, tx, update } from '../db.ts';
-import { AppError, badRequest, forbidden, invalid } from '../errors.ts';
+import { AppError, badRequest, forbidden, invalid, notFound } from '../errors.ts';
 import { email, optEmail, optUpload, password, phone, route, text, uuid } from '../http.ts';
 import { audit, notifyTeam } from '../lib/activity.ts';
 import { hashPassword, verifyPassword } from '../lib/crypto.ts';
-import { checkCode, consumeCode, sendCode } from '../lib/phone-codes.ts';
+import { checkCode, consumeCode, sendCode, smsReady } from '../lib/phone-codes.ts';
 import { challenge, credential, makePass, proof, verifyGoogle, whoIs, type GoogleUser } from '../lib/google.ts';
 import { getSettings } from '../lib/settings.ts';
 import { saveFile } from '../lib/storage.ts';
@@ -63,15 +63,23 @@ route('post', '/auth/password/reset', { tag: 'Auth', summary: 'Set a new passwor
   });
 });
 
-const registration = z.object({ code, fullName: text(100, 'Name'), phone, email: optEmail, password, locationId: uuid.nullish(), language: z.enum(['en', 'te', 'hi']).default('en') });
+const OFFICE_HAS_IT = 'Our office already has this number. Please call us and we will give you a password.';
+/** With SMS, the code proves the number. Without it the number is only typed, so it never opens a profile that staff created. */
+async function proveNumber(type: 'customer' | 'provider', number: string, given?: string) {
+  if (smsReady()) return checkCode(type, number, 'register', given ?? '');
+  if (await one('SELECT 1 FROM users WHERE user_type = $1 AND phone = $2', [type, number])) throw invalid('phone', 'An account with this phone number already exists');
+  if (await one(`SELECT 1 FROM ${type}s WHERE phone = $1`, [number])) throw invalid('phone', OFFICE_HAS_IT);
+  return null;
+}
+const registration = z.object({ code: code.optional(), fullName: text(100, 'Name'), phone, email: optEmail, password, locationId: uuid.nullish(), language: z.enum(['en', 'te', 'hi']).default('en') });
 // If staff already created a customer with this phone, the new account takes over that profile and its bookings.
 // That is safe only because the code has just proved that this person holds the number.
 const registerCustomer = (site?: Site) => async ({ body, req, res }: { body: z.infer<typeof registration>; req: Request; res: Response }) => {
-  const verified = await checkCode('customer', body.phone, 'register', body.code);
+  const verified = await proveNumber('customer', body.phone, body.code);
   return tx(async (db) => {
-    await consumeCode(verified, db);
-    const u = await insert('users', { userType: 'customer', fullName: body.fullName, phone: body.phone, phoneVerifiedAt: new Date(), email: body.email, passwordHash: await hashPassword(body.password), language: body.language }, db);
-    const linked = await one('UPDATE customers SET user_id = $1, full_name = $2, email = coalesce($3, email), location_id = coalesce($4, location_id) WHERE phone = $5 AND user_id IS NULL RETURNING id', [u.id, body.fullName, body.email ?? null, body.locationId ?? null, body.phone], db);
+    if (verified) await consumeCode(verified, db);
+    const u = await insert('users', { userType: 'customer', fullName: body.fullName, phone: body.phone, phoneVerifiedAt: verified ? new Date() : null, email: body.email, passwordHash: await hashPassword(body.password), language: body.language }, db);
+    const linked = verified && await one('UPDATE customers SET user_id = $1, full_name = $2, email = coalesce($3, email), location_id = coalesce($4, location_id) WHERE phone = $5 AND user_id IS NULL RETURNING id', [u.id, body.fullName, body.email ?? null, body.locationId ?? null, body.phone], db);
     if (!linked) await insert('customers', { userId: u.id, fullName: body.fullName, phone: body.phone, email: body.email, locationId: body.locationId }, db);
     return startSession(u, req, res, db, site);
   });
@@ -81,12 +89,12 @@ route('post', '/auth/register/customer', { tag: 'Auth', summary: 'Create a custo
 const application = registration.extend({ experienceYears: z.number().int().min(0).max(70).default(0), bio: z.string().trim().max(1000).default(''), address: z.string().trim().max(300).default('') });
 /** A provider added by staff keeps that profile, and its approval. The code has proved that the number is theirs. */
 const registerProvider = (site?: Site) => async ({ body, req, res }: { body: z.infer<typeof application>; req: Request; res: Response }) => {
-  const verified = await checkCode('provider', body.phone, 'register', body.code);
+  const verified = await proveNumber('provider', body.phone, body.code);
   return tx(async (db) => {
-    await consumeCode(verified, db);
-    const known = await one('SELECT id, full_name FROM providers WHERE phone = $1 AND user_id IS NULL FOR UPDATE', [body.phone], db);
+    if (verified) await consumeCode(verified, db);
+    const known = verified ? await one('SELECT id, full_name FROM providers WHERE phone = $1 AND user_id IS NULL FOR UPDATE', [body.phone], db) : undefined;
     if (!known && !(await getSettings()).acceptNewProviders) throw forbidden('Homiwell is not accepting new providers right now');
-    const u = await insert('users', { userType: 'provider', fullName: known?.full_name ?? body.fullName, phone: body.phone, phoneVerifiedAt: new Date(), email: body.email, passwordHash: await hashPassword(body.password), language: body.language }, db);
+    const u = await insert('users', { userType: 'provider', fullName: known?.full_name ?? body.fullName, phone: body.phone, phoneVerifiedAt: verified ? new Date() : null, email: body.email, passwordHash: await hashPassword(body.password), language: body.language }, db);
     if (known) await update('providers', known.id, { userId: u.id }, db);
     else {
       const p = await insert('providers', { userId: u.id, fullName: body.fullName, phone: body.phone, email: body.email, locationId: body.locationId, experienceYears: body.experienceYears, bio: body.bio, address: body.address }, db);
@@ -141,6 +149,8 @@ async function join(type: 'customer' | 'provider', g: GoogleUser, body: z.infer<
 }
 /** Our office added this provider with this email, and Google has just proved that it is theirs. So they get that profile and its approval. */
 const adopt = (g: GoogleUser) => tx(async (db) => {
+  const given = await one(`UPDATE users SET google_sub = $1 WHERE user_type = 'provider' AND made_by_office AND google_sub IS NULL AND lower(email) = $2 RETURNING *`, [g.sub, g.email], db);
+  if (given) return given;
   const found = await rows('SELECT id, full_name, phone FROM providers WHERE user_id IS NULL AND lower(email) = $1 FOR UPDATE', [g.email], db);
   if (found.length !== 1 || (await one(`SELECT 1 FROM users WHERE user_type = 'provider' AND (phone = $1 OR lower(email) = $2)`, [found[0]!.phone, g.email], db))) return undefined;
   const u = await insert('users', { userType: 'provider', googleSub: g.sub, fullName: found[0]!.full_name, phone: found[0]!.phone, email: g.email }, db);
@@ -158,6 +168,31 @@ for (const [path, type] of [['site', 'customer'], ['partner', 'provider']] as co
   });
   route('post', `/auth/${path}/google/join`, { tag: 'Auth', summary: `Create a ${type} account with Google`, use: [strict, signUps], body: type === 'customer' ? joinCustomer : joinProvider }, async ({ body, req, res }) => join(type, await whoIs(type, body.proof), body as z.infer<typeof joinProvider>, req, res));
   route('post', `/auth/${path}/google/pass`, { tag: 'Auth', summary: 'Carry a Google sign-in from the phone\'s browser to our Android app', use: [strict], body: z.object({ credential, challenge }) }, async ({ body, res }) => { res.locals.ok = true; return { pass: await makePass(type, body.credential, body.challenge) }; });
+}
+
+/* ---------- a password from the office ---------- */
+// No 0/O or 1/l/I, because the office reads it out over the phone.
+const LETTERS = 'abcdefghjkmnpqrstuvwxyz', DIGITS = '23456789';
+const pick = (from: string, n: number) => Array.from({ length: n }, () => from[randomInt(from.length)]).join('');
+for (const [type, table, perm] of [['customer', 'customers', 'customers.manage'], ['provider', 'providers', 'providers.approve']] as const) {
+  route('post', `/admin/${table}/:id/password`, { tag: type === 'customer' ? 'Customers' : 'Providers', summary: `Give a ${type} a new password for signing in with their phone number. It is shown once. Signs out their devices.`, auth: 'admin', perm, use: [strict] }, async ({ params, user, req, res }) => {
+    const plain = `${pick(LETTERS, 4)}-${pick(DIGITS, 4)}-${pick(LETTERS, 4)}`, passwordHash = await hashPassword(plain);
+    return tx(async (db) => {
+      const p = await one(`SELECT id, user_id, full_name, phone, email FROM ${table} WHERE id = $1 FOR UPDATE`, [params.id], db);
+      if (!p) throw notFound(type === 'customer' ? 'Customer' : 'Provider');
+      if (p.user_id) {
+        await update('users', p.user_id, { passwordHash, failedAttempts: 0, lockedUntil: null }, db);
+        await db.query('UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [p.user_id]);
+      } else {
+        const taken = p.email && await one('SELECT 1 FROM users WHERE user_type = $1 AND lower(email) = lower($2)', [type, p.email], db);
+        const u = await insert('users', { userType: type, fullName: p.full_name, phone: p.phone, email: taken ? null : p.email, passwordHash, madeByOffice: true }, db);
+        await update(table, p.id, { userId: u.id }, db);
+      }
+      await audit(user, 'password_change', type, p.id, `Gave "${p.full_name}" a new password`, undefined, db, req.ip);
+      res.locals.ok = true;
+      return { phone: p.phone, password: plain };
+    });
+  });
 }
 
 /* ---------- own account (admin) ---------- */

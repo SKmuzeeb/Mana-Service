@@ -568,7 +568,6 @@
  "We make your home happy": "మీ ఇంటిని ఆనందంగా ఉంచుతాం",
  "Google sign-in did not work. Please try again.": "Google సైన్ ఇన్ పని చేయలేదు. మళ్లీ ప్రయత్నించండి.",
  "Continue with Google": "Googleతో కొనసాగండి",
- "Join with your Google account, then add your mobile number.": "మీ Google ఖాతాతో చేరి, తర్వాత మీ మొబైల్ నంబర్ ఇవ్వండి.",
  "One more step": "ఇంకొక్క దశ",
  "Signed in as {email}. Add your mobile number so we can reach you about bookings.": "{email}తో సైన్ ఇన్ అయ్యారు. బుకింగ్‌ల గురించి మిమ్మల్ని సంప్రదించడానికి మీ మొబైల్ నంబర్ ఇవ్వండి.",
  "You are signed in": "మీరు సైన్ ఇన్ అయ్యారు",
@@ -678,5 +677,16 @@
  "Advance changed for {n} services": "{n} సేవలకు అడ్వాన్స్ మార్చబడింది",
  "Set advance": "అడ్వాన్స్ పెట్టండి",
  "Set the advance for {n} services": "{n} సేవలకు అడ్వాన్స్ పెట్టండి",
- "Enter 0 to let customers book without paying first.": "ముందుగా చెల్లించకుండా బుక్ చేయాలంటే 0 ఇవ్వండి."
+ "Enter 0 to let customers book without paying first.": "ముందుగా చెల్లించకుండా బుక్ చేయాలంటే 0 ఇవ్వండి.",
+ "Our office already has this number. Please call us and we will give you a password.": "ఈ నంబర్ మా ఆఫీసులో ఇప్పటికే ఉంది. మాకు ఫోన్ చేస్తే మీకు పాస్‌వర్డ్ ఇస్తాం.",
+ "Forgot your password? Call our office for a new one:": "పాస్‌వర్డ్ మర్చిపోయారా? కొత్తది కోసం మా ఆఫీసుకు ఫోన్ చేయండి:",
+ "Sign-in password": "సైన్ ఇన్ పాస్‌వర్డ్",
+ "Give {name} a new password?": "{name}కి కొత్త పాస్‌వర్డ్ ఇవ్వాలా?",
+ "They sign in with their phone number and this password. An old password stops working and their devices are signed out.": "వారు తమ ఫోన్ నంబర్, ఈ పాస్‌వర్డ్‌తో సైన్ ఇన్ చేస్తారు. పాత పాస్‌వర్డ్ పనిచేయదు, వారి ఫోన్లలో సైన్ అవుట్ అవుతుంది.",
+ "Give password": "పాస్‌వర్డ్ ఇవ్వండి",
+ "Password for {name}": "{name} పాస్‌వర్డ్",
+ "Tell only this person. It is not shown again. They can change it in their profile.": "ఈ వ్యక్తికి మాత్రమే చెప్పండి. ఇది మళ్లీ కనిపించదు. వారు తమ ప్రొఫైల్‌లో దీన్ని మార్చుకోవచ్చు.",
+ "Copied": "కాపీ అయింది",
+ "Could not copy. Please write it down.": "కాపీ కాలేదు. దయచేసి రాసుకోండి.",
+ "Copy": "కాపీ చేయండి"
 }
