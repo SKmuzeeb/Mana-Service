@@ -224,17 +224,24 @@ async function syncPayment(db: Db, id: string) {
   await db.query(`UPDATE bookings b SET payment_status = CASE WHEN p.net <= 0 AND p.refunds > 0 THEN 'refunded' WHEN p.net <= 0 THEN 'unpaid' WHEN b.total IS NOT NULL AND p.net >= b.total THEN 'paid' ELSE 'partially_paid' END
     FROM (SELECT coalesce(sum(CASE kind WHEN 'payment' THEN amount ELSE -amount END), 0) net, count(*) FILTER (WHERE kind = 'refund') refunds FROM payments WHERE booking_id = $1) p WHERE b.id = $1`, [id]);
 }
+/** What the customer still owes: the total once we have accepted the booking, or the late fee once it is cancelled. */
+export async function amountDue(db: Db, b: Row) {
+  const owed = ['cancelled', 'rejected'].includes(b.status) ? b.cancellation_fee : ['confirmed', 'provider_assigned', 'in_progress', 'completed'].includes(b.status) ? b.total : null;
+  const { net } = (await one(`SELECT coalesce(sum(CASE kind WHEN 'payment' THEN amount ELSE -amount END), 0) net FROM payments WHERE booking_id = $1`, [b.id], db))!;
+  return Math.max(0, Math.round((Number(owed ?? 0) - Number(net)) * 100) / 100);
+}
 export async function recordPayment(db: Db, id: string, p: { kind: 'payment' | 'refund'; amount: number; method: string; reference: string }, actor: Actor) {
   const b = await lock(db, id);
   const { net } = (await one(`SELECT coalesce(sum(CASE kind WHEN 'payment' THEN amount ELSE -amount END), 0) net FROM payments WHERE booking_id = $1`, [id], db))!;
   if (p.kind === 'refund') {
     if (p.amount > net) throw invalid('amount', net > 0 ? `Only ₹${net} has been paid` : 'Nothing has been paid yet');
-  } else {
+  } else if (p.method !== 'gateway') { // money that already arrived online always counts, even if the price changed meanwhile
     const due = (['cancelled', 'rejected'].includes(b.status) ? b.cancellation_fee : b.total) as number | null;
     if (due == null) throw conflict('Set the price before recording a payment');
     if (p.amount > Math.round((due - net) * 100) / 100) throw invalid('amount', due - net > 0 ? `Only ₹${Math.round((due - net) * 100) / 100} is due` : 'Nothing is due on this booking');
   }
-  await insert('payments', { bookingId: id, ...p, recordedBy: actor.id }, db);
+  const saved = await insert('payments', { bookingId: id, ...p, recordedBy: actor.id }, db);
   await syncPayment(db, id);
-  await history(db, id, actor, 'payment', b.status, b.status, `${p.kind === 'refund' ? 'Refunded' : 'Received'} ₹${p.amount} by ${label(p.method)}${p.reference ? ` (${p.reference})` : ''}`);
+  await history(db, id, actor, 'payment', b.status, b.status, `${p.kind === 'refund' ? 'Refunded' : 'Received'} ₹${p.amount} ${p.method === 'gateway' ? 'online' : `by ${label(p.method)}`}${p.reference ? ` (${p.reference})` : ''}`);
+  return saved.id as string;
 }

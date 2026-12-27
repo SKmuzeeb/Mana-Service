@@ -5,9 +5,10 @@ import { insert, one, rows, tx, update, Where } from '../db.ts';
 import { conflict, forbidden, invalid, notFound } from '../errors.ts';
 import { csvList, isoDate, limit, listQuery, optEmail, optText, Page, route, text, time, uuid } from '../http.ts';
 import { notifyProfile, notifyTeam } from '../lib/activity.ts';
-import { createBooking, customerOptions, findDiscount, history, lock, quote, rescheduleBooking, setBookingStatus, type Actor } from '../lib/booking.ts';
+import { amountDue, createBooking, customerOptions, findDiscount, history, lock, quote, rescheduleBooking, setBookingStatus, type Actor } from '../lib/booking.ts';
 import { placeOf, requestLanguage, tr } from '../lib/i18n.ts';
 import { bankBody, CAN_WORK, identityBody, providerDetail, saveBank, saveIdentity, setAreas, setAvailability } from './providers.ts';
+import { payOnline } from './payments.ts';
 import { slots } from './services.ts';
 
 const actor = (u: AuthUser): Actor => ({ id: u.id, name: u.name, type: u.type });
@@ -38,7 +39,7 @@ for (const type of ['customer', 'provider'] as const) {
   route('get', `/${type}/bookings/:id`, { tag, summary: 'One of their own bookings', auth: type }, async ({ user, params, req }) => {
     const b = await one(`SELECT ${card('$3', type)}, ${other}, ${timeline} FROM bookings b WHERE b.id = $1 AND b.${own} = $2`, [params.id, user!.profileId, await requestLanguage(req)]);
     if (!b) throw notFound('Booking');
-    return type === 'customer' ? { ...b, ...customerOptions(b, (await one('SELECT * FROM services WHERE id = $1', [b.service_id]))!) } : b;
+    return type === 'customer' ? { ...b, pay_now: (await payOnline()) ? await tx((db) => amountDue(db, b)) : 0, ...customerOptions(b, (await one('SELECT * FROM services WHERE id = $1', [b.service_id]))!) } : b;
   });
   route('post', `/${type}/bookings/:id/messages`, { tag, summary: 'Send a message on a booking', auth: type, body: z.object({ body: text(2000, 'Message') }) }, async ({ user, params, body: b }) => {
     const x = await one(`SELECT code, customer_id, provider_id FROM bookings WHERE id = $1 AND ${own} = $2`, [params.id, user!.profileId]);

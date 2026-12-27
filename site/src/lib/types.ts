@@ -17,6 +17,7 @@ export interface Booking {
   cancelReason: string | null; cancellationFee: number; createdAt: string; serviceId: string; serviceName: string; place: string | null; service: { slug: string; thumbnailUrl: string | null; icon: string; published: boolean };
 }
 export interface BookingDetail extends Booking {
+  /** Rupees that can be paid online now. 0 when nothing is due or online payment is off. */ payNow: number;
   provider: { name: string; photoUrl: string | null; ratingAvg: number; phone: string | null } | null; reviewed: boolean; canCancel: boolean; cancelFee: number; canReschedule: boolean;
   review: { rating: number; comment: string; adminResponse: string | null } | null; issues: { id: string; subject: string; status: string; resolution: string | null }[];
   history: { event: string; from: string | null; to: string; at: string }[]; messages: { id: string; senderType: string; senderName: string; body: string; createdAt: string }[];

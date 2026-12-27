@@ -22,6 +22,7 @@ import './modules/locations.ts';
 import './modules/providers.ts';
 import './modules/customers.ts';
 import './modules/bookings.ts';
+import './modules/payments.ts';
 import './modules/reviews.ts';
 import './modules/promotions.ts';
 import './modules/translations.ts';
@@ -40,9 +41,10 @@ app.use(helmet({
   crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' }, // Google's window reports back to the page
   referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
   crossOriginResourcePolicy: { policy: 'cross-origin' },
-  contentSecurityPolicy: { directives: { 'img-src': ["'self'", 'data:', 'blob:'], 'style-src': ["'self'", "'unsafe-inline'", 'https://accounts.google.com/gsi/style'],
-    // Google's sign-in button
-    'script-src': ["'self'", 'https://accounts.google.com/gsi/client'], 'connect-src': ["'self'", 'https://accounts.google.com/gsi/'], 'frame-src': ['https://accounts.google.com/gsi/'], 'upgrade-insecure-requests': config.isProd ? [] : null } },
+  contentSecurityPolicy: { directives: { 'img-src': ["'self'", 'data:', 'blob:', 'https://*.cashfree.com'], 'style-src': ["'self'", "'unsafe-inline'", 'https://accounts.google.com/gsi/style'],
+    // Google's sign-in button and Cashfree's payment window
+    'script-src': ["'self'", 'https://accounts.google.com/gsi/client', 'https://sdk.cashfree.com'], 'connect-src': ["'self'", 'https://accounts.google.com/gsi/', 'https://*.cashfree.com'],
+    'frame-src': ['https://accounts.google.com/gsi/', 'https://*.cashfree.com'], 'form-action': ["'self'", 'https://*.cashfree.com'], 'upgrade-insecure-requests': config.isProd ? [] : null } },
 }));
 app.use(cors({ origin: config.webOrigins, credentials: true, exposedHeaders: ['Content-Disposition'] }));
 if (config.APP_ENV !== 'prod') app.use((_q, r, next) => { r.set('X-Robots-Tag', 'noindex'); next(); }); // test copies stay out of search results
@@ -51,7 +53,7 @@ app.use('/uploads', images, (_q, r) => { r.status(404).end(); });
 app.get('/health', async (_q, r) => { await pool.query('SELECT 1'); r.json({ status: 'ok' }); });
 const api = express.Router();
 api.use(rateLimit({ windowMs: 60_000, limit: 600, standardHeaders: 'draft-8', legacyHeaders: false, skip: () => config.isTest, message: { error: { code: 'rate_limited', message: 'Too many requests. Please slow down.' } } }));
-api.use(guardSpace, express.json({ limit: '2mb' }), cookieParser());
+api.use(guardSpace, express.json({ limit: '2mb', verify: (q, _r, buf) => { if (q.url?.startsWith('/payments/')) (q as Request & { raw?: string }).raw = buf.toString('utf8'); } }), cookieParser());
 api.get('/openapi.json', (_q, r) => { r.json(openapi()); });
 api.use('/docs', swagger.serve, swagger.setup(null as any, { swaggerOptions: { url: '/api/v1/openapi.json' }, customSiteTitle: 'Seva Connect API', customCss: '.topbar{display:none}' }));
 api.use(router);
