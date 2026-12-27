@@ -60,5 +60,5 @@ const router = createBrowserRouter([{ element: <Gate />, errorElement: <Crash />
 ] }], { basename: import.meta.env.BASE_URL });
 
 createRoot(document.getElementById('root')!).render(<StrictMode><QueryClientProvider client={queries}><I18nProvider><AuthProvider><TooltipProvider><ConfirmProvider>
-  <RouterProvider router={router} /><Toaster position="bottom-right" toastOptions={{ style: { fontFamily: 'inherit', borderRadius: 10, borderColor: '#E7EDE8', color: '#17251B' } }} />
+  <RouterProvider router={router} /><Toaster position="bottom-right" toastOptions={{ style: { fontFamily: 'inherit', borderRadius: 10, borderColor: '#e5e0d7', color: '#0f1e3a' } }} />
 </ConfirmProvider></TooltipProvider></AuthProvider></I18nProvider></QueryClientProvider></StrictMode>);
