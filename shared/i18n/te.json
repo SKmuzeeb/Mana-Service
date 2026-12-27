@@ -888,5 +888,11 @@
  "This is needed to sign in, so it cannot be empty": "సైన్ ఇన్ చేయడానికి ఇది అవసరం, ఖాళీగా ఉంచకూడదు",
  "Enter your email address, or your 10-digit mobile number": "మీ ఇమెయిల్ చిరునామా లేదా 10 అంకెల మొబైల్ నంబర్ ఇవ్వండి",
  "You already have an account with this email. Please sign in with your password. If you forgot it, call our office.": "ఈ ఇమెయిల్‌తో మీకు ఇప్పటికే ఖాతా ఉంది. మీ పాస్‌వర్డ్‌తో సైన్ ఇన్ చేయండి. మర్చిపోతే మా ఆఫీసుకు కాల్ చేయండి.",
- "We need your number while you have an open booking. You can change it, but not remove it.": "మీ బుకింగ్ నడుస్తున్నంత వరకు మీ నంబర్ మాకు అవసరం. దాన్ని మార్చవచ్చు, కానీ తీసేయలేరు."
+ "We need your number while you have an open booking. You can change it, but not remove it.": "మీ బుకింగ్ నడుస్తున్నంత వరకు మీ నంబర్ మాకు అవసరం. దాన్ని మార్చవచ్చు, కానీ తీసేయలేరు.",
+ "Update available": "అప్‌డేట్ అందుబాటులో ఉంది",
+ "Later": "తర్వాత",
+ "Downloading": "డౌన్‌లోడ్ అవుతోంది",
+ "A new version of Homiwell is ready. You stay signed in.": "Homiwell కొత్త వెర్షన్ సిద్ధంగా ఉంది. మీరు సైన్ ఇన్ అయ్యే ఉంటారు.",
+ "Your phone asks before it installs. The first time, turn on “Allow from this source”. At the end, tap Open.": "ఇన్‌స్టాల్ చేసే ముందు మీ ఫోన్ అడుగుతుంది. మొదటిసారి “Allow from this source” ఆన్ చేయండి. చివరలో Open నొక్కండి.",
+ "The update could not be downloaded. Please check your internet and try again.": "అప్‌డేట్ డౌన్‌లోడ్ కాలేదు. మీ ఇంటర్నెట్ చూసి మళ్లీ ప్రయత్నించండి."
 }

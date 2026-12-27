@@ -12,6 +12,7 @@ import { SessionProvider, useSession } from './lib/session';
 import { Notices, PasswordPage } from './shared/account';
 import { Reset, SignIn, SignUp, Welcome } from './shared/auth';
 import { go, type Pages } from './shared/nav';
+import { UpdateSheet } from './shared/update';
 import { Account as MyAccount, Details as MyDetails } from './customer/account';
 import { BookPage } from './customer/book';
 import { BookingPage } from './customer/booking';
@@ -76,5 +77,5 @@ const Broken = ({ again }: { again: () => void }) => { const t = useT(); return 
 
 export default function App() {
   useEffect(() => { const s = AppState.addEventListener('change', (x) => focusManager.setFocused(x === 'active')); return () => s.remove(); }, []);
-  return <SafeAreaProvider><QueryClientProvider client={cache}><I18nProvider><StatusBar barStyle="light-content" /><Guard><SessionProvider><PlaceProvider><Root /></PlaceProvider></SessionProvider></Guard><Toaster /></I18nProvider></QueryClientProvider></SafeAreaProvider>;
+  return <SafeAreaProvider><QueryClientProvider client={cache}><I18nProvider><StatusBar barStyle="light-content" /><Guard><SessionProvider><PlaceProvider><Root /><UpdateSheet /></PlaceProvider></SessionProvider></Guard><Toaster /></I18nProvider></QueryClientProvider></SafeAreaProvider>;
 }

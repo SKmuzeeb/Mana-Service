@@ -291,6 +291,7 @@ describe('android apps', () => {
     const r = await http().get('/api/v1/public/apps/customer/download');
     expect(r.status).toBe(200); expect(r.headers['content-type']).toBe('application/vnd.android.package-archive'); expect(r.headers['content-disposition']).toContain('homiwell.apk');
     expect(ok(await root.get('/admin/apps')).map((a: any) => [a.app, a.page.endsWith('/app'), !!a.build])).toEqual([['customer', true, true], ['provider', true, false]]);
+    expect(ok(await http().get('/api/v1/public/apps/customer')).build).toMatchObject({ versionCode: 1, bytes: 7 }); // how an installed app knows that it is old
     expect((await http().get('/api/v1/admin/apps')).status).toBe(401);
   });
   it('accepts only Google Play links', async () => {

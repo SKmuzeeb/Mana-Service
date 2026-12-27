@@ -15,6 +15,7 @@ import { toast } from '../ui/toast';
 import { passwordError } from './auth';
 import { LanguageSheet } from './language';
 import { useGo } from './nav';
+import { askUpdate, useUpdate } from './update';
 
 export const useNotices = (on = true) => useQuery({ queryKey: ['/notices'], queryFn: () => api.get<Note[]>(`/${audience}/notifications`), enabled: on, refetchInterval: 60_000 });
 export function Notices() {
@@ -39,8 +40,8 @@ export const Detail = ({ name, children, last, empty }: { name: string; children
 export const Who = ({ name, phone, email, src, children }: { name: string; phone: string | null; email?: string | null; src?: string | null; children?: ReactNode }) => <View style={[row, { gap: 16, backgroundColor: C.glass, borderWidth: 1, borderColor: C.glassLine, borderRadius: R.l, padding: 16 }]}><Avatar name={name} src={src} size={50} /><View style={{ flex: 1, gap: 2 }}><T s="title" w="semi" color={C.white} style={{ fontSize: 18, lineHeight: 24 }}>{name}</T>{phone ? <T mono color={C.onNavy}>{phoneText(phone)}</T> : !!email && <T s="small" color={C.onNavy}>{email}</T>}{children}</View></View>;
 /** Notifications, language, password and help: the same in both apps. */
 export function Common({ signedIn = true, children }: { signedIn?: boolean; children?: ReactNode }) {
-  const { t, lang } = useI18n(), nav = useGo(), s = useSession(), c = useConfig(), [language, setLanguage] = useState(false), [leave, setLeave] = useState(false), [busy, setBusy] = useState(false);
-  return <><Card style={{ padding: 0, overflow: 'hidden' }}>{children}{signedIn && <Item icon={Bell} first={!children} onPress={() => nav.navigate('Notices')}>{t('Notifications')}</Item>}<Item icon={Globe} first={!signedIn} value={LANGUAGES.find((l) => l.code === lang)?.native} onPress={() => setLanguage(true)}>{t('Language')}</Item>{signedIn && <Item icon={Lock} onPress={() => nav.navigate('Password')}>{t('Password')}</Item>}{c?.supportPhone && <Item icon={Phone} mono value={phoneText(c.supportPhone)} onPress={() => void Linking.openURL(`tel:${c.supportPhone}`)}>{t('Call our office')}</Item>}</Card>
+  const { t, lang } = useI18n(), nav = useGo(), s = useSession(), c = useConfig(), [language, setLanguage] = useState(false), [leave, setLeave] = useState(false), [busy, setBusy] = useState(false), update = useUpdate();
+  return <>{update && <Button next onPress={askUpdate}>{t('Update available')}</Button>}<Card style={{ padding: 0, overflow: 'hidden' }}>{children}{signedIn && <Item icon={Bell} first={!children} onPress={() => nav.navigate('Notices')}>{t('Notifications')}</Item>}<Item icon={Globe} first={!signedIn} value={LANGUAGES.find((l) => l.code === lang)?.native} onPress={() => setLanguage(true)}>{t('Language')}</Item>{signedIn && <Item icon={Lock} onPress={() => nav.navigate('Password')}>{t('Password')}</Item>}{c?.supportPhone && <Item icon={Phone} mono value={phoneText(c.supportPhone)} onPress={() => void Linking.openURL(`tel:${c.supportPhone}`)}>{t('Call our office')}</Item>}</Card>
     {signedIn && <Button kind="bad" icon={LogOut} style={{ borderRadius: R.l }} onPress={() => setLeave(true)}>{t('Sign out')}</Button>}
     <T s="small" center color={C.faint}>Homiwell {about.version}</T><LanguageSheet open={language} onClose={() => setLanguage(false)} />
     <Confirm open={leave} onClose={() => setLeave(false)} title={t('Sign out?')} body={t(isProvider ? 'This phone will no longer ring for new jobs.' : 'You will not get news about your bookings on this phone.')} yes={t('Sign out')} no={t('Stay')} danger busy={busy} onYes={() => { setBusy(true); void s.signOut().finally(() => { setBusy(false); setLeave(false); }); }} /></>;
