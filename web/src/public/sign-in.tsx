@@ -49,17 +49,19 @@ export function SignInPage({ intro }: { intro?: string }) {
     <GoogleSignIn google={g} or /><FormProvider {...form}><form onSubmit={onSubmit} noValidate className="space-y-4"><PhoneField />
       <FormField name="password" label={t('Password')} required>{(f, a) => <PasswordInput {...a} {...f} autoComplete="current-password" />}</FormField>
       {c?.smsCodes !== false && <p className="text-right text-sm"><Go to="/reset-password">{t('Forgot your password?')}</Go></p>}
+      {c?.smsCodes === false && c.supportPhone && <p className="text-sm text-muted">{t('Forgot your password? Call our office for a new one:')} <a href={`tel:+91${bare(c.supportPhone)}`} className="tnum whitespace-nowrap font-medium text-brand hover:underline">{phoneText(bare(c.supportPhone))}</a></p>}
       <Button type="submit" size="lg" className="w-full" loading={pending}>{t('Sign in')}</Button></form></FormProvider></Frame>;
 }
 
 export function ResetPage() {
-  const t = useT(), { audience, signIn } = useSession(), next = useNext(), s = useStep(), sms = usePhoneCode('reset'), [asking, setAsking] = useState(false);
+  const t = useT(), { audience, signIn } = useSession(), next = useNext(), s = useStep(), c = useConfig(), sms = usePhoneCode('reset'), [asking, setAsking] = useState(false);
   const schema = asking ? z.object({ phone, code, password: newPassword }) : z.object({ phone, code: z.any(), password: z.any() });
   const { form, onSubmit, pending } = useApiForm<{ phone: string; code: string; password: string }>(schema, { phone: '', code: '', password: '' }, (v) => s.run(async () => {
     if (!asking) { await sms.send(v.phone); setAsking(true); return; }
     await api.post('/auth/password/reset', { phone: v.phone, code: v.code, newPassword: v.password, type: audience });
     await signIn(v.phone, v.password); next();
   }), { success: undefined });
+  if (c?.smsCodes === false) return <Navigate to="/sign-in" replace />; // without SMS, the office gives a new password
   return <Frame title={t(asking ? 'Choose a new password' : 'Forgot your password?')} intro={asking ? undefined : t('Enter your mobile number and we will text you a code.')} error={s.error} foot={<>{t('Remembered it?')} <Go to="/sign-in">{t('Sign in')}</Go></>}>
     <FormProvider {...form}><form onSubmit={onSubmit} noValidate className="space-y-4">{asking ? <><CodeStep code={sms} onError={s.setError} onEdit={() => { s.setError(''); form.setValue('code', ''); setAsking(false); }} note={t('If {phone} has an account, a 6-digit code is on its way.', { phone: phoneText(sms.sent?.phone) })} />
       <NewPasswordField label={t('New password')} /></> : <PhoneField />}
