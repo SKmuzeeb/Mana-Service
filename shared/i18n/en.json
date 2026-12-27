@@ -967,7 +967,6 @@
  "Enter the 6-digit code": "Enter the 6-digit code",
  "We sent a 6-digit code to {phone}.": "We sent a 6-digit code to {phone}.",
  "Change number": "Change number",
- "Test mode: no SMS was sent. Your code is {code}.": "Test mode: no SMS was sent. Your code is {code}.",
  "You can ask for a new code in {n} seconds.": "You can ask for a new code in {n} seconds.",
  "No code yet?": "No code yet?",
  "Send a new code": "Send a new code",
@@ -978,7 +977,6 @@
  "Remembered it?": "Remembered it?",
  "Save and sign in": "Save and sign in",
  "That code has expired. Ask for a new one.": "That code has expired. Ask for a new one.",
- "That code is not right. Check the SMS and try again.": "That code is not right. Check the SMS and try again.",
  "Too many wrong tries. Ask for a new code.": "Too many wrong tries. Ask for a new code.",
  "Please wait a moment before asking for another code.": "Please wait a moment before asking for another code.",
  "Too many codes were sent to this number. Please try again in an hour.": "Too many codes were sent to this number. Please try again in an hour.",
@@ -1399,5 +1397,12 @@
  "All places": "All places",
  "Showing {n} of {total} services • Scroll for more": "Showing {n} of {total} services • Scroll for more",
  "Job": "Job",
- "{n} review": "{n} review"
+ "{n} review": "{n} review",
+ "Test mode: nothing was sent. Your code is {code}.": "Test mode: nothing was sent. Your code is {code}.",
+ "That code is not right. Check the message and try again.": "That code is not right. Check the message and try again.",
+ "Enter your mobile number and we will send a code to your WhatsApp.": "Enter your mobile number and we will send a code to your WhatsApp.",
+ "If {phone} has an account, a 6-digit code is on its way to its WhatsApp.": "If {phone} has an account, a 6-digit code is on its way to its WhatsApp.",
+ "No code? Call our office:": "No code? Call our office:",
+ "Not on WhatsApp?": "Not on WhatsApp?",
+ "Please call our office for a new password.": "Please call our office for a new password."
 }

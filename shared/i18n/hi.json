@@ -416,7 +416,6 @@
  "Enter the 6-digit code": "6 अंकों का कोड डालें",
  "We sent a 6-digit code to {phone}.": "हमने {phone} पर 6 अंकों का कोड भेजा है।",
  "Change number": "नंबर बदलें",
- "Test mode: no SMS was sent. Your code is {code}.": "टेस्ट मोड: SMS नहीं भेजा गया। आपका कोड {code} है।",
  "You can ask for a new code in {n} seconds.": "{n} सेकंड बाद नया कोड मांग सकते हैं।",
  "No code yet?": "कोड नहीं आया?",
  "Send a new code": "नया कोड भेजें",
@@ -427,7 +426,6 @@
  "Remembered it?": "याद आ गया?",
  "Save and sign in": "सहेजें और साइन इन करें",
  "That code has expired. Ask for a new one.": "यह कोड पुराना हो गया। नया मांगें।",
- "That code is not right. Check the SMS and try again.": "कोड सही नहीं है। SMS देखकर फिर कोशिश करें।",
  "Too many wrong tries. Ask for a new code.": "बहुत बार गलत कोड डाला। नया कोड मांगें।",
  "Please wait a moment before asking for another code.": "दूसरा कोड मांगने से पहले थोड़ा रुकें।",
  "Too many codes were sent to this number. Please try again in an hour.": "इस नंबर पर बहुत कोड भेजे गए। एक घंटे बाद कोशिश करें।",
@@ -863,5 +861,12 @@
  "Showing {n} of {total} services • Scroll for more": "{total} में से {n} सेवाएँ • और के लिए नीचे जाएँ",
  "Job": "काम",
  "{n} review": "{n} समीक्षा",
- "{n} reviews": "{n} समीक्षाएँ"
+ "{n} reviews": "{n} समीक्षाएँ",
+ "Test mode: nothing was sent. Your code is {code}.": "टेस्ट मोड: कुछ नहीं भेजा गया। आपका कोड {code} है।",
+ "That code is not right. Check the message and try again.": "कोड सही नहीं है। मैसेज देखकर फिर कोशिश करें।",
+ "Enter your mobile number and we will send a code to your WhatsApp.": "अपना मोबाइल नंबर डालें, हम आपके WhatsApp पर कोड भेजेंगे।",
+ "If {phone} has an account, a 6-digit code is on its way to its WhatsApp.": "अगर {phone} का खाता है, तो उसके WhatsApp पर 6 अंकों का कोड आ रहा है।",
+ "No code? Call our office:": "कोड नहीं मिला? हमारे ऑफिस को कॉल करें:",
+ "Not on WhatsApp?": "WhatsApp नहीं है?",
+ "Please call our office for a new password.": "नए पासवर्ड के लिए हमारे ऑफिस को कॉल करें।"
 }

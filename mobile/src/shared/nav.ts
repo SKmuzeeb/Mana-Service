@@ -2,7 +2,7 @@ import { createNavigationContainerRef, useNavigation, type NavigationProp } from
 
 /** Every page of both apps, with what it needs to open. */
 export type Pages = {
-  Tabs: { screen?: string } | undefined; Welcome: undefined; SignIn: undefined; SignUp: undefined; Password: undefined; Notices: undefined; Details: undefined;
+  Tabs: { screen?: string } | undefined; Welcome: undefined; SignIn: undefined; SignUp: undefined; Reset: undefined; Password: undefined; Notices: undefined; Details: undefined;
   Services: { categoryId?: string; ids?: string; name?: string; search?: boolean }; Service: { slug: string; name?: string }; Book: { slug: string }; Booking: { id: string; pay?: boolean; fresh?: boolean }; Pay: { id: string };
   Job: { id: string }; Hours: undefined;
 };

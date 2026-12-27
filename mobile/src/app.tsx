@@ -10,7 +10,7 @@ import { I18nProvider, useT } from './lib/i18n';
 import { about, isProvider, kept, phone } from './lib/phone';
 import { SessionProvider, useSession } from './lib/session';
 import { Notices, PasswordPage } from './shared/account';
-import { SignIn, SignUp, Welcome } from './shared/auth';
+import { Reset, SignIn, SignUp, Welcome } from './shared/auth';
 import { go, type Pages } from './shared/nav';
 import { Account as MyAccount, Details as MyDetails } from './customer/account';
 import { BookPage } from './customer/book';
@@ -59,7 +59,7 @@ function Root() {
   const { user } = useSession(), open = useOpen(user !== undefined, !!user);
   useEffect(() => { if (user !== undefined) requestAnimationFrame(() => phone.drawn()); if (user && !isProvider) { kept.seen = '1'; phone.keep('seen', '1'); } }, [user]);
   if (user === undefined) return <View style={{ flex: 1, backgroundColor: C.navy, alignItems: 'center', justifyContent: 'center' }}><LogoTile size={96} /></View>;
-  const outside = <><Stack.Screen name="Welcome" component={Welcome} /><Stack.Screen name="SignIn" component={SignIn} /><Stack.Screen name="SignUp" component={SignUp} /></>, both = <><Stack.Screen name="Notices" component={Notices} /><Stack.Screen name="Password" component={PasswordPage} /></>;
+  const outside = <><Stack.Screen name="Welcome" component={Welcome} /><Stack.Screen name="SignIn" component={SignIn} /><Stack.Screen name="SignUp" component={SignUp} /><Stack.Screen name="Reset" component={Reset} /></>, both = <><Stack.Screen name="Notices" component={Notices} /><Stack.Screen name="Password" component={PasswordPage} /></>;
   return <NavigationContainer ref={go} theme={theme} onReady={open}><Stack.Navigator initialRouteName={isProvider ? undefined : user || kept.seen ? 'Tabs' : 'Welcome'} screenOptions={{ headerShown: false, animation: 'slide_from_right', contentStyle: { backgroundColor: C.bg } }}>
     {isProvider ? user ? <><Stack.Screen name="Tabs" component={Tabs} /><Stack.Screen name="Job" component={JobPage} /><Stack.Screen name="Hours" component={Hours} /><Stack.Screen name="Details" component={WorkDetails} />{both}</> : outside
       : <><Stack.Screen name="Tabs" component={Tabs} />{outside}<Stack.Screen name="Services" component={Services} /><Stack.Screen name="Service" component={ServicePage} /><Stack.Screen name="Book" component={BookPage} /><Stack.Screen name="Booking" component={BookingPage} />{user && <><Stack.Screen name="Pay" component={PayPage} /><Stack.Screen name="Details" component={MyDetails} />{both}</>}</>}

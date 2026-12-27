@@ -27,7 +27,7 @@ export function CodeStep({ code, onEdit, onError, note }: { code: ReturnType<typ
   const again = async () => { onError(''); try { await send(sent!.phone, true); } catch (e) { onError((e as ApiError).message); } };
   return <>
     <p className="text-sm text-muted">{note ?? t('We sent a 6-digit code to {phone}.', { phone: phoneText(sent?.phone) })} <button type="button" onClick={onEdit} className="font-medium text-brand hover:underline">{t('Change number')}</button></p>
-    {sent?.testCode && <p className="flex items-start gap-2.5 rounded-lg bg-warn-soft px-3.5 py-3 text-sm text-warn"><FlaskConical className="mt-0.5 size-4 shrink-0" /><span>{t('Test mode: no SMS was sent. Your code is {code}.', { code: sent.testCode })}</span></p>}
+    {sent?.testCode && <p className="flex items-start gap-2.5 rounded-lg bg-warn-soft px-3.5 py-3 text-sm text-warn"><FlaskConical className="mt-0.5 size-4 shrink-0" /><span>{t('Test mode: nothing was sent. Your code is {code}.', { code: sent.testCode })}</span></p>}
     <FormField name="code" label={t('6-digit code')} required>{(f, a) => <Input {...a} {...f} onChange={(e) => f.onChange(e.target.value.replace(/\D/g, '').slice(0, 6))} autoFocus inputMode="numeric" autoComplete="one-time-code" className="tnum text-center text-lg tracking-[0.4em]" />}</FormField>
     <p className="text-sm text-muted" aria-live="off">{left > 0 ? t('You can ask for a new code in {n} seconds.', { n: left }) : <>{t('No code yet?')} <button type="button" disabled={busy} onClick={again} className="font-medium text-brand hover:underline disabled:opacity-50">{t('Send a new code')}</button></>}</p>
   </>;

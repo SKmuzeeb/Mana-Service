@@ -1,7 +1,7 @@
 export interface Ref { id: string; name: string; hint?: string }
 export interface Slot { weekday: number; startTime: string; endTime: string }
 export interface Pricing { model: string; amount: number | null; maxAmount: number | null; minimumHours: number | null }
-export interface Config { businessName: string; supportPhone: string; supportEmail: string; acceptNewProviders: boolean; googleClientId: string | null }
+export interface Config { businessName: string; supportPhone: string; resetCodes?: '' | 'sms' | 'whatsapp'; supportEmail: string; acceptNewProviders: boolean; googleClientId: string | null }
 export interface Message { id: string; senderType: string; senderName: string; body: string; createdAt: string }
 export interface Notice { id: string; type: string; title: string; body: string | null; link: string | null; readAt: string | null; createdAt: string }
 interface Step { event: string; from: string | null; to: string; at: string }
