@@ -587,5 +587,7 @@
  "This account has been deactivated. Contact your administrator.": "यह खाता बंद कर दिया गया है। अपने एडमिनिस्ट्रेटर से संपर्क करें।",
  "Our office already has this number. Please call us and we will connect your account.": "यह नंबर हमारे दफ़्तर में पहले से है। हमें फ़ोन करें, हम आपका खाता जोड़ देंगे।",
  "Seva Connect is not accepting new providers right now": "सेवा कनेक्ट अभी नए प्रोवाइडर नहीं ले रहा है",
- "That email and password do not match": "ईमेल और पासवर्ड मेल नहीं खाते"
+ "That email and password do not match": "ईमेल और पासवर्ड मेल नहीं खाते",
+ "See all {n}": "सभी {n} देखें",
+ "Help at home, from people near you": "घर के काम में मदद, आपके आस-पास के लोगों से"
 }

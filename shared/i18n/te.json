@@ -587,5 +587,7 @@
  "This account has been deactivated. Contact your administrator.": "ఈ ఖాతా నిలిపివేయబడింది. మీ అడ్మినిస్ట్రేటర్‌ను సంప్రదించండి.",
  "Our office already has this number. Please call us and we will connect your account.": "ఈ నంబర్ మా ఆఫీసులో ఇప్పటికే ఉంది. మాకు ఫోన్ చేస్తే మీ ఖాతాను కలుపుతాం.",
  "Seva Connect is not accepting new providers right now": "సేవా కనెక్ట్ ప్రస్తుతం కొత్త ప్రొవైడర్లను తీసుకోవడం లేదు",
- "That email and password do not match": "ఆ ఈమెయిల్, పాస్‌వర్డ్ సరిపోలడం లేదు"
+ "That email and password do not match": "ఆ ఈమెయిల్, పాస్‌వర్డ్ సరిపోలడం లేదు",
+ "See all {n}": "మొత్తం {n} చూడండి",
+ "Help at home, from people near you": "ఇంటి పనులకు సహాయం, మీ దగ్గరి వారి నుంచే"
 }

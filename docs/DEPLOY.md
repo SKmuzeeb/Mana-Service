@@ -19,7 +19,7 @@ Promoting copies the app, but not its variables or a changed start command. The 
 
 The product admin signs in with the email `SEED_ADMIN_EMAIL` and password `SEED_ADMIN_PASSWORD` from `deploy/private/<env>.json` on the owner's PC. The password differs in each environment. It only creates the account: change it later under Account.
 
-dev and QA hold sample data. Production starts empty: add your services, areas and prices in the admin portal first.
+dev and QA hold sample data. Production has the starting catalogue from `server/data/catalogue.ts`, added with `npm run catalogue prod`. Running it again adds only what is missing. Review the prices and add the places you serve in the admin portal: nobody can book a home visit until at least one place exists.
 
 ## Deploy from your PC
 
