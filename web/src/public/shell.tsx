@@ -5,18 +5,20 @@ import { createRoot } from 'react-dom/client';
 import { Link, Navigate, Outlet, useLocation, useNavigate, useRouteError } from 'react-router';
 import { Toaster } from 'sonner';
 import { Button } from '@/components/ui/button';
-import { DetailSkeleton, Empty } from '@/components/ui/display';
+import { BrandLoader } from '@/components/logo';
+import { Empty } from '@/components/ui/display';
 import { ConfirmProvider, Menu, Popover, TooltipProvider } from '@/components/ui/overlays';
 import { api, ApiError } from '@/lib/api';
 import { useGet } from '@/lib/hooks';
 import { I18nProvider, useI18n, useT } from '@/lib/i18n';
+import { useSplash } from '@/lib/splash';
 import { ago, cn } from '@/lib/utils';
 import { SessionProvider, useSession, type Audience } from './session';
 
-export interface Config { businessName: string; tagline: string; supportPhone: string; supportEmail: string; acceptNewProviders: boolean; languages: { code: string; nativeName: string }[] }
+export interface Config { businessName: string; tagline: string; supportPhone: string; supportEmail: string; acceptNewProviders: boolean; googleClientId: string; smsCodes: boolean; languages: { code: string; nativeName: string }[] }
 export const useConfig = () => useGet<Config>('/public/config', { staleTime: 10 * 60_000 }).data;
 export function useTitle(title?: string | null) {
-  const name = useConfig()?.businessName ?? 'Mana Services';
+  const name = useConfig()?.businessName ?? 'Seva Connect';
   useEffect(() => { document.title = title ? `${title} | ${name}` : name; }, [title, name]);
 }
 
@@ -45,16 +47,18 @@ export function Notifications({ to, empty }: { to: string; empty: string }) {
 /** Pages about the visitor's own account. The API checks every request again. */
 export function SignedIn() {
   const { user, ready } = useSession(), at = useLocation();
-  if (!ready) return <div className="wrap py-10"><DetailSkeleton /></div>;
+  if (!ready) return <BrandLoader />;
   return user ? <Outlet /> : <Navigate to={`/sign-in?next=${encodeURIComponent(at.pathname + at.search)}`} replace />;
 }
 export const NotFound = () => { const t = useT(); return <Empty icon={<Compass />} title={t('This page does not exist')} action={<Button asChild variant="outline"><Link to="/">{t('Go to the home page')}</Link></Button>}>{t('The link may be old or mistyped.')}</Empty>; };
-export function Crash() { const t = useT(); const e = useRouteError(); console.error(e); return <div className="grid min-h-dvh place-items-center"><Empty icon={<TriangleAlert />} title={t('Something went wrong on this page')} action={<Button onClick={() => location.reload()}>{t('Reload')}</Button>} /></div>; }
+export function Crash() { const t = useT(); const e = useRouteError(); console.error(e); useSplash(true); return <div className="grid min-h-dvh place-items-center"><Empty icon={<TriangleAlert />} title={t('Something went wrong on this page')} action={<Button onClick={() => location.reload()}>{t('Reload')}</Button>} /></div>; }
 
 const queries = new QueryClient({ defaultOptions: { queries: { staleTime: 15_000, retry: (n, e) => n < 2 && !(e instanceof ApiError && e.status >= 400 && e.status < 500) } } });
+/** Takes the opening logo away once we know who is signed in. */
+function Opened() { useSplash(useSession().ready); return null; }
 /** Starts a public website with everything the shared components need around it. */
 export function start(audience: Audience, app: ReactNode) {
   createRoot(document.getElementById('root')!).render(<StrictMode><QueryClientProvider client={queries}><I18nProvider><SessionProvider audience={audience}><TooltipProvider><ConfirmProvider>
-    {app}<Toaster position="top-center" toastOptions={{ style: { fontFamily: 'inherit', borderRadius: 10, borderColor: '#e7ede8' } }} />
+    <Opened />{app}<Toaster position="top-center" toastOptions={{ style: { fontFamily: 'inherit', borderRadius: 10, borderColor: '#e7ede8' } }} />
   </ConfirmProvider></TooltipProvider></SessionProvider></I18nProvider></QueryClientProvider></StrictMode>);
 }

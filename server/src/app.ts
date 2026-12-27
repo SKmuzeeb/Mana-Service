@@ -1,5 +1,6 @@
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import compression from 'compression';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express, { type ErrorRequestHandler, type Request } from 'express';
@@ -11,6 +12,8 @@ import { config } from './config.ts';
 import { pool } from './db.ts';
 import { AppError } from './errors.ts';
 import { openapi, router } from './http.ts';
+import { guardSpace } from './lib/space.ts';
+import { images } from './lib/storage.ts';
 import { logger } from './logger.ts';
 import './modules/auth.ts';
 import './modules/categories.ts';
@@ -28,24 +31,29 @@ import './modules/public.ts';
 import './modules/apps.ts';
 import './modules/mobile.ts';
 
-mkdirSync(config.uploadDir, { recursive: true });
 export const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', config.TRUST_PROXY);
 if (!config.isTest) app.use(pinoHttp({ logger, serializers: { req: (r) => ({ id: r.id, method: r.method, url: r.url }), res: (r) => ({ statusCode: r.statusCode }) }, customLogLevel: (_q, r, e) => (e || r.statusCode >= 500 ? 'error' : r.statusCode >= 400 ? 'warn' : 'debug') }));
+app.use(compression());
 app.use(helmet({
+  crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' }, // Google's window reports back to the page
+  referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
   crossOriginResourcePolicy: { policy: 'cross-origin' },
-  contentSecurityPolicy: { directives: { 'img-src': ["'self'", 'data:', 'blob:'], 'style-src': ["'self'", "'unsafe-inline'"], 'upgrade-insecure-requests': config.isProd ? [] : null } },
+  contentSecurityPolicy: { directives: { 'img-src': ["'self'", 'data:', 'blob:'], 'style-src': ["'self'", "'unsafe-inline'", 'https://accounts.google.com/gsi/style'],
+    // Google's sign-in button
+    'script-src': ["'self'", 'https://accounts.google.com/gsi/client'], 'connect-src': ["'self'", 'https://accounts.google.com/gsi/'], 'frame-src': ['https://accounts.google.com/gsi/'], 'upgrade-insecure-requests': config.isProd ? [] : null } },
 }));
 app.use(cors({ origin: config.webOrigins, credentials: true, exposedHeaders: ['Content-Disposition'] }));
-app.use('/uploads', express.static(config.uploadDir, { maxAge: '365d', immutable: true, index: false, dotfiles: 'deny' }), (_q, r) => { r.status(404).end(); });
+if (config.APP_ENV !== 'prod') app.use((_q, r, next) => { r.set('X-Robots-Tag', 'noindex'); next(); }); // test copies stay out of search results
+app.use('/uploads', images, (_q, r) => { r.status(404).end(); });
 
 app.get('/health', async (_q, r) => { await pool.query('SELECT 1'); r.json({ status: 'ok' }); });
 const api = express.Router();
 api.use(rateLimit({ windowMs: 60_000, limit: 600, standardHeaders: 'draft-8', legacyHeaders: false, skip: () => config.isTest, message: { error: { code: 'rate_limited', message: 'Too many requests. Please slow down.' } } }));
-api.use(express.json({ limit: '2mb' }), cookieParser());
+api.use(guardSpace, express.json({ limit: '2mb' }), cookieParser());
 api.get('/openapi.json', (_q, r) => { r.json(openapi()); });
-api.use('/docs', swagger.serve, swagger.setup(null as any, { swaggerOptions: { url: '/api/v1/openapi.json' }, customSiteTitle: 'Mana Services API', customCss: '.topbar{display:none}' }));
+api.use('/docs', swagger.serve, swagger.setup(null as any, { swaggerOptions: { url: '/api/v1/openapi.json' }, customSiteTitle: 'Seva Connect API', customCss: '.topbar{display:none}' }));
 api.use(router);
 api.use((_q, _r, next) => next(new AppError(404, 'not_found', 'This endpoint does not exist')));
 app.use('/api/v1', api);
@@ -58,10 +66,16 @@ const appFor = (q: Request) => {
   const port = config.isProd ? 0 : q.socket.localPort;
   return port === config.SITE_PORT ? 'site' : port === config.PROVIDER_PORT ? 'provider' : 'web';
 };
-for (const name of ['site', 'provider', 'web']) {
+const PATHS = { web: '/admin', provider: '/work', site: '/' };
+for (const name of ['provider', 'web', 'site'] as const) {
   const dist = join(import.meta.dirname, `../../${name}/dist`);
   if (!existsSync(dist)) continue;
-  const files = express.static(dist, { index: false, maxAge: '1h' });
+  const files = express.static(dist, { index: false, maxAge: '1h', setHeaders: (r, file) => { if (/[\\/]assets[\\/]/.test(file)) r.set('Cache-Control', 'public, max-age=31536000, immutable'); } }); // names in /assets change with their content
+  if (config.ONE_ADDRESS) {
+    app.use(PATHS[name], files);
+    app.get(name === 'site' ? /^\/(?!api\/)/ : new RegExp(`^${PATHS[name]}(/|$)`), (_q, r) => r.sendFile(join(dist, 'index.html')));
+    continue;
+  }
   app.use((q, r, next) => (appFor(q) === name ? files(q, r, next) : next()));
   app.get(/^\/(?!api\/)/, (q, r, next) => (appFor(q) === name ? r.sendFile(join(dist, 'index.html')) : next()));
 }

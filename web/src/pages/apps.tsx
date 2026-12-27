@@ -14,8 +14,8 @@ import { dateTime } from '@/lib/utils';
 
 interface AppInfo { app: 'customer' | 'provider'; page: string; site: string; local: boolean; storeUrl: string; build: { version: string; versionCode: number; bytes: number; builtAt: string; opens: string } | null }
 const TEXT = {
-  customer: { name: 'Mana Services', title: 'Customer app', about: 'For people who book services.', poster: 'Book home services from your phone' },
-  provider: { name: 'Mana Provider', title: 'Provider app', about: 'For professionals who do the jobs.', poster: 'Get jobs on your phone' },
+  customer: { name: 'Seva Connect', title: 'Customer app', about: 'For people who book services.', poster: 'Book home services from your phone' },
+  provider: { name: 'Seva Provider', title: 'Provider app', about: 'For professionals who do the jobs.', poster: 'Get jobs on your phone' },
 };
 export default function Apps() {
   const t = useT(), { data, error, refetch } = useGet<AppInfo[]>('/admin/apps');
@@ -43,9 +43,10 @@ function print_(a: AppInfo, headline: string, how: string, qr: string) {
   const d = f.contentDocument!, el = (tag: string, css: string, text = '') => { const e = d.createElement(tag); e.style.cssText = css; e.textContent = text; d.body.append(e); return e; };
   const page = d.createElement('style'); page.textContent = '@page{size:A4;margin:20mm}'; d.head.append(page);
   d.body.style.cssText = 'margin:0;text-align:center;font-family:"Noto Sans Telugu","Noto Sans Devanagari",Inter,system-ui,sans-serif;color:#17251B';
-  el('p', 'margin:16mm 0 0;font-size:22pt;font-weight:600;color:#287A43', TEXT[a.app].name); el('h1', 'margin:6mm 0 10mm;font-size:32pt;line-height:1.2', headline);
+  const logo = el('img', 'display:block;margin:10mm auto 0;height:26mm') as HTMLImageElement; el('h1', 'margin:6mm 0 10mm;font-size:32pt;line-height:1.2', headline);
   const img = el('img', 'width:110mm;height:110mm') as HTMLImageElement; el('p', 'margin:8mm 0 2mm;font-size:18pt', how); el('p', 'margin:0;font-size:12pt;color:#5F6E65', a.page);
-  img.onload = () => { f.contentWindow!.onafterprint = () => f.remove(); f.contentWindow!.focus(); f.contentWindow!.print(); }; img.src = qr;
+  logo.src = `${import.meta.env.BASE_URL}logo.svg`; img.src = qr;
+  void Promise.allSettled([logo.decode(), img.decode()]).then(() => { f.contentWindow!.onafterprint = () => f.remove(); f.contentWindow!.focus(); f.contentWindow!.print(); });
 }
 function StoreLinks() { const { data } = useGet<any>('/admin/settings'); return data ? <StoreForm data={data} /> : null; }
 function StoreForm({ data }: { data: any }) {

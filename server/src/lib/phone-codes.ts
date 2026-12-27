@@ -32,7 +32,7 @@ export async function sendCode(type: Type, phone: string, purpose: Purpose) {
   const send = () => sendCodeSms(phone, code, CODE_MINUTES).catch(async (e) => { await pool.query('DELETE FROM phone_codes WHERE id = $1', [row.id]); throw e; });
   // For a reset, waiting for the SMS or reporting its failure would reveal that the account exists.
   if (purpose === 'reset') { if (known) void send().catch(() => {}); } else await send();
-  const test = config.SMS_PROVIDER === 'console' && !config.isTest && !config.isProd;
+  const test = config.SMS_PROVIDER === 'console' && !config.isTest;
   return { resendAfter: RESEND_SECONDS, expiresInMinutes: CODE_MINUTES, ...(test && known ? { testCode: code } : {}) };
 }
 

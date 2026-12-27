@@ -7,6 +7,8 @@ if (existsSync(envFile)) process.loadEnvFile(envFile);
 
 const parsed = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  /** Where this copy runs. Test SMS codes are never allowed in prod. */
+  APP_ENV: z.enum(['', 'local', 'dev', 'qa', 'prod']).default(''),
   PORT: z.coerce.number().default(4000),
   LOG_LEVEL: z.string().default('info'),
   WEB_ORIGIN: z.string().default('http://localhost:5173'),
@@ -20,6 +22,12 @@ const parsed = z.object({
   SMS_DAILY_LIMIT: z.coerce.number().int().min(1).default(500),
   MSG91_AUTH_KEY: z.string().default(''),
   MSG91_TEMPLATE_ID: z.string().default(''),
+  GOOGLE_CLIENT_ID: z.string().default(''),
+  /** One address for all three websites: customers at /, providers at /work, admin at /admin. */
+  ONE_ADDRESS: z.enum(['', 'true']).default(''),
+  DATABASE_CA: z.string().default('').transform((s) => s.replaceAll('\\n', '\n')),
+  DB_POOL_MAX: z.coerce.number().int().min(1).default(15),
+  DB_LIMIT_MB: z.coerce.number().int().min(0).default(0),
   DATABASE_URL: z.string().min(1),
   TEST_DATABASE_URL: z.string().optional(),
   JWT_SECRET: z.string().min(32, 'must be at least 32 characters'),
@@ -27,10 +35,11 @@ const parsed = z.object({
   TRUST_PROXY: z.coerce.number().default(0),
   SEED_ADMIN_EMAIL: z.string().default(''),
   SEED_ADMIN_PASSWORD: z.string().default(''),
-}).superRefine((e, c) => {
-  if (e.NODE_ENV === 'production' && (e.SMS_PROVIDER === '' || e.SMS_PROVIDER === 'console')) c.addIssue({ code: 'custom', path: ['SMS_PROVIDER'], message: 'must be a real provider in production, because sign-up depends on it' });
+}).transform((e) => ({ ...e, APP_ENV: e.APP_ENV || (e.NODE_ENV === 'production' ? 'prod' as const : 'local' as const) })).superRefine((e, c) => {
+  if (e.APP_ENV === 'prod' && e.SMS_PROVIDER === 'console') c.addIssue({ code: 'custom', path: ['SMS_PROVIDER'], message: 'must not be console in production, because it shows codes to anyone' });
+  if (e.APP_ENV === 'prod' && !e.SMS_PROVIDER && !e.GOOGLE_CLIENT_ID) c.addIssue({ code: 'custom', path: ['SMS_PROVIDER'], message: 'or GOOGLE_CLIENT_ID is needed in production, because sign-up depends on one of them' });
   if (e.SMS_PROVIDER === 'msg91') for (const k of ['MSG91_AUTH_KEY', 'MSG91_TEMPLATE_ID'] as const) if (!e[k]) c.addIssue({ code: 'custom', path: [k], message: 'is required when SMS_PROVIDER is msg91' });
-}).safeParse(process.env);
+}).safeParse({ ...process.env, PORT: process.env.X_ZOHO_CATALYST_LISTEN_PORT ?? process.env.PORT }) /* Zoho Catalyst chooses the port */;
 
 if (!parsed.success) {
   console.error('Invalid configuration. Run `npm run setup`, or check server/.env:');
@@ -43,8 +52,7 @@ export const config = {
   isProd: env.NODE_ENV === 'production',
   isTest: env.NODE_ENV === 'test',
   databaseUrl: env.NODE_ENV === 'test' ? env.TEST_DATABASE_URL! : env.DATABASE_URL,
-  webOrigins: env.WEB_ORIGIN.split(',').map((s) => s.trim()),
-  uploadDir: join(import.meta.dirname, env.NODE_ENV === 'test' ? '../uploads/test' : '../uploads'),
+  webOrigins: env.WEB_ORIGIN.split(',').map((s) => s.trim().replace(/\/$/, '')),
   appsDir: join(import.meta.dirname, env.NODE_ENV === 'test' ? '../uploads/test-apps' : '../apps'),
   accessTokenMinutes: 15,
   refreshTokenDays: 14,

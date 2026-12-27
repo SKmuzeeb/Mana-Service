@@ -38,7 +38,7 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 
-/** Shows one Mana Services website as an app. The customer and provider apps differ only in address, name and icon. */
+/** Shows one Seva Connect website as an app. The customer and provider apps differ only in address, name and icon. */
 public class MainActivity extends ComponentActivity {
     private static final String ADDRESS = "address";
     private ViewGroup page;
@@ -65,7 +65,7 @@ public class MainActivity extends ComponentActivity {
         super.onCreate(saved);
         EdgeToEdge.enable(this, SystemBarStyle.light(0, 0), SystemBarStyle.light(0, 0));
         setContentView(R.layout.main);
-        // Keep the logo up until the first page is ready, but never longer than four seconds.
+        // Keep the logo up until the page has drawn something, but never longer than four seconds.
         splash.setKeepOnScreenCondition(() -> !opened);
         new Handler(Looper.getMainLooper()).postDelayed(() -> opened = true, 4000);
         page = findViewById(R.id.page);
@@ -81,7 +81,20 @@ public class MainActivity extends ComponentActivity {
         getOnBackPressedDispatcher().addCallback(this, back);
         createWebView();
         getSystemService(ConnectivityManager.class).registerDefaultNetworkCallback(network);
+        if (openPass(getIntent())) return;
         if (saved == null || web.restoreState(saved) == null) web.loadUrl(start());
+    }
+
+    @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); openPass(i); }
+    /** The browser hands back a Google sign-in. Only the website can use it, together with a secret that never left this app. */
+    private boolean openPass(Intent i) {
+        Uri u = i == null || (i.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0 ? null : i.getData();
+        if (u == null || !BuildConfig.APPLICATION_ID.equals(u.getScheme()) || !"signin".equals(u.getHost())) return false;
+        String pass = u.getQueryParameter("google");
+        if (pass == null || !pass.matches("[A-Za-z0-9._-]{20,4096}")) return false;
+        i.setData(null);
+        web.loadUrl(Uri.parse(start()).buildUpon().appendPath("sign-in").appendQueryParameter("google", pass).toString());
+        return true;
     }
 
     /** The fixed address of the website. Only a test build can be pointed somewhere else. */
@@ -149,11 +162,16 @@ public class MainActivity extends ComponentActivity {
 
     private class Pages extends WebViewClient {
         @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
-            if (isOurs(r.getUrl())) return false;
+            // Google does not allow signing in inside an app, so that one page opens in the browser.
+            if (isOurs(r.getUrl()) && !"google".equals(r.getUrl().getLastPathSegment())) return false;
             openOutside(r.getUrl());
             return true;
         }
         @Override public void onPageStarted(WebView v, String url, Bitmap icon) { failed = false; }
+        /** The page opens with its own logo and message, so the first drawing is enough to uncover it. */
+        @Override public void onPageCommitVisible(WebView v, String url) {
+            v.postVisualStateCallback(0, new WebView.VisualStateCallback() { @Override public void onComplete(long id) { opened = true; } });
+        }
         @Override public void onPageFinished(WebView v, String url) {
             opened = true;
             if (!failed) offline.setVisibility(View.GONE);

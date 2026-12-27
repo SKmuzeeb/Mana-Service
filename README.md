@@ -1,6 +1,6 @@
-# Mana Services
+# Seva Connect
 
-*Your Trust. Our Service.* Customer website, provider website, admin console and API for running a home and local services marketplace.
+*Local Services. Made Easy.* Customer website, provider website, admin console and API for running a home and local services marketplace.
 
 ## Run it
 
@@ -36,7 +36,7 @@ If staff already added a customer with the same number, the new account takes ov
 
 ## Android apps
 
-Two apps open the websites: **Mana Services** for customers and **Mana Provider** for providers. They need the Android SDK (`C:\Android\Sdk`, or set `ANDROID_HOME`) and JDK 21.
+Two apps open the websites: **Seva Connect** for customers and **Seva Provider** for providers. They need the Android SDK (`C:\Android\Sdk`, or set `ANDROID_HOME`) and JDK 21.
 
 ```
 npm run apps

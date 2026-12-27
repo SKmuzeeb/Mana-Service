@@ -14,3 +14,8 @@ android/**/build/
 android/local.properties
 # The signing key and its password. Back these up somewhere safe; never commit them.
 android/signing/
+# Settings and passwords of the three environments. Never commit them.
+deploy/private/
+deploy/out/
+.catalystrc
+catalyst-debug.log

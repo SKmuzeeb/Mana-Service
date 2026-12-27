@@ -1,5 +1,6 @@
 // Read-only catalogue used by the customer and provider apps. No sign-in needed; only published data is exposed.
 import { z } from 'zod';
+import { config } from '../config.ts';
 import { one, rows, Where } from '../db.ts';
 import { notFound } from '../errors.ts';
 import { csvList, flag, isoDate, limit, listQuery, orderBy, Page, route, uuid } from '../http.ts';
@@ -19,7 +20,7 @@ const published = `s.status = 'published' AND s.deleted_at IS NULL`;
 
 route('get', '/public/config', { tag, summary: 'Business details and languages for app start-up' }, async () => {
   const { businessName, tagline, supportPhone, supportEmail, acceptNewProviders } = await getSettings();
-  return { businessName, tagline, supportPhone, supportEmail, acceptNewProviders, languages: await rows('SELECT code, name, native_name, is_default FROM languages WHERE is_active ORDER BY sort_order') };
+  return { businessName, tagline, supportPhone, supportEmail, acceptNewProviders, googleClientId: config.GOOGLE_CLIENT_ID, smsCodes: !!config.SMS_PROVIDER || config.isTest, languages: await rows('SELECT code, name, native_name, is_default FROM languages WHERE is_active ORDER BY sort_order') };
 });
 route('get', '/public/i18n/:language', { tag, summary: 'Interface text for one language, keyed by English source' }, async ({ params, res }) => {
   const list = await rows('SELECT key, value FROM ui_translations WHERE language = $1', [params.language]);
@@ -57,7 +58,7 @@ route('get', '/public/services/:slug/slots', { tag, summary: 'Bookable time wind
   if (!s) throw notFound('Service');
   return openSlots(s, q.date);
 });
-route('get', '/public/locations', { tag, summary: 'Places where Mana Services operates. Browse with parentId, or search by name or PIN code.', query: listQuery.extend({ parentId: uuid.optional(), type: csvList }) }, async ({ query: q }) => {
+route('get', '/public/locations', { tag, summary: 'Places where Seva Connect operates. Browse with parentId, or search by name or PIN code.', query: listQuery.extend({ parentId: uuid.optional(), type: csvList }) }, async ({ query: q }) => {
   const w = new Where().add(liveLocation('l')).search(q.search, 'l.name', 'l.pincode').when(q.parentId, 'l.parent_id = ?', q.parentId).when(q.type?.length, 'l.type = ANY(?)', q.type);
   const [data, total] = await Promise.all([rows(`SELECT l.id, l.parent_id, l.type, l.name, l.pincode, (SELECT string_agg(a.name, ', ' ORDER BY location_rank(a.type) DESC) FROM locations a WHERE a.id = ANY(l.path) AND a.id <> l.id AND a.type <> 'country') AS within FROM locations l ${w.sql} ORDER BY location_rank(l.type), l.name ${limit(q)}`, w.values), one(`SELECT count(*) n FROM locations l ${w.sql}`, w.values)]);
   return new Page(data, q, total!.n);

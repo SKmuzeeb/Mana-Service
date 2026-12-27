@@ -1,9 +1,13 @@
+import { createHash, generateKeyPairSync } from 'node:crypto';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import jwt from 'jsonwebtoken';
 import sharp from 'sharp';
 import { config } from '../src/config.ts';
 import { one, pool, rows } from '../src/db.ts';
+import { keys } from '../src/lib/google.ts';
+import { checkSpace } from '../src/lib/space.ts';
 import { outbox } from '../src/lib/sms.ts';
 import { app_, client, codeFor, day, http, PASSWORD, resetDatabase, service, staff, stateId, type Client } from './helpers.ts';
 
@@ -279,7 +283,7 @@ describe('android apps', () => {
     await mkdir(config.appsDir, { recursive: true }); await writeFile(join(config.appsDir, 'customer.apk'), 'PK test');
     await writeFile(join(config.appsDir, 'apps.json'), JSON.stringify({ customer: { version: '1.0.0', versionCode: 1, bytes: 7, builtAt: new Date().toISOString(), opens: 'http://x' } }));
     const r = await http().get('/api/v1/public/apps/customer/download');
-    expect(r.status).toBe(200); expect(r.headers['content-type']).toBe('application/vnd.android.package-archive'); expect(r.headers['content-disposition']).toContain('mana-services.apk');
+    expect(r.status).toBe(200); expect(r.headers['content-type']).toBe('application/vnd.android.package-archive'); expect(r.headers['content-disposition']).toContain('seva-connect.apk');
     expect(ok(await root.get('/admin/apps')).map((a: any) => [a.app, a.page.endsWith('/app'), !!a.build])).toEqual([['customer', true, true], ['provider', true, false]]);
     expect((await http().get('/api/v1/admin/apps')).status).toBe(401);
   });
@@ -417,5 +421,60 @@ describe('every read endpoint answers', () => {
     expect((await root.get('/admin/services?sort=drop')).status).toBe(200);
     expect((await http().post('/api/v1/auth/login').set('Content-Type', 'application/json').send('{bad')).body.error.message).toMatch(/valid JSON/);
     expect((await http().get('/api/v1/nope')).status).toBe(404);
+  });
+});
+
+describe('Google sign-in', () => {
+  const pair = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const token = (sub: string, mail: string, over: object = {}, o: object = {}) => jwt.sign({ sub, email: mail, email_verified: true, name: 'Asha', ...over }, pair.privateKey, { algorithm: 'RS256', keyid: 'test', audience: 'test-client', issuer: 'https://accounts.google.com', expiresIn: '1h', ...o } as any);
+  const post = (path: string, body: object) => http().post(`/api/v1/auth/${path}`).send(body);
+  beforeAll(() => { config.GOOGLE_CLIENT_ID = 'test-client'; keys.set('test', pair.publicKey); });
+  it('lets in only admins who already exist', async () => {
+    expect((await post('google', { credential: token('a1', 'nobody@gmail.test') })).status).toBe(403);
+    const r = await post('google', { credential: token('a1', 'Super_Admin@test.example') });
+    expect((await client(ok(r).accessToken).get('/admin/me')).status).toBe(200);
+  });
+  it('refuses tokens that are forged, expired, unverified or made for another site', async () => {
+    const other = generateKeyPairSync('rsa', { modulusLength: 2048 });
+    const mail = 'super_admin@test.example';
+    for (const credential of [token('x', mail, {}, { audience: 'another' }), token('x', mail, {}, { issuer: 'https://evil.test' }), token('x', mail, {}, { expiresIn: '-1h' }), token('x', mail, { email_verified: false }),
+      jwt.sign({ sub: 'x', email: mail, email_verified: true }, other.privateKey, { algorithm: 'RS256', keyid: 'test', audience: 'test-client', issuer: 'https://accounts.google.com' }),
+      jwt.sign({ sub: 'x', email: mail, email_verified: true }, 'secret', { keyid: 'test', audience: 'test-client', issuer: 'https://accounts.google.com' })]) expect((await post('google', { credential })).status).toBe(401);
+  });
+  it('asks a new customer for a phone number, then signs in directly', async () => {
+    const proof = { credential: token('c1', 'asha@gmail.test') };
+    expect(ok(await post('site/google', { proof }))).toMatchObject({ needsPhone: true, email: 'asha@gmail.test' });
+    const joined = ok(await post('site/google/join', { proof, fullName: 'Asha', phone: '9876500001' }), 201);
+    expect(ok(await client(joined.accessToken).get('/customer/me'))).toMatchObject({ phone: '9876500001', hasPassword: false });
+    const again = client(ok(await post('site/google', { proof })).accessToken);
+    expect((await again.post('/customer/me/password', { newPassword: 'Fresh-password-1' })).status).toBeLessThan(300);
+    expect((await again.post('/customer/me/password', { newPassword: 'Other-password-1' })).status).toBe(422);
+  });
+  it('never opens an existing account from a typed phone number or email', async () => {
+    await app_('customer', '9876500002', { email: 'victim@gmail.test' });
+    const proof = { credential: token('c2', 'victim@gmail.test') };
+    expect(ok(await post('site/google', { proof })).needsPhone).toBe(true);
+    expect((await post('site/google/join', { proof, fullName: 'V', phone: '9876500002' })).status).toBe(422);
+    await pool.query(`INSERT INTO customers (full_name, phone) VALUES ('Walk-in', '9876500003')`);
+    expect((await post('site/google/join', { proof, fullName: 'V', phone: '9876500003' })).status).toBe(422);
+    expect((await post('site/google/join', { proof, fullName: 'V', phone: '9876500004' })).status).toBe(201);
+  });
+  it('carries a sign-in to the Android app only with its secret', async () => {
+    const secret = 's'.repeat(64), challenge = createHash('sha256').update(secret).digest('hex');
+    const { pass } = ok(await post('partner/google/pass', { credential: token('p1', 'ravi@gmail.test'), challenge }));
+    expect((await post('partner/google', { proof: { pass, secret: 'x'.repeat(64) } })).status).toBe(401);
+    expect((await post('site/google', { proof: { pass, secret } })).status).toBe(401);
+    const joined = ok(await post('partner/google/join', { proof: { pass, secret }, fullName: 'Ravi', phone: '9876500005', experienceYears: 4 }), 201);
+    expect(ok(await client(joined.accessToken).get('/provider/me'))).toMatchObject({ status: 'pending', hasPassword: false });
+  });
+});
+
+describe('storage limit', () => {
+  it('refuses new records when the database is full, but still reads', async () => {
+    config.DB_LIMIT_MB = 1;
+    expect((await checkSpace()).full).toBe(true);
+    expect((await manager.post('/admin/categories', { translations: { en: { name: 'Too much' } } })).status).toBe(507);
+    expect((await manager.get('/admin/categories')).status).toBe(200);
+    config.DB_LIMIT_MB = 0; await checkSpace();
   });
 });

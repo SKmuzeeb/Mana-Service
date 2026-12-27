@@ -1,0 +1,26 @@
+// The settings of one environment: the GitHub secret APP_SETTINGS, or deploy/private/<env>.json on this computer. Never printed.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+/** Zoho Catalyst: one AppSail service per environment, all in one project. */
+export const APPS = { dev: 'seva-dev', qa: 'seva-qa', prod: 'seva' };
+export type Env = keyof typeof APPS;
+export const PROJECT = process.env.CATALYST_PROJECT_ID || '102781000000369001', ORG = process.env.CATALYST_ORG_ID || '60094972413';
+export const root = join(import.meta.dirname, '..');
+/** Known after the first deployment of each environment. */
+export const ADDRESSES: Record<Env, string> = JSON.parse(readFileSync(join(import.meta.dirname, 'addresses.json'), 'utf8'));
+
+export function envFrom(arg: string | undefined): Env {
+  if (!arg || !Object.hasOwn(APPS, arg)) { console.error('Say which environment: dev, qa or prod'); process.exit(2); }
+  return arg as Env;
+}
+export function settings(env: Env): Record<string, string> {
+  const saved = JSON.parse(process.env.APP_SETTINGS?.trim() || readFileSync(join(import.meta.dirname, `private/${env}.json`), 'utf8'));
+  if (!new URL(saved.DATABASE_URL).pathname.endsWith(`_${env}`)) throw new Error(`These settings point at the database of another environment, not ${env}`);
+  const at = ADDRESSES[env];
+  return {
+    SMS_PROVIDER: '', ...saved, // an empty value stops server/.env of this computer from filling it in
+    NODE_ENV: 'production', APP_ENV: env, ONE_ADDRESS: 'true', TRUST_PROXY: '1',
+    ...(at ? { WEB_ORIGIN: at, SITE_URL: at, PROVIDER_URL: `${at}/work` } : {}),
+  };
+}

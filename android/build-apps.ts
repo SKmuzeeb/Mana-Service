@@ -1,10 +1,12 @@
 // Builds both signed Android apps and puts them where the API serves them. Run with `npm run apps`.
+// For a deployed environment: `npm run apps:upload prod` builds them for its address and saves them there. `--store prod` makes the Google Play files.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { config } from '../server/src/config.ts';
+import { ADDRESSES, envFrom } from '../deploy/settings.ts';
 import { APPS, siteUrls } from '../server/src/lib/addresses.ts';
 
 const here = import.meta.dirname, win = process.platform === 'win32', signing = join(here, 'signing');
@@ -21,10 +23,11 @@ if (!existsSync(join(signing, 'signing.properties'))) {
   console.log('Made a signing key in android/signing. Back that folder up: without it, installed apps can never be updated.');
 }
 
-const urls = await siteUrls(), buildNumber = Math.floor(Date.now() / 60_000);
+const at = process.argv.findIndex((a) => a === '--stage' || a === '--store'), stage = at > 0 && process.argv[at + 1] ? envFrom(process.argv[at + 1]) : undefined;
+const urls = stage ? { customer: ADDRESSES[stage], provider: `${ADDRESSES[stage]}/work` } : await siteUrls(), buildNumber = Math.floor(Date.now() / 60_000);
 const store = process.argv.includes('--store');
 for (const app of APPS) {
-  if (store && !urls[app].startsWith('https://')) { console.error('Google Play needs the real websites. Set SITE_URL and PROVIDER_URL in server/.env to their https addresses first.'); process.exit(1); }
+  if (store && !urls[app].startsWith('https://')) { console.error('Google Play needs the real websites. Run: npm run apps:store -- prod'); process.exit(1); }
   console.log(`${app}: opens ${urls[app]}`);
 }
 const tasks = store ? ['bundleCustomerRelease', 'bundleProviderRelease'] : ['assembleCustomerRelease', 'assembleProviderRelease'];
@@ -32,12 +35,13 @@ const r = spawnSync(win ? 'cmd.exe' : join(here, 'gradlew'), [...(win ? ['/c', j
 if (r.status) process.exit(r.status);
 if (store) { for (const app of APPS) console.log(`Upload to Google Play: android/app/build/outputs/bundle/${app}Release/app-${app}-release.aab`); process.exit(); }
 
-mkdirSync(config.appsDir, { recursive: true });
+const out = stage ? join(config.appsDir, stage) : config.appsDir;
+mkdirSync(out, { recursive: true });
 const version = /versionName = '([^']+)'/.exec(readFileSync(join(here, 'app/build.gradle'), 'utf8'))![1]!;
 const made = Object.fromEntries(APPS.map((app) => {
-  const to = join(config.appsDir, `${app}.apk`);
+  const to = join(out, `${app}.apk`);
   copyFileSync(join(here, `app/build/outputs/apk/${app}/release/app-${app}-release.apk`), to);
   return [app, { version, versionCode: buildNumber, bytes: statSync(to).size, builtAt: new Date().toISOString(), opens: urls[app] }];
 }));
-writeFileSync(join(config.appsDir, 'apps.json'), JSON.stringify(made, null, 2));
+writeFileSync(join(out, 'apps.json'), JSON.stringify(made, null, 2));
 for (const app of APPS) console.log(`Built ${app}.apk, ${(made[app]!.bytes / 1024 / 1024).toFixed(1)} MB`);

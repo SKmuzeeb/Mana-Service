@@ -14,4 +14,3 @@ export function Thumb({ src, icon, className }: { src?: string | null; icon?: st
   return src ? <img src={src} alt="" loading="lazy" className={cn('size-10 shrink-0 rounded-lg border object-cover', className)} />
     : <span className={cn('grid size-10 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand', className)}><CategoryIcon name={icon} className="size-[45%]" /></span>;
 }
-export const LogoMark = ({ size = 32 }: { size?: number }) => <svg viewBox="0 0 32 32" width={size} height={size} aria-hidden className="shrink-0"><rect width="32" height="32" rx="8" fill="#287A43" /><path d="M7.5 23.5v-8.25a4.25 4.25 0 0 1 8.5 0v8.25m0-8.25a4.25 4.25 0 0 1 8.5 0v8.25" fill="none" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" /></svg>;

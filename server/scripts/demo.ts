@@ -10,7 +10,7 @@ import { seed } from '../src/lib/seed.ts';
 import { importLocations } from '../src/modules/locations.ts';
 import { categories, services } from '../data/demo-catalogue.ts';
 
-if (config.isProd) { console.error('Refusing to add demo data to a production system.'); process.exit(1); }
+if (config.APP_ENV === 'prod') { console.error('Refusing to add demo data to a production system.'); process.exit(1); }
 await migrate();
 await seed();
 if (await one('SELECT 1 FROM service_categories LIMIT 1')) { console.error('This database already has data. Run `npm run db:reset` first.'); process.exit(1); }

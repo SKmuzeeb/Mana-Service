@@ -65,10 +65,21 @@ export const categoryOptions = (list: Category[] | undefined, except?: string) =
 };
 
 /* ---------- images ---------- */
+/** Photos straight from a phone are larger than the server accepts. The server keeps 1600 pixels anyway, so send no more than that. */
+async function shrink(file: File): Promise<Blob> {
+  if (file.size <= 1024 * 1024) return file;
+  try {
+    const img = await createImageBitmap(file), scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+    const c = document.createElement('canvas'); c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+    c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height); img.close();
+    const small = await new Promise<Blob | null>((ok) => c.toBlob(ok, 'image/webp', 0.9));
+    if (small && small.size <= 4 * 1024 * 1024) return small;
+  } catch { /* not an image the browser can read */ }
+  throw new Error('That image could not be read. Try another one.');
+}
 async function upload(file: File) {
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) throw new Error('Use a JPEG, PNG or WebP image');
-  if (file.size > 8 * 1024 * 1024) throw new Error('Images can be up to 8 MB');
-  const f = new FormData(); f.append('file', file);
+  const f = new FormData(); f.append('file', await shrink(file));
   return (await api.post<{ url: string }>('/admin/uploads', f)).url;
 }
 function useUpload(done: (urls: string[]) => void) {

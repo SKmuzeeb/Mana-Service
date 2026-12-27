@@ -53,7 +53,7 @@ for (const type of ['customer', 'provider'] as const) {
 /* ---------- customer app ---------- */
 const c = 'Customer app';
 const mine = async (user: AuthUser, id: string) => { if (!(await one('SELECT 1 FROM bookings WHERE id = $1 AND customer_id = $2', [id, user.profileId]))) throw notFound('Booking'); };
-const customer = (id: string | null) => one(`SELECT c.id, c.full_name, c.phone, c.email, c.address, c.location_id, ${placeOf('c.location_id')} place, c.status, c.created_at FROM customers c WHERE c.id = $1`, [id]);
+const customer = (id: string | null) => one(`SELECT c.id, c.full_name, c.phone, c.email, c.address, c.location_id, ${placeOf('c.location_id')} place, c.status, c.created_at, (SELECT u.password_hash IS NOT NULL FROM users u WHERE u.id = c.user_id) has_password FROM customers c WHERE c.id = $1`, [id]);
 route('get', '/customer/me', { tag: c, summary: 'Own profile', auth: 'customer' }, ({ user }) => customer(user.profileId));
 route('patch', '/customer/me', { tag: c, summary: 'Update own profile', auth: 'customer', body: z.object({ fullName: text(100, 'Name').optional(), email: optEmail, address: z.string().trim().max(300).optional(), locationId: uuid.nullish(), language: z.enum(['en', 'te', 'hi']).optional() }) }, ({ user, body: b }) => tx(async (db) => {
   const { language, ...rest } = b;
@@ -95,14 +95,14 @@ const p = 'Provider app';
 const working = (u: AuthUser) => { if (!CAN_WORK.includes(u.profileStatus!)) throw forbidden(u.profileStatus === 'pending' ? 'Your application is still being reviewed' : 'Your account is not active'); };
 /** Pausing new jobs must not strand the ones already taken, so a paused provider can still work on them. */
 const job = async (user: AuthUser, id: string) => { if (user.profileStatus !== 'inactive') working(user); if (!(await one('SELECT 1 FROM bookings WHERE id = $1 AND provider_id = $2', [id, user.profileId]))) throw notFound('Booking'); };
-route('get', '/provider/me', { tag: p, summary: 'Own profile, services, areas and hours', auth: 'provider' }, ({ user }) => providerDetail(user.profileId!));
+route('get', '/provider/me', { tag: p, summary: 'Own profile, services, areas and hours', auth: 'provider' }, async ({ user }) => ({ ...(await providerDetail(user.profileId!)), ...(await one('SELECT password_hash IS NOT NULL has_password FROM users WHERE id = $1', [user.id])) }));
 route('patch', '/provider/me', { tag: p, summary: 'Update own profile', auth: 'provider', body: z.object({ fullName: text(100, 'Name').optional(), email: optEmail, bio: z.string().trim().max(1000).optional(), address: z.string().trim().max(300).optional(), locationId: uuid.nullish(), experienceYears: z.number().int().min(0).max(70).optional(), areaIds: z.array(uuid).max(500).optional(), availability: slots.optional(), language: z.enum(['en', 'te', 'hi']).optional() }) }, ({ user, body: b }) => tx(async (db) => {
   const { areaIds, availability, language, ...rest } = b;
   await update('providers', user.profileId!, rest, db);
   await update('users', user.id, { language, fullName: b.fullName }, db);
   if (areaIds) await setAreas(user.profileId!, areaIds, db);
   if (availability) await setAvailability(user.profileId!, availability, db);
-  return providerDetail(user.profileId!, db);
+  return { ...(await providerDetail(user.profileId!, db)), ...(await one('SELECT password_hash IS NOT NULL has_password FROM users WHERE id = $1', [user.id], db)) };
 }));
 route('post', '/provider/me/activity', { tag: p, summary: 'Start or stop taking new jobs', auth: 'provider', body: z.object({ active: z.boolean() }) }, async ({ user, body: b }) => {
   if (!['approved', 'active', 'inactive'].includes(user.profileStatus!)) working(user);

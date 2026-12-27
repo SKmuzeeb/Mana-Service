@@ -4,6 +4,6 @@
     <string name="offline_body">Check your internet connection and try again.</string>
     <string name="retry">Try again</string>
     <string name="no_app">No app on this phone can open this link</string>
-    <string name="test_help">This is a test version. It needs the same Wi-Fi as the computer running Mana Services. If the computer’s address changed, enter the new one.</string>
+    <string name="test_help">This is a test version. It needs the same Wi-Fi as the computer running Seva Connect. If the computer’s address changed, enter the new one.</string>
     <string name="test_address">Server address</string>
 </resources>

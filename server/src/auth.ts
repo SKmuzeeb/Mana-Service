@@ -41,7 +41,7 @@ export async function authenticate(req: Request, type: UserType): Promise<AuthUs
   const user = await loadUser(claims.sub!, claims.sid);
   if (!user) throw unauthorized('Your session has ended. Please sign in again');
   if (user.type !== type) throw forbidden();
-  if (user.profileStatus === 'suspended') throw forbidden('This account is suspended. Please contact Mana Services support');
+  if (user.profileStatus === 'suspended') throw forbidden('This account is suspended. Please contact Seva Connect support');
   return user;
 }
 

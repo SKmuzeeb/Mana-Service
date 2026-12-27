@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import pg from 'pg';
 import { config } from './config.ts';
 
@@ -8,23 +9,30 @@ pg.types.setTypeParser(1083, (v) => v.slice(0, 5)); // time as 'HH:MM'
 
 export const pool = new pg.Pool({
   connectionString: config.databaseUrl,
-  max: 15,
+  max: config.DB_POOL_MAX,
+  ...(config.DATABASE_CA ? { ssl: { ca: config.DATABASE_CA } } : {}),
   connectionTimeoutMillis: 10_000,
   // Business dates are Indian dates, whatever the server's own clock says.
-  options: '-c TimeZone=Asia/Kolkata -c statement_timeout=20000',
+  options: '-c TimeZone=Asia/Kolkata -c statement_timeout=20000 -c idle_session_timeout=300000',
 });
 
 export type Row = Record<string, any>;
 export type Db = { query: (text: string, values?: unknown[]) => Promise<pg.QueryResult<any>> };
 
-export const rows = async <T = Row>(sql: string, values: unknown[] = [], db: Db = pool): Promise<T[]> => (await db.query(sql, values)).rows;
-export const one = async <T = Row>(sql: string, values: unknown[] = [], db: Db = pool): Promise<T | undefined> => (await db.query(sql, values)).rows[0];
+/** The open transaction, if any. Queries that name no connection join it, so a request never waits for a second one from a small pool. */
+const open = new AsyncLocalStorage<Db>();
+const on = (db: Db) => (db === pool ? open.getStore() ?? pool : db);
+
+export const rows = async <T = Row>(sql: string, values: unknown[] = [], db: Db = pool): Promise<T[]> => (await on(db).query(sql, values)).rows;
+export const one = async <T = Row>(sql: string, values: unknown[] = [], db: Db = pool): Promise<T | undefined> => (await on(db).query(sql, values)).rows[0];
 
 export async function tx<T>(fn: (db: Db) => Promise<T>): Promise<T> {
+  const outer = open.getStore();
+  if (outer) return fn(outer);
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const result = await fn(client);
+    const result = await open.run(client, () => fn(client));
     await client.query('COMMIT');
     return result;
   } catch (e) {
@@ -47,13 +55,13 @@ const entries = (data: Row) => Object.entries(data).filter(([, v]) => v !== unde
 export async function insert(table: string, data: Row, db: Db = pool, suffix = 'RETURNING *'): Promise<Row> {
   const e = entries(data);
   const sql = `INSERT INTO ${ident(table)} (${e.map(([k]) => ident(k)).join(', ')}) VALUES (${e.map((_, i) => `$${i + 1}`).join(', ')}) ${suffix}`;
-  return (await db.query(sql, e.map(([, v]) => v))).rows[0];
+  return (await on(db).query(sql, e.map(([, v]) => v))).rows[0];
 }
 export async function update(table: string, id: string, data: Row, db: Db = pool, key = 'id'): Promise<Row | undefined> {
   const e = entries(data);
   if (!e.length) return one(`SELECT * FROM ${ident(table)} WHERE ${ident(key)} = $1`, [id], db);
   const sql = `UPDATE ${ident(table)} SET ${e.map(([k], i) => `${ident(k)} = $${i + 2}`).join(', ')} WHERE ${ident(key)} = $1 RETURNING *`;
-  return (await db.query(sql, [id, ...e.map(([, v]) => v)])).rows[0];
+  return (await on(db).query(sql, [id, ...e.map(([, v]) => v)])).rows[0];
 }
 
 /** Collects WHERE conditions with numbered parameters. `?` is replaced by the bound value. */

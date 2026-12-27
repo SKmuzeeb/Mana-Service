@@ -9,9 +9,9 @@ import { useAuth, useCan } from '@/lib/auth';
 import { useAction, useDebounced } from '@/lib/hooks';
 import { LANGUAGES, useI18n, useT } from '@/lib/i18n';
 import { ago, cn } from '@/lib/utils';
-import { LogoMark } from './icons';
+import { BrandLoader, Logo, LogoMark } from './logo';
 import { Button } from './ui/button';
-import { Avatar, DetailSkeleton, Empty, Skeleton } from './ui/display';
+import { Avatar, Empty, Skeleton } from './ui/display';
 import { Menu, Popover, Tip } from './ui/overlays';
 
 interface Item { to: string; label: string; icon: LucideIcon; perm?: string[] }
@@ -35,7 +35,7 @@ function Nav({ mini, onGo }: { mini: boolean; onGo?: () => void }) {
   return <><nav aria-label={t('Main')} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 pb-4 [scrollbar-width:thin]">{NAV.map((g, i) => { const items = g.items.filter(ok); return items.length ? <div key={i} className={cn(i && (mini ? 'mt-3 border-t pt-3' : 'mt-5'))}>{g.title && !mini && <div className="mb-1 px-3 text-2xs font-medium text-muted">{t(g.title)}</div>}<div className="space-y-0.5">{items.map((x) => <NavItem key={x.to} item={x} mini={mini} onGo={onGo} />)}</div></div> : null; })}</nav>
     {ok(SETTINGS) && <div className="border-t px-3 py-3"><NavItem item={SETTINGS} mini={mini} onGo={onGo} /></div>}</>;
 }
-const Brand = ({ mini }: { mini: boolean }) => { const t = useT(); return <Link to="/" className="flex items-center gap-2.5" aria-label="Mana Services"><LogoMark size={30} />{!mini && <span className="leading-tight"><span className="block text-[15px] font-semibold tracking-tight">Mana Services</span><span className="block text-2xs text-muted">{t('Your Trust. Our Service.')}</span></span>}</Link>; };
+const Brand = ({ mini }: { mini: boolean }) => <Link to="/" className="flex items-center" aria-label="Seva Connect">{mini ? <LogoMark size={36} /> : <Logo height={42} />}</Link>;
 
 export function Layout() {
   const t = useT(); const { pathname } = useLocation();
@@ -44,7 +44,7 @@ export function Layout() {
   const all = [...NAV.flatMap((g) => g.items), SETTINGS];
   const root = '/' + (pathname.split('/')[1] ?? ''); const here = all.find((i) => i.to === root)?.label ?? EXTRA[root] ?? '';
   const deep = pathname.split('/').length > 2;
-  useEffect(() => { document.title = here ? `${t(here)} · Mana Services` : 'Mana Services'; window.scrollTo(0, 0); }, [pathname, here, t]);
+  useEffect(() => { document.title = here ? `${t(here)} · Seva Connect` : 'Seva Connect'; window.scrollTo(0, 0); }, [pathname, here, t]);
   return <div className="min-h-dvh">
     <a href="#main" className="sr-only z-70 rounded-control bg-brand px-4 py-2 text-white focus:not-sr-only focus:fixed focus:left-4 focus:top-3">{t('Skip to content')}</a>
     <aside className={cn('fixed inset-y-0 left-0 z-30 hidden flex-col border-r bg-white transition-[width] duration-200 lg:flex', mini ? 'w-[68px]' : 'w-[252px]')}><div className={cn('flex h-[68px] shrink-0 items-center', mini ? 'justify-center' : 'px-5')}><Brand mini={mini} /></div><Nav mini={mini} /></aside>
@@ -56,7 +56,7 @@ export function Layout() {
         <nav aria-label={t('Breadcrumb')} className="flex min-w-0 items-center gap-1.5 text-sm">{deep ? <Link to={root} className="truncate text-muted hover:text-ink">{t(here)}</Link> : <span className="truncate font-medium">{t(here)}</span>}{deep && <><ChevronRight className="size-3.5 shrink-0 text-muted" /><span className="truncate font-medium" id="crumb">{t(pathname.endsWith('/new') ? 'New' : pathname.endsWith('/edit') ? 'Edit' : 'Details')}</span></>}</nav>
         <div className="ml-auto flex items-center gap-1"><GlobalSearch /><LanguageMenu /><Notifications /><Account /></div>
       </header>
-      <main id="main" className="mx-auto w-full max-w-[1320px] px-4 pb-16 pt-7 sm:px-6 lg:px-8"><Suspense fallback={<DetailSkeleton />}><Outlet /></Suspense></main>
+      <main id="main" className="mx-auto w-full max-w-[1320px] px-4 pb-16 pt-7 sm:px-6 lg:px-8"><Suspense fallback={<BrandLoader />}><Outlet /></Suspense></main>
     </div>
   </div>;
 }

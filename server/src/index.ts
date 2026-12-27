@@ -14,6 +14,7 @@ for (let i = 0; ; i++) {
 }
 const applied = await migrate();
 if (applied.length) logger.info({ applied }, 'Migrations applied');
-const server = app.listen(config.PORT, () => logger.info(`Mana Services API on http://localhost:${config.PORT} (docs at /api/v1/docs)`));
+await pool.query(`DELETE FROM sessions WHERE expires_at < now() - interval '7 days'`);
+const server = app.listen(config.PORT, () => logger.info(`Seva Connect API on http://localhost:${config.PORT} (docs at /api/v1/docs)`));
 if (!config.isProd) for (const port of [config.SITE_PORT, config.PROVIDER_PORT]) app.listen(port).on('error', (err) => logger.warn({ err, port }, 'This port is busy, so phones cannot open one of the websites'));
 for (const s of ['SIGINT', 'SIGTERM'] as const) process.on(s, () => { server.close(() => pool.end().then(() => process.exit(0))); setTimeout(() => process.exit(1), 8000).unref(); });

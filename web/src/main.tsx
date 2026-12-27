@@ -4,7 +4,6 @@ import { lazy, StrictMode, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, Link, RouterProvider, useRouteError } from 'react-router';
 import { Toaster } from 'sonner';
-import { LogoMark } from './components/icons';
 import { Layout } from './components/layout';
 import { Button } from './components/ui/button';
 import { Empty } from './components/ui/display';
@@ -12,6 +11,7 @@ import { ConfirmProvider, TooltipProvider } from './components/ui/overlays';
 import { ApiError } from './lib/api';
 import { AuthProvider, useAuth } from './lib/auth';
 import { I18nProvider, useT } from './lib/i18n';
+import { useSplash } from './lib/splash';
 import Login from './pages/login';
 import './index.css';
 
@@ -19,7 +19,8 @@ const queries = new QueryClient({ defaultOptions: { queries: { staleTime: 15_000
 
 function Gate() {
   const { user, ready } = useAuth();
-  if (!ready) return <div className="grid min-h-dvh place-items-center"><div className="animate-pulse"><LogoMark size={44} /></div></div>;
+  useSplash(ready);
+  if (!ready) return null;
   return user ? <Layout /> : <Login />;
 }
 /** Hides pages the role cannot use. The API enforces the same rule. */
@@ -29,7 +30,7 @@ function Need({ perm, children }: { perm: string[]; children: ReactNode }) {
 }
 const NotFound = () => { const t = useT(); return <Empty icon={<Compass />} title={t('This page does not exist')} action={<Button asChild variant="outline"><Link to="/">{t('Back to overview')}</Link></Button>}>{t('The link may be old, or the record was deleted.')}</Empty>; };
 function Crash() {
-  const t = useT(); const e = useRouteError(); console.error(e);
+  const t = useT(); const e = useRouteError(); console.error(e); useSplash(true);
   return <div className="grid min-h-dvh place-items-center"><Empty icon={<TriangleAlert />} title={t('Something went wrong on this page')} action={<Button onClick={() => location.reload()}>{t('Reload')}</Button>}>{t('Your saved work is safe. Reload to continue.')}</Empty></div>;
 }
 const page = (load: () => Promise<{ default: React.ComponentType }>, ...perm: string[]) => { const C = lazy(load); return perm.length ? <Need perm={perm}><C /></Need> : <C />; };
@@ -56,7 +57,7 @@ const router = createBrowserRouter([{ element: <Gate />, errorElement: <Crash />
   { path: 'settings', element: page(() => import('./pages/settings'), 'settings.manage', 'team.manage', 'roles.manage', 'audit.view') },
   { path: 'account', element: page(() => import('./pages/account')) },
   { path: '*', element: <NotFound /> },
-] }]);
+] }], { basename: import.meta.env.BASE_URL });
 
 createRoot(document.getElementById('root')!).render(<StrictMode><QueryClientProvider client={queries}><I18nProvider><AuthProvider><TooltipProvider><ConfirmProvider>
   <RouterProvider router={router} /><Toaster position="bottom-right" toastOptions={{ style: { fontFamily: 'inherit', borderRadius: 10, borderColor: '#E7EDE8', color: '#17251B' } }} />

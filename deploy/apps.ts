@@ -1,0 +1,15 @@
+// Builds both Android apps for one environment and saves them in its database, where the QR codes find them:  npm run apps:upload dev | qa | prod
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { envFrom, root, settings } from './settings.ts';
+
+const env = envFrom(process.argv[2]);
+execFileSync(process.execPath, [join(root, 'android/build-apps.ts'), '--stage', env], { stdio: 'inherit' });
+Object.assign(process.env, settings(env));
+const { saveFile } = await import('../server/src/lib/storage.ts'), { pool } = await import('../server/src/db.ts');
+for (const [name, type] of [['customer.apk', 'application/vnd.android.package-archive'], ['provider.apk', 'application/vnd.android.package-archive'], ['apps.json', 'application/json']] as const) { // the list goes last, when both files are there
+  await saveFile(`apps/${name}`, type, readFileSync(join(root, 'server/apps', env, name)));
+}
+await pool.end();
+console.log(`${env}: both apps are ready to download`);

@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { join } from 'node:path';
 import type { Request, Response } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import multer from 'multer';
 import sharp from 'sharp';
+import { heavy } from '../lib/heavy.ts';
 import { z } from 'zod';
 import { endSession, loadUser, refreshSession, startSession, type AuthUser, type Site } from '../auth.ts';
 import { config } from '../config.ts';
@@ -13,7 +13,9 @@ import { email, optEmail, optUpload, password, phone, route, text, uuid } from '
 import { audit, notifyTeam } from '../lib/activity.ts';
 import { hashPassword, verifyPassword } from '../lib/crypto.ts';
 import { checkCode, consumeCode, sendCode } from '../lib/phone-codes.ts';
+import { challenge, credential, makePass, proof, verifyGoogle, whoIs, type GoogleUser } from '../lib/google.ts';
 import { getSettings } from '../lib/settings.ts';
+import { saveFile } from '../lib/storage.ts';
 
 const strict = rateLimit({ windowMs: 15 * 60_000, limit: 30, standardHeaders: 'draft-8', legacyHeaders: false, skipSuccessfulRequests: true, skip: () => config.isTest,
   message: { error: { code: 'rate_limited', message: 'Too many attempts. Please try again in a few minutes.' } } });
@@ -83,7 +85,7 @@ const registerProvider = (site?: Site) => async ({ body, req, res }: { body: z.i
   return tx(async (db) => {
     await consumeCode(verified, db);
     const known = await one('SELECT id, full_name FROM providers WHERE phone = $1 AND user_id IS NULL FOR UPDATE', [body.phone], db);
-    if (!known && !(await getSettings()).acceptNewProviders) throw forbidden('Mana Services is not accepting new providers right now');
+    if (!known && !(await getSettings()).acceptNewProviders) throw forbidden('Seva Connect is not accepting new providers right now');
     const u = await insert('users', { userType: 'provider', fullName: known?.full_name ?? body.fullName, phone: body.phone, phoneVerifiedAt: new Date(), email: body.email, passwordHash: await hashPassword(body.password), language: body.language }, db);
     if (known) await update('providers', known.id, { userId: u.id }, db);
     else {
@@ -107,15 +109,59 @@ for (const [path, type] of [['site', 'customer'], ['partner', 'provider']] as co
 route('post', '/auth/refresh', { tag: 'Auth', summary: 'Get a new access token' }, ({ req, res }) => { res.locals.ok = true; return refreshSession(req, res); });
 route('post', '/auth/logout', { tag: 'Auth', summary: 'End this session' }, async ({ req, res }) => { await endSession(req, res); });
 
+/* ---------- Google ---------- */
+route('post', '/auth/google', { tag: 'Auth', summary: 'Admin sign-in with Google. Only for people who already have an admin account.', use: [strict], body: z.object({ credential }) }, async ({ body, req, res }) => {
+  const g = await verifyGoogle(body.credential);
+  const u = await one(`SELECT * FROM users WHERE user_type = 'admin' AND lower(email) = $1`, [g.email]);
+  if (!u) throw forbidden('This Google account has no access. Ask a Super Admin to add your email.');
+  if (!u.is_active) throw forbidden('This account has been deactivated. Contact your administrator.');
+  res.locals.ok = true;
+  const tokens = await startSession(u, req, res);
+  await audit({ id: u.id, name: u.full_name } as AuthUser, 'login', 'user', u.id, 'Signed in with Google', undefined, pool, req.ip);
+  return tokens;
+});
+const joinCustomer = z.object({ proof, fullName: text(100, 'Name'), phone, locationId: uuid.nullish(), language: z.enum(['en', 'te', 'hi']).default('en') });
+const joinProvider = joinCustomer.extend({ experienceYears: z.number().int().min(0).max(70).default(0) });
+/**
+ * The phone number is typed, not proved, so it never opens an existing account or a profile that staff created.
+ * Emails on phone accounts were typed too. So a match there is not a link either, and this account is kept without the email.
+ */
+async function join(type: 'customer' | 'provider', g: GoogleUser, body: z.infer<typeof joinProvider>, req: Request, res: Response) {
+  return tx(async (db) => {
+    const table = `${type}s`;
+    if (type === 'provider' && !(await getSettings()).acceptNewProviders) throw forbidden('Seva Connect is not accepting new providers right now');
+    if (await one(`SELECT 1 FROM users WHERE user_type = $1 AND phone = $2`, [type, body.phone], db)) throw invalid('phone', 'An account with this phone number already exists');
+    if (await one(`SELECT 1 FROM ${table} WHERE phone = $1`, [body.phone], db)) throw invalid('phone', 'Our office already has this number. Please call us and we will connect your account.');
+    const taken = await one(`SELECT 1 FROM users WHERE user_type = $1 AND lower(email) = $2`, [type, g.email], db), email = taken ? null : g.email;
+    const u = await insert('users', { userType: type, googleSub: g.sub, fullName: body.fullName, phone: body.phone, email, language: body.language }, db);
+    const p = await insert(table, { userId: u.id, fullName: body.fullName, phone: body.phone, email, locationId: body.locationId, ...(type === 'provider' ? { experienceYears: body.experienceYears } : {}) }, db);
+    if (type === 'provider') await notifyTeam('providers.approve', { type: 'provider', title: 'New provider application', body: `${body.fullName} is waiting for approval`, link: `/providers/${p.id}` }, db);
+    return startSession(u, req, res, db, type);
+  });
+}
+for (const [path, type] of [['site', 'customer'], ['partner', 'provider']] as const) {
+  route('post', `/auth/${path}/google`, { tag: 'Auth', summary: `Sign-in with Google on the ${type} website. Answers \`needsPhone\` when there is no account yet.`, use: [strict], body: z.object({ proof }) }, async ({ body, req, res }) => {
+    const g = await whoIs(type, body.proof);
+    const u = await one('SELECT * FROM users WHERE user_type = $1 AND google_sub = $2', [type, g.sub]);
+    res.locals.ok = true;
+    if (!u) return { needsPhone: true, name: g.name, email: g.email };
+    if (!u.is_active) throw forbidden('This account has been deactivated. Contact your administrator.');
+    return startSession(u, req, res, pool, type);
+  });
+  route('post', `/auth/${path}/google/join`, { tag: 'Auth', summary: `Create a ${type} account with Google`, use: [strict, signUps], body: type === 'customer' ? joinCustomer : joinProvider }, async ({ body, req, res }) => join(type, await whoIs(type, body.proof), body as z.infer<typeof joinProvider>, req, res));
+  route('post', `/auth/${path}/google/pass`, { tag: 'Auth', summary: 'Carry a Google sign-in from the phone\'s browser to our Android app', use: [strict], body: z.object({ credential, challenge }) }, async ({ body, res }) => { res.locals.ok = true; return { pass: await makePass(type, body.credential, body.challenge) }; });
+}
+
 /* ---------- own account (admin) ---------- */
 route('get', '/admin/me', { tag: 'Account', summary: 'Signed-in admin', auth: 'admin' }, ({ user }) => me(user));
 route('patch', '/admin/me', { tag: 'Account', summary: 'Update own profile', auth: 'admin', body: z.object({ fullName: text(100, 'Name').optional(), phone: z.union([z.literal('').transform(() => null), phone]).optional(), avatarUrl: optUpload, language: z.string().max(3).optional() }) }, async ({ body, user }) => {
   await update('users', user.id, body);
   return me((await loadUser(user.id, user.sessionId))!);
 });
-for (const type of ['admin', 'customer', 'provider'] as const) route('post', `/${type}/me/password`, { tag: type === 'admin' ? 'Account' : type === 'customer' ? 'Customer app' : 'Provider app', summary: 'Change own password', auth: type, use: [strict], body: z.object({ currentPassword: z.string().min(1, 'Enter your current password'), newPassword: password }) }, async ({ body, user, req }) => {
+for (const type of ['admin', 'customer', 'provider'] as const) route('post', `/${type}/me/password`, { tag: type === 'admin' ? 'Account' : type === 'customer' ? 'Customer app' : 'Provider app', summary: 'Change own password', auth: type, use: [strict], body: z.object({ currentPassword: z.string().max(128).default(''), newPassword: password }) }, async ({ body, user, req }) => {
   const u = await one('SELECT password_hash FROM users WHERE id = $1', [user.id]);
-  if (!(await verifyPassword(u!.password_hash, body.currentPassword))) throw invalid('currentPassword', 'That is not your current password');
+  // Someone who joined with Google has no password yet, and may set a first one.
+  if (u!.password_hash && !(await verifyPassword(u!.password_hash, body.currentPassword))) throw invalid('currentPassword', 'That is not your current password');
   await update('users', user.id, { passwordHash: await hashPassword(body.newPassword) });
   await pool.query('UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND id <> $2 AND revoked_at IS NULL', [user.id, user.sessionId]);
   if (type === 'admin') await audit(user, 'password_change', 'user', user.id, 'Changed their password', undefined, pool, req.ip);
@@ -127,21 +173,27 @@ route('delete', '/admin/me/sessions/:id', { tag: 'Account', summary: 'Sign out a
 });
 
 /* ---------- uploads ---------- */
+sharp.cache(false); sharp.concurrency(1); // small server
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 8 * 1024 * 1024, files: 1 } }).single('file');
 route('post', '/admin/uploads', { tag: 'Uploads', summary: 'Upload an image (multipart field `file`: JPEG, PNG or WebP up to 8 MB)', auth: 'admin' }, async ({ req, res, user }) => {
   // Parsed only after authentication, so anonymous callers cannot make the server buffer files.
   await new Promise<void>((ok, fail) => upload(req, res, (e: unknown) => (e ? fail(e) : ok())));
   if (![...user.permissions].some((p) => p.endsWith('.manage'))) throw forbidden();
   if (!req.file) throw badRequest('Choose an image to upload');
-  const name = `${randomUUID()}.webp`;
+  let image: Buffer;
   try {
-    const img = sharp(req.file.buffer, { limitInputPixels: 50_000_000 });
-    const meta = await img.metadata(); // reads the real content, not the file name
-    if (!['jpeg', 'png', 'webp'].includes(meta.format ?? '')) throw new Error('format');
-    // Re-encoding strips embedded scripts and private EXIF data such as GPS position.
-    await img.rotate().resize(1600, 1600, { fit: 'inside', withoutEnlargement: true }).webp({ quality: 82 }).toFile(join(config.uploadDir, name));
+    const { buffer } = req.file;
+    image = await heavy(async () => {
+      const img = sharp(buffer, { limitInputPixels: 50_000_000 });
+      const meta = await img.metadata(); // reads the real content, not the file name
+      if (!['jpeg', 'png', 'webp'].includes(meta.format ?? '')) throw new Error('format');
+      // Re-encoding strips embedded scripts and private EXIF data such as GPS position.
+      return img.rotate().resize(1280, 1280, { fit: 'inside', withoutEnlargement: true }).webp({ quality: 78 }).toBuffer();
+    });
   } catch {
     throw badRequest('That file is not a JPEG, PNG or WebP image');
   }
+  const name = `${randomUUID()}.webp`;
+  await saveFile(name, 'image/webp', image);
   return { url: `/uploads/${name}` };
 });

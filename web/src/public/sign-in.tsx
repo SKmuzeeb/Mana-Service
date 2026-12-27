@@ -11,8 +11,9 @@ import { useApiForm } from '@/lib/hooks';
 import { useT } from '@/lib/i18n';
 import { phoneText } from '@/lib/utils';
 import { bare, CodeStep, usePhoneCode } from './code-step';
+import { GoogleSignIn, NewcomerForm, useGoogle } from './google';
 import { safeNext, useSession } from './session';
-import { useTitle } from './shell';
+import { useConfig, useTitle } from './shell';
 
 /** Accepts what people type: spaces, +91 or a leading 0. The API applies the same rule. */
 export const phone = z.string().refine((s) => /^[6-9]\d{9}$/.test(bare(s)), 'Enter a 10-digit Indian mobile number');
@@ -41,12 +42,13 @@ export const PhoneField = () => { const t = useT(); return <FormField name="phon
 export const NewPasswordField = ({ label }: { label: string }) => { const t = useT(); return <FormField name="password" label={label} required hint={t('At least 10 characters, with a letter and a number.')}>{(f, a) => <PasswordInput {...a} {...f} autoComplete="new-password" />}</FormField>; };
 
 export function SignInPage({ intro }: { intro?: string }) {
-  const t = useT(), { signIn } = useSession(), next = useNext(), s = useStep();
+  const t = useT(), { signIn } = useSession(), next = useNext(), s = useStep(), c = useConfig(), g = useGoogle(s);
   const { form, onSubmit, pending } = useApiForm<{ phone: string; password: string }>(z.object({ phone, password: z.string().min(1, 'Enter your password') }), { phone: '', password: '' }, (v) => s.run(async () => { await signIn(v.phone, v.password); next(); }));
+  if (g.newcomer) return <NewcomerForm google={g} step={s} />;
   return <Frame title={t('Sign in')} intro={t(intro ?? 'Use the mobile number you signed up with.')} error={s.error} foot={<>{t('New here?')} <Go to="/sign-up">{t('Create an account')}</Go></>}>
-    <FormProvider {...form}><form onSubmit={onSubmit} noValidate className="space-y-4"><PhoneField />
+    <GoogleSignIn google={g} or /><FormProvider {...form}><form onSubmit={onSubmit} noValidate className="space-y-4"><PhoneField />
       <FormField name="password" label={t('Password')} required>{(f, a) => <PasswordInput {...a} {...f} autoComplete="current-password" />}</FormField>
-      <p className="text-right text-sm"><Go to="/reset-password">{t('Forgot your password?')}</Go></p>
+      {c?.smsCodes !== false && <p className="text-right text-sm"><Go to="/reset-password">{t('Forgot your password?')}</Go></p>}
       <Button type="submit" size="lg" className="w-full" loading={pending}>{t('Sign in')}</Button></form></FormProvider></Frame>;
 }
 

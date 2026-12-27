@@ -102,7 +102,7 @@ export async function createBooking(db: Db, n: NewBooking, actor: Actor) {
   }
   if (n.locationId) {
     const l = await one(`SELECT NOT EXISTS (SELECT 1 FROM locations up WHERE up.id = ANY(l.path) AND NOT up.is_active) live, $2 OR EXISTS (SELECT 1 FROM service_locations sl WHERE sl.service_id = $3 AND sl.location_id = ANY(l.path)) covered FROM locations l WHERE l.id = $1`, [n.locationId, s.all_locations, s.id], db);
-    if (!l?.live) throw invalid('locationId', 'Mana Services does not operate in this location yet');
+    if (!l?.live) throw invalid('locationId', 'Seva Connect does not operate in this location yet');
     if (!l.covered) throw invalid('locationId', 'This service is not offered in this location');
   }
   const price = actor.type === 'admin' && n.price != null ? n.price : quote(s.pricing, n.hours);

@@ -5,14 +5,17 @@ import { api, refresh, setAuthPath, setToken, whenSignedOut } from '@/lib/api';
 export type Audience = 'customer' | 'provider';
 const AUTH = { customer: '/auth/site', provider: '/auth/partner' };
 /** Only says that a session may exist, so visitors who never signed in do not trigger a failing request. The session itself is an httpOnly cookie. */
-const HINT = 'mana-signed-in';
-export interface Person { id: string; fullName: string; phone: string }
+const hint = (a: Audience) => `mana-signed-in-${a}`;
+export interface Person { id: string; fullName: string; phone: string; hasPassword?: boolean }
 export interface SignUp { fullName: string; phone: string; email: string; password: string; code: string; locationId?: string | null; language: string; experienceYears?: number }
-interface Session<Me> { audience: Audience; user: Me | null; ready: boolean; signIn: (phone: string, password: string) => Promise<void>; signUp: (s: SignUp) => Promise<void>; signOut: () => Promise<void>; setUser: (u: Me) => void }
+/** What Google gave us: its token, or the pass an Android app got back from the phone's browser. */
+export type Proof = { credential: string } | { pass: string; secret: string };
+export interface Newcomer { needsPhone: true; name: string; email: string }
+interface Session<Me> { audience: Audience; user: Me | null; ready: boolean; signIn: (phone: string, password: string) => Promise<void>; signUp: (s: SignUp) => Promise<void>; google: (proof: Proof) => Promise<Newcomer | null>; joinWithGoogle: (proof: Proof, s: Omit<SignUp, 'password' | 'code' | 'email'>) => Promise<void>; authPath: string; signOut: () => Promise<void>; setUser: (u: Me) => void }
 const Ctx = createContext<Session<any>>(null!);
 
 export function SessionProvider({ audience, children }: { audience: Audience; children: ReactNode }) {
-  const cache = useQueryClient(), path = AUTH[audience];
+  const cache = useQueryClient(), path = AUTH[audience], HINT = hint(audience);
   const [user, setUser] = useState<Person | null>(null);
   const [ready, setReady] = useState(() => { setAuthPath(path); return !localStorage.getItem(HINT); });
   const clear = useCallback(() => { localStorage.removeItem(HINT); setToken(null); setUser(null); cache.removeQueries({ predicate: (q) => String(q.queryKey[0]).startsWith(`/${audience}`) }); }, [cache, audience]);
@@ -27,6 +30,9 @@ export function SessionProvider({ audience, children }: { audience: Audience; ch
     audience, user, ready, setUser,
     signIn: async (phone, password) => start((await api.post(`${path}/login`, { phone, password })).accessToken),
     signUp: async (s) => start((await api.post(`${path}/register`, s)).accessToken),
+    authPath: path,
+    google: async (proof) => { const r = await api.post<Newcomer | { accessToken: string }>(`${path}/google`, { proof }); if ('needsPhone' in r) return r; await start(r.accessToken); return null; },
+    joinWithGoogle: async (proof, s) => start((await api.post(`${path}/google/join`, { proof, ...s })).accessToken),
     signOut: async () => { await api.post(`${path}/logout`).catch(() => {}); clear(); },
   }), [audience, path, user, ready, start, clear]);
   return <Ctx value={value}>{children}</Ctx>;
