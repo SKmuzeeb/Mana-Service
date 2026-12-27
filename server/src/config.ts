@@ -22,6 +22,13 @@ const parsed = z.object({
   SMS_DAILY_LIMIT: z.coerce.number().int().min(1).default(500),
   MSG91_AUTH_KEY: z.string().default(''),
   MSG91_TEMPLATE_ID: z.string().default(''),
+  /** How a code for a forgotten password travels. Empty: the way of SMS_PROVIDER, and without that people call the office. Signing up never uses this. */
+  RESET_CODES: z.enum(['', 'console', 'whatsapp']).default(''),
+  /** WhatsApp Cloud API of Meta: the id of the sending number, a permanent token, and the approved "Authentication" template. */
+  WHATSAPP_PHONE_ID: z.string().regex(/^\d*$/, 'must be the number id from Meta, digits only').default(''),
+  WHATSAPP_TOKEN: z.string().default(''),
+  WHATSAPP_TEMPLATE: z.string().default('password_code'),
+  WHATSAPP_LANGUAGE: z.string().default('en'),
   GOOGLE_CLIENT_ID: z.string().default(''),
   /** Online payments. Without both keys, customers simply do not see the pay button. */
   CASHFREE_APP_ID: z.string().default(''),
@@ -43,6 +50,8 @@ const parsed = z.object({
   SEED_ADMIN_PASSWORD: z.string().default(''),
 }).transform((e) => ({ ...e, APP_ENV: e.APP_ENV || (e.NODE_ENV === 'production' ? 'prod' as const : 'local' as const) })).superRefine((e, c) => {
   if (e.APP_ENV === 'prod' && e.SMS_PROVIDER === 'console') c.addIssue({ code: 'custom', path: ['SMS_PROVIDER'], message: 'must not be console in production, because it shows codes to anyone' });
+  if (e.APP_ENV === 'prod' && e.RESET_CODES === 'console') c.addIssue({ code: 'custom', path: ['RESET_CODES'], message: 'must not be console in production, because anyone could then open any account' });
+  if (e.RESET_CODES === 'whatsapp') for (const k of ['WHATSAPP_PHONE_ID', 'WHATSAPP_TOKEN'] as const) if (!e[k]) c.addIssue({ code: 'custom', path: [k], message: 'is required when RESET_CODES is whatsapp' });
   if (e.APP_ENV === 'prod' && !e.SMS_PROVIDER && !e.GOOGLE_CLIENT_ID) c.addIssue({ code: 'custom', path: ['SMS_PROVIDER'], message: 'or GOOGLE_CLIENT_ID is needed in production, because sign-up depends on one of them' });
   if (e.CASHFREE_APP_ID && (e.CASHFREE_ENV === 'production') !== (e.APP_ENV === 'prod')) c.addIssue({ code: 'custom', path: ['CASHFREE_ENV'], message: 'must be production in prod and sandbox everywhere else, so test money never counts as real and tests never charge anyone' });
   if (e.SMS_PROVIDER === 'msg91') for (const k of ['MSG91_AUTH_KEY', 'MSG91_TEMPLATE_ID'] as const) if (!e[k]) c.addIssue({ code: 'custom', path: [k], message: 'is required when SMS_PROVIDER is msg91' });

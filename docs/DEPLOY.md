@@ -78,11 +78,23 @@ Catalyst console > Connect > AppSail > the service > Logs. `"level":50` or more 
 | Aiven PostgreSQL | May be switched off when unused | `keep-awake.yml` visits production once a day. It runs only after the code is on GitHub's main branch |
 | GitHub Actions | Free for public repositories | |
 | Google sign-in | Free for name and email only | |
-| SMS | **None in production.** dev and QA show the code on the page and send nothing | Set `SMS_PROVIDER=msg91` with its key and template once there is a paid MSG91 account with DLT registration. `SMS_DAILY_LIMIT` caps it at 500 a day |
+| Password codes | **None sent in production until WhatsApp is set up** (below); people call the office. dev and QA show the code on the page and send nothing | Meta charges for each delivered WhatsApp code. For SMS instead, set `SMS_PROVIDER=msg91` with its key and template once there is a paid MSG91 account with DLT registration. `SMS_DAILY_LIMIT` caps it at 500 a day |
 
 A site that is busy all day runs about 720 hours a month: roughly **$14 a month**. Zoho also has a one-time credit for new customers; whether this account can claim it is shown in its billing page.
 
 Photos and the Android apps are kept in the database, so they count towards its size. A photo takes about 0.1 to 0.3 MB.
+
+## Password codes on WhatsApp
+
+Codes go straight through Meta's WhatsApp Cloud API. The owner of the business does steps 1 to 5 once:
+
+1. At https://developers.facebook.com/apps create an app with the use case "Connect with customers through WhatsApp".
+2. Add a phone number that is not on WhatsApp, and register it.
+3. Add a way to pay in the Billing Hub, with INR as the currency. Meta stops messages from accounts in India in other currencies from 1 January 2027.
+4. In WhatsApp Manager create a template: category **Authentication**, type **Copy code**, name `password_code`, language English. Wait until it is approved.
+5. In Business Settings > System users, make a token for the app with `whatsapp_business_messaging`. Choose no expiry if Meta offers it: when a token expires, codes stop.
+
+Then put `RESET_CODES` (`whatsapp`), `WHATSAPP_PHONE_ID` (the *Phone number ID*, not the number itself) and `WHATSAPP_TOKEN` into `deploy/private/prod.json` and the `APP_SETTINGS` secret, and release. `WHATSAPP_LANGUAGE` is `en`; if the template was made in English (US), use `en_US`. If a code cannot be sent, the log says why ("WhatsApp answered ..."); the page never does, because that would show who has an account. `SMS_DAILY_LIMIT` caps codes of both kinds.
 
 ## Online payments (Cashfree)
 

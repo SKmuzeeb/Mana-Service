@@ -50,7 +50,7 @@ route('post', '/auth/mobile/login', { tag: 'Auth', summary: 'Customer or provide
 
 const code = z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code');
 const appUser = z.enum(['customer', 'provider']);
-route('post', '/auth/code', { tag: 'Auth', summary: 'Send a 6-digit code by SMS, before registering or resetting a password', use: [codes], body: z.object({ type: appUser.default('customer'), phone, purpose: z.enum(['register', 'reset']) }) },
+route('post', '/auth/code', { tag: 'Auth', summary: 'Send a 6-digit code by SMS or WhatsApp, before registering or resetting a password', use: [codes], body: z.object({ type: appUser.default('customer'), phone, purpose: z.enum(['register', 'reset']) }) },
   async ({ body, res }) => { res.locals.ok = true; return sendCode(body.type, body.phone, body.purpose); });
 route('post', '/auth/password/reset', { tag: 'Auth', summary: 'Set a new password with a code. Signs out every device.', use: [strict], body: z.object({ type: appUser.default('customer'), phone, code, newPassword: password }) }, async ({ body }) => {
   const id = await checkCode(body.type, body.phone, 'reset', body.code);
