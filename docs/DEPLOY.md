@@ -10,10 +10,10 @@ Checked on 27 December 2026.
 | **QA** | https://seva-qa-50049500788.development.catalystappsail.in | [/work](https://seva-qa-50049500788.development.catalystappsail.in/work) | [/admin](https://seva-qa-50049500788.development.catalystappsail.in/admin) |
 | **production** | https://seva-50049500788.development.catalystappsail.in | [/work](https://seva-50049500788.development.catalystappsail.in/work) | [/admin](https://seva-50049500788.development.catalystappsail.in/admin) |
 
-All three run in the Zoho Catalyst project **Connect**, each as its own AppSail service: `seva-dev`, `seva-qa` and `seva`. Production also has a shorter address, https://seva-50049500788.catalystappsail.in (with `/work` and `/admin`). Both use the same production database and accounts. The difference is how they are updated:
+All three run in the Zoho Catalyst project **Connect**, each as its own AppSail service: `seva-dev`, `seva-qa` and `seva`. Production also has our own address, **https://homiwell.techenzo.com** (with `/work` and `/admin`), which is the one to give to people. Both use the same production database and accounts. The difference is how they are updated:
 
 - The address with `development` is updated by every production release.
-- The short one is a copy in Catalyst Production and changes only when you promote it: Catalyst console > Settings > Environments > Deployments > Create Deployment > Generate Diff > Initiate Deployment. Do this after each production release, so it does not fall behind the database.
+- homiwell.techenzo.com is a copy in Catalyst Production and changes only when you promote it: Catalyst console > Settings > Environments > Deployments > Create Deployment > Generate Diff > Initiate Deployment. Do this after each production release, so it does not fall behind the database.
 
 Promoting copies the app, but not its variables or a changed start command. The settings are packed inside the app for that reason. The start command must be `node start.mjs` (AppSail > seva > Configuration, on the Production side). Promoting also copies `seva-dev` and `seva-qa`; those copies are not used and are not set up to run.
 
@@ -53,6 +53,10 @@ Set up once:
 
     npm run apps:upload prod      # builds both apps for that environment and puts them behind the QR codes in Admin > Mobile apps
     npm run apps:store prod       # makes the files for Google Play
+
+Download pages: https://homiwell.techenzo.com/app (customers) and https://homiwell.techenzo.com/work/app (providers). dev and QA have the same two pages, `/app` and `/work/app`, on their own addresses.
+
+Commit and push `mobile/` and `shared/` first: the build waits for the "App code" run on GitHub. Keep each app under about 30 MB, because Catalyst sends an empty file above that.
 
 dev, QA and production apps share one app identity, so a phone holds one of them at a time.
 

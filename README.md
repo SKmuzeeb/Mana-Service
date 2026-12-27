@@ -44,8 +44,8 @@ npm run apps
 
 This builds the websites and both apps, and puts the apps where the API serves them. The QR codes are in the admin portal under **Mobile apps** (http://localhost:5173/apps). A code opens the "Get the app" page, which has the download button.
 
-- Test phones must be on the same Wi-Fi as this computer. They use ports 4001 (customers) and 4002 (providers), which serve the built websites, so run `npm run apps` or `npm run build` after changing a website.
-- If this computer's Wi-Fi address changes, run `npm run apps` again and scan the new code. In an installed test app, you can also type the new address on the "Cannot connect" page.
+- Test phones must be on the same Wi-Fi as this computer. They use ports 4001 (customers) and 4002 (providers), which also serve the API.
+- If this computer's Wi-Fi address changes, run `npm run apps` again and scan the new code.
 - **Back up `android/signing/`.** It holds the signing key and is not in git. Without it, installed apps can never be updated.
 
 To go live, put the websites on public https addresses, set `SITE_URL` and `PROVIDER_URL` in `server/.env`, and run `npm run apps` again. For Google Play, run `npm run apps:store`, upload both bundles from your Play Console account, then paste the store links into **Mobile apps**. The app IDs `com.manaservices.app` and `com.manaservices.provider` cannot change after publishing.
