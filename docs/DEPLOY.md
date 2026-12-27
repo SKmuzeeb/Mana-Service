@@ -36,9 +36,9 @@ Nothing deploys when a test fails. A pull request into `qa` must come from `dev`
 
 Set up once:
 
-1. Run `catalyst token:generate`. Save the token as the repository secret `CATALYST_TOKEN`.
+1. Run `catalyst token:generate` to get a token for step 3.
 2. Make the GitHub environments `dev`, `qa` and `prod`. Limit each to the branch of the same name.
-3. In each, save the whole of `deploy/private/<env>.json` as the secret `APP_SETTINGS`.
+3. In each, save the token as the secret `CATALYST_TOKEN` and the whole of `deploy/private/<env>.json` as the secret `APP_SETTINGS`.
 
 ## Settings
 
