@@ -60,6 +60,8 @@ Commit and push `mobile/` and `shared/` first: the build waits for the "App code
 
 dev, QA and production apps share one app identity, so a phone holds one of them at a time.
 
+An installed app compares its build with the newest upload each time it opens, and shows **Update available**. **Update** downloads the new version inside the app and opens Android's install screen, which ends with **Open**. So `npm run apps:upload prod` is all it takes to offer an update. Copies from Google Play are updated by Google Play.
+
 ## Google sign-in
 
 In Google Cloud Console, open the web client in `GOOGLE_CLIENT_ID` and add all four addresses (dev, QA and both for production) under **Authorized JavaScript origins**, without a slash at the end. Until then the Google button shows an error.

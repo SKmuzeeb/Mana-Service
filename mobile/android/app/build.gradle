@@ -30,6 +30,10 @@ android {
         [FCM_PROJECT: 'fcmProject', FCM_API_KEY: 'fcmApiKey', FCM_SENDER: 'fcmSender'].each { k, v -> buildConfigField 'String', k, "\"${given(v, '')}\"" }
     }
     buildFeatures { buildConfig true }
+    // Google Play updates its own copies and does not allow an app to do it, so only our own downloads may ask to install.
+    def store = given('store', '') == 'yes'
+    defaultConfig { buildConfigField 'boolean', 'STORE', "$store" }
+    if (!store) sourceSets { release.manifest.srcFile 'src/direct/AndroidManifest.xml'; debug.manifest.srcFile 'src/direct/AndroidManifest.xml' }
     packaging { jniLibs { useLegacyPackaging true } } // half the download; our hosting cannot send files over about 30 MB
     flavorDimensions 'audience'
     productFlavors {

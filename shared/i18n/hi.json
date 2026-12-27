@@ -888,5 +888,11 @@
  "This is needed to sign in, so it cannot be empty": "साइन इन के लिए यह ज़रूरी है, इसे खाली नहीं छोड़ सकते",
  "Enter your email address, or your 10-digit mobile number": "अपना ईमेल पता या 10 अंकों का मोबाइल नंबर लिखें",
  "You already have an account with this email. Please sign in with your password. If you forgot it, call our office.": "इस ईमेल से आपका खाता पहले से है। अपने पासवर्ड से साइन इन करें। भूल गए हों तो हमारे ऑफ़िस को कॉल करें।",
- "We need your number while you have an open booking. You can change it, but not remove it.": "जब तक आपकी बुकिंग चालू है, हमें आपका नंबर चाहिए। आप इसे बदल सकते हैं, हटा नहीं सकते।"
+ "We need your number while you have an open booking. You can change it, but not remove it.": "जब तक आपकी बुकिंग चालू है, हमें आपका नंबर चाहिए। आप इसे बदल सकते हैं, हटा नहीं सकते।",
+ "Update available": "अपडेट उपलब्ध है",
+ "Later": "बाद में",
+ "Downloading": "डाउनलोड हो रहा है",
+ "A new version of Homiwell is ready. You stay signed in.": "Homiwell का नया वर्शन तैयार है। आप साइन इन ही रहेंगे।",
+ "Your phone asks before it installs. The first time, turn on “Allow from this source”. At the end, tap Open.": "इंस्टॉल करने से पहले आपका फ़ोन पूछेगा। पहली बार “Allow from this source” चालू करें। अंत में Open दबाएँ।",
+ "The update could not be downloaded. Please check your internet and try again.": "अपडेट डाउनलोड नहीं हो सका। अपना इंटरनेट देखें और फिर कोशिश करें।"
 }
