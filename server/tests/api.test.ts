@@ -528,6 +528,14 @@ describe('Google sign-in', () => {
     expect((await post('site/google/join', { proof, fullName: 'V', phone: '9876500003' })).status).toBe(422);
     expect((await post('site/google/join', { proof, fullName: 'V', phone: '9876500004' })).status).toBe(201);
   });
+  it('signs the phone apps in with Google and gives them their own tokens', async () => {
+    const proof = { credential: token('m1', 'mobile@gmail.test') };
+    expect(ok(await post('mobile/google', { type: 'customer', proof }))).toMatchObject({ needsPhone: true, email: 'mobile@gmail.test' });
+    expect(ok(await post('mobile/google/join', { type: 'customer', proof, fullName: 'Mo', phone: '9876500021' }), 201)).toMatchObject({ accessToken: expect.any(String), refreshToken: expect.any(String) });
+    const again = ok(await post('mobile/google', { type: 'customer', proof })); expect(again.refreshToken).toBeTruthy();
+    expect(ok(await client(again.accessToken).get('/customer/me')).phone).toBe('9876500021');
+    expect((await post('mobile/google', { type: 'admin', proof })).status).toBe(422);
+  });
   it('carries a sign-in to the Android app only with its secret', async () => {
     const secret = 's'.repeat(64), challenge = createHash('sha256').update(secret).digest('hex');
     const { pass } = ok(await post('partner/google/pass', { credential: token('p1', 'ravi@gmail.test'), challenge }));
@@ -616,6 +624,36 @@ describe('ringing jobs', () => {
     expect(calls()).toHaveLength(3); expect(calls().map((p) => p.userId)).not.toContain(people[won]!.user);
     ok(await guest.post(`/customer/bookings/${id}/cancel`, { reason: 'Changed my mind' }), 204);
     pushed.length = 0; await ringJobs(); expect(calls().map((p) => p.data.type)).toEqual(['stop', 'stop', 'stop']);
+  });
+  it('rings someone who chose no areas but lives close by, and nobody far away', async () => {
+    const made: { id: string; user: string }[] = [];
+    for (const [phone, locationId] of [['9810000011', near.id], ['9810000012', far.id]]) {
+      const app = await app_('provider', phone!), me = ok(await app.get('/provider/me'));
+      ok(await root.put(`/admin/providers/${me.id}/services`, { serviceIds: [work.id] })); ok(await root.post(`/admin/providers/${me.id}/status`, { status: 'approved' })); ok(await app.patch('/provider/me', { locationId }));
+      made.push({ id: me.id, user: me.userId });
+    }
+    const [close, away] = made;
+    await pool.query(`UPDATE providers SET status = 'inactive' WHERE id = ANY($1)`, [people.map((p) => p.id)]);
+    pushed.length = 0; const id = await book(0, soon()); await ringJobs();
+    expect(calls().map((p) => p.userId)).toEqual([close!.user]);
+    ok(await guest.post(`/customer/bookings/${id}/cancel`, { reason: 'Test' }), 204); await ringJobs();
+    await pool.query(`UPDATE providers SET status = 'inactive' WHERE id = ANY($1)`, [[close!.id, away!.id]]);
+    await pool.query(`UPDATE providers SET status = 'approved' WHERE id = ANY($1)`, [people.map((p) => p.id)]);
+  });
+  it('makes one booking when the button is tapped twice', async () => {
+    const [a, b] = await Promise.all([book(3), book(3)]);
+    expect(a).toBe(b); expect(await book(3, '11:00')).not.toBe(a);
+    ok(await guest.post(`/customer/bookings/${a}/cancel`, { reason: 'Test' }), 204);
+    expect(await book(3)).not.toBe(a); // a cancelled one does not count
+    await pool.query('UPDATE bookings SET rings = false');
+  });
+  it('saves a provider\'s whole list of services at once', async () => {
+    const app = await app_('provider', '9810000021'), other = ok(await manager.post('/admin/services', service(category, { translations: { en: { name: 'Lamp repair', shortDescription: 'Lamps', description: 'Lamps.' } } })), 201);
+    const mine = async () => ok(await app.get('/provider/me')).services.map((s: any) => [s.id, s.status]);
+    expect(ok(await app.put('/provider/services', { serviceIds: [work.id, other.id] }))).toMatchObject({ added: 2, waiting: 2 });
+    expect(ok(await app.put('/provider/services', { serviceIds: [work.id, other.id] })).added).toBe(0);
+    ok(await app.put('/provider/services', { serviceIds: [other.id] })); expect(await mine()).toEqual([[other.id, 'pending']]);
+    ok(await app.put('/provider/services', { serviceIds: ['00000000-0000-4000-8000-000000000000'] })); expect(await mine()).toEqual([]); // one that is gone is left out
   });
   it('answers from the lock screen only with the right key, and tells the office when everyone says no', async () => {
     await pool.query(`UPDATE providers SET status = 'inactive' WHERE id = ANY($1)`, [people.slice(2).map((p) => p.id)]);

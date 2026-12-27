@@ -36,7 +36,7 @@ If staff already added a customer with the same number, the new account takes ov
 
 ## Android apps
 
-Two apps open the websites: **Homiwell** for customers and **Homiwell Provider** for providers. They need the Android SDK (`C:\Android\Sdk`, or set `ANDROID_HOME`) and JDK 21.
+Two React Native apps in `mobile/`: **Homiwell** for customers and **Homiwell Provider** for providers. They need the Android SDK (`C:\Android\Sdk`, or set `ANDROID_HOME`) and JDK 21, and `npm ci` once inside `mobile/`. GitHub ("App code") prepares their code for release after every push to `main`.
 
 ```
 npm run apps

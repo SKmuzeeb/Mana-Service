@@ -1,0 +1,125 @@
+import { useNavigation } from '@react-navigation/native';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ActivityIndicator, Animated, Image, KeyboardAvoidingView, Modal, Pressable, RefreshControl, ScrollView, Text, TextInput, View, type StyleProp, type TextInputProps, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { pic } from '../lib/api';
+import { label } from '../lib/format';
+import { useI18n, useT } from '../lib/i18n';
+import { ArrowLeft, ArrowRight, Check, ChevronDown, Eye, EyeOff, Star, StarFull, WifiOff, X, type Icon } from './icons';
+import { pictureFor } from './pictures';
+import { C, font, MONO, R, row, shadow, SIZE, type Weight } from './theme';
+
+export function T({ s = 'body', w = 'regular', color = C.ink, center, mono, style, ...p }: TextProps & { s?: keyof typeof SIZE; w?: Weight; color?: string; center?: boolean; mono?: boolean }) {
+  const { lang } = useI18n(), [fontSize, lineHeight] = SIZE[s][w === 'semi' || w === 'bold' ? 1 : 0];
+  return <Text maxFontSizeMultiplier={1.4} {...p} style={[{ fontSize, lineHeight: lang === 'en' ? lineHeight : Math.round(lineHeight * 1.18), color, letterSpacing: lang !== 'en' ? 0 : fontSize >= 20 ? -0.25 : w === 'semi' && fontSize < 15 ? 0.2 : 0 }, center && { textAlign: 'center' }, mono ? { fontFamily: MONO, letterSpacing: 0 } : font(w, lang), style]} />;
+}
+const press = ({ pressed }: { pressed: boolean }) => pressed && { opacity: 0.75 };
+/** The hairline that goes around every white box. */
+export const edge: ViewStyle = { borderWidth: 1, borderColor: C.line };
+
+type Kind = 'main' | 'soft' | 'line' | 'bad' | 'gold' | 'plain';
+const LOOK: Record<Kind, [string, string, string?]> = { main: [C.navy, C.white], soft: [C.sand, C.goldInk, '#EADBCA'], line: [C.white, C.navy, C.line], bad: [C.white, C.bad, C.badLine], gold: [C.gold, C.goldInk], plain: ['transparent', C.soft] };
+/** `next` adds the arrow of a step that leads on. */
+export function Button({ children, onPress, kind = 'main', icon: I, busy, disabled, small, next, style, lead }: { children: string; onPress: () => void; kind?: Kind; icon?: Icon; lead?: ReactNode; busy?: boolean; disabled?: boolean; small?: boolean; next?: boolean; style?: StyleProp<ViewStyle> }) {
+  const [bg, fg, line] = LOOK[kind], off = disabled || busy;
+  return <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!off, busy: !!busy }} disabled={off} onPress={onPress} android_ripple={{ color: kind === 'main' ? 'rgba(255,255,255,0.14)' : 'rgba(15,30,58,0.07)' }}
+    style={[row, { minHeight: small ? 44 : 50, justifyContent: 'center', gap: 8, paddingHorizontal: small ? 14 : 20, paddingVertical: 8, borderRadius: small ? R.s : R.m, backgroundColor: bg, borderWidth: line ? 1 : 0, borderColor: line, overflow: 'hidden', opacity: disabled && !busy ? 0.45 : 1 }, style]}>
+    {busy ? <ActivityIndicator color={fg} /> : lead ?? (I && <I size={small ? 18 : 20} color={fg} />)}<T s={small ? 'small' : 'body'} w="semi" color={fg} center style={{ flexShrink: 1 }}>{children}</T>{next && !busy && <ArrowRight size={18} color={fg} />}
+  </Pressable>;
+}
+export const IconButton = ({ icon: I, label: name, onPress, color = C.ink, bg = C.low, dot, size = 44, disabled }: { icon: Icon; label: string; onPress: () => void; color?: string; bg?: string; dot?: boolean; size?: number; disabled?: boolean }) =>
+  <Pressable accessibilityRole="button" accessibilityLabel={name} hitSlop={6} disabled={disabled} onPress={onPress} style={(s) => [{ width: size, height: size, borderRadius: size / 2, backgroundColor: bg, alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.4 : 1 }, press(s)]}><I size={Math.round(size * 0.48)} color={color} />{dot && <View style={{ position: 'absolute', top: size * 0.22, right: size * 0.22, width: 10, height: 10, borderRadius: 5, backgroundColor: C.gold, borderWidth: 2, borderColor: C.navy }} />}</Pressable>;
+/** An icon in a soft circle, as in lists. */
+export const Dot = ({ icon: I, tone = 'blue', size = 40 }: { icon: Icon; tone?: Tone; size?: number }) => <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: TONE[tone][0], alignItems: 'center', justifyContent: 'center' }}><I size={size / 2} color={TONE[tone][1]} /></View>;
+
+export const Card = ({ children, style, onPress, label: name }: { children: ReactNode; style?: StyleProp<ViewStyle>; onPress?: () => void; label?: string }) => {
+  const look = [{ backgroundColor: C.white, borderRadius: R.l, padding: 16 }, edge, shadow, style];
+  return onPress ? <Pressable accessibilityRole="button" accessibilityLabel={name} onPress={onPress} style={(s) => [look, press(s)]}>{children}</Pressable> : <View style={look}>{children}</View>;
+};
+export const Heading = ({ children, action, onPress }: { children: string; action?: string; onPress?: () => void }) => <View style={[row, { justifyContent: 'space-between', gap: 12, marginBottom: 8 }]}><T s="title" w="bold" accessibilityRole="header" style={{ flex: 1 }}>{children}</T>{action && <Pressable accessibilityRole="button" hitSlop={12} onPress={onPress} style={press}><T s="small" w="semi" color={C.navy}>{action}</T></Pressable>}</View>;
+export const H = ({ children }: { children: string }) => <T s="title" w="bold" accessibilityRole="header">{children}</T>;
+
+const TONE = { blue: [C.tint, C.tintInk], amber: [C.sand, C.goldInk], red: [C.badSoft, C.badInk], gray: [C.mid, C.soft] } as const;
+export type Tone = keyof typeof TONE;
+export const Badge = ({ tone, children }: { tone: Tone; children: string }) => <View style={{ alignSelf: 'flex-start', backgroundColor: TONE[tone][0], borderRadius: R.pill, paddingHorizontal: 9, paddingVertical: 4 }}><T s="tiny" w="semi" color={TONE[tone][1]}>{children}</T></View>;
+const STATUS: Record<string, [Tone, string?]> = { requested: ['amber', 'Request sent'], pending_confirmation: ['amber', 'Request sent'], confirmed: ['blue'], provider_assigned: ['blue', 'Accepted'], in_progress: ['blue', 'Work under way'], completed: ['gray', 'Finished'], cancelled: ['red'], rejected: ['red'], paid: ['blue'], partially_paid: ['amber'], unpaid: ['gray'], pending: ['amber', 'Waiting for approval'], approved: ['blue'], open: ['amber'], resolved: ['blue'] };
+/** States in the words of someone outside our office. */
+export const Status = ({ value }: { value: string }) => { const t = useT(), [tone, text] = STATUS[value] ?? ['gray']; return <Badge tone={tone}>{t(text ?? label(value))}</Badge>; };
+
+export const Stars = ({ value, size = 16, onChange }: { value: number; size?: number; onChange?: (n: number) => void }) => { const t = useT(); return <View style={[row, { gap: onChange ? 10 : 2 }]}>{[1, 2, 3, 4, 5].map((n) => { const S = n <= value ? StarFull : Star, s = <S size={size} color={n <= value ? C.star : C.strong} />; return onChange ? <Pressable key={n} accessibilityRole="button" accessibilityLabel={t('{n} out of 5', { n })} accessibilityState={{ selected: n === value }} hitSlop={6} onPress={() => onChange(n)}>{s}</Pressable> : <View key={n}>{s}</View>; })}</View>; };
+export const Rating = ({ value, count, light }: { value: number; count?: number; light?: boolean }) => <View style={[row, { gap: 4 }]}><Star size={16} color={light ? C.gold : C.star} /><T s="small" w="semi" color={light ? C.white : C.ink}>{Number(value).toFixed(1)}{count != null ? ` (${count})` : ''}</T></View>;
+
+/** A photo that appears softly. Without one of its own, it shows our photo of that kind of work. */
+export function Photo({ src, icon, style, round = R.m }: { src?: string | null; icon?: string | null; style?: StyleProp<ViewStyle>; round?: number }) {
+  const uri = pic(src), [bad, setBad] = useState(false);
+  return <View style={[{ backgroundColor: C.mid, borderRadius: round, overflow: 'hidden' }, style]}><Image source={uri && !bad ? { uri } : pictureFor(icon)} onError={() => setBad(true)} fadeDuration={180} resizeMode="cover" resizeMethod="resize" style={{ width: '100%', height: '100%' }} /></View>;
+}
+const letters = (name: string) => name.trim().split(/\s+/).slice(0, 2).map((x) => x.charAt(0).toUpperCase()).join('');
+export const Avatar = ({ name, src, size = 56 }: { name: string; src?: string | null; size?: number }) => { const uri = pic(src); return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: C.sand, borderWidth: 2, borderColor: C.gold, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>{uri ? <Image source={{ uri }} style={{ width: size, height: size }} /> : <T w="bold" color={C.goldInk} style={{ fontSize: size * 0.36, lineHeight: size * 0.5 }}>{letters(name)}</T>}</View>; };
+
+export function Skeleton({ style }: { style?: StyleProp<ViewStyle> }) {
+  const at = useRef(new Animated.Value(0.5)).current;
+  useEffect(() => { const a = Animated.loop(Animated.sequence([Animated.timing(at, { toValue: 1, duration: 700, useNativeDriver: true }), Animated.timing(at, { toValue: 0.5, duration: 700, useNativeDriver: true })])); a.start(); return () => a.stop(); }, [at]);
+  return <Animated.View style={[{ backgroundColor: '#EAE6DF', borderRadius: R.s, height: 20, opacity: at }, style]} />;
+}
+export const Loading = ({ rows = 3, height = 104 }: { rows?: number; height?: number }) => <View style={{ gap: 12 }}>{Array.from({ length: rows }, (_, i) => <Skeleton key={i} style={{ height, borderRadius: R.l }} />)}</View>;
+export const Empty = ({ icon: I, title, children, action, onPress }: { icon: Icon; title: string; children?: string; action?: string; onPress?: () => void }) => <View style={{ alignItems: 'center', paddingVertical: 44, paddingHorizontal: 24 }}><Dot icon={I} size={76} tone="amber" /><T s="title" w="bold" center style={{ marginTop: 18 }}>{title}</T>{children && <T color={C.soft} center style={{ marginTop: 6 }}>{children}</T>}{action && onPress && <Button onPress={onPress} style={{ marginTop: 20, paddingHorizontal: 28 }}>{action}</Button>}</View>;
+export const Failed = ({ error, retry }: { error: unknown; retry: () => unknown }) => { const t = useT(); return <Empty icon={WifiOff} title={t('Could not load this')} action={t('Try again')} onPress={() => void retry()}>{t((error as Error).message)}</Empty>; };
+
+export function Notice({ tone = 'blue', icon: I, title, children }: { tone?: Tone; icon?: Icon; title?: string; children?: ReactNode }) {
+  const [bg, fg] = TONE[tone];
+  return <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', gap: 10, backgroundColor: tone === 'amber' ? C.sandLight : bg, borderRadius: R.m, borderWidth: 1, borderColor: { blue: '#D3DCEE', amber: '#EADBCA', red: C.badLine, gray: C.line }[tone], padding: 14 }}>{I && <I size={22} color={tone === 'red' ? C.bad : fg} />}<View style={{ flex: 1, gap: 2 }}>{title && <T s="lead" w="semi" color={fg}>{title}</T>}{typeof children === 'string' ? <T color={fg}>{children}</T> : children}</View></View>;
+}
+export const Info = ({ name, children, strong, bronze }: { name: string; children: ReactNode; strong?: boolean; bronze?: boolean }) => <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 20, paddingVertical: 4 }}><T s={strong ? 'lead' : 'body'} w={strong ? 'semi' : 'regular'} color={strong ? C.navy : bronze ? C.bronze : C.soft}>{name}</T>{typeof children === 'string' ? <T s={strong ? 'lead' : 'body'} w={strong ? 'semi' : 'regular'} color={strong ? C.navy : bronze ? C.bronze : C.ink} style={{ flex: 1, textAlign: 'right' }}>{children}</T> : children}</View>;
+export const Line = ({ style }: { style?: StyleProp<ViewStyle> }) => <View style={[{ height: 1, backgroundColor: C.line, marginVertical: 8 }, style]} />;
+
+/* ---------- fields ---------- */
+export const Field = ({ name, error, hint, need, children }: { name?: string; error?: string; hint?: string; need?: boolean; children: ReactNode }) => { const t = useT(); return <View style={{ gap: 5 }}>{name && <T s="small" w="semi">{t(name)}{need && <T s="small" w="semi" color={C.bronze}> *</T>}</T>}{children}{error ? <T s="small" color={C.bad} accessibilityLiveRegion="polite">{t(error)}</T> : hint ? <T s="small" color={C.soft}>{t(hint)}</T> : null}</View>; };
+const box = (on: boolean, bad?: boolean): ViewStyle => ({ ...row, minHeight: 48, borderRadius: R.s, borderWidth: on || bad ? 1.5 : 1, borderColor: bad ? C.bad : on ? C.navy : C.line, backgroundColor: on ? C.white : C.field, paddingHorizontal: 16, gap: 10 });
+export function Input({ name, error, hint, need, icon: I, before, secret, lines, mono, plain, style, ...p }: Omit<TextInputProps, 'style'> & { name?: string; error?: string; hint?: string; need?: boolean; icon?: Icon; before?: string; secret?: boolean; lines?: number; mono?: boolean; /** The white search box of a header. */ plain?: boolean; style?: TextStyle }) {
+  const { t, lang } = useI18n(), [on, setOn] = useState(false), [hide, setHide] = useState(!!secret);
+  return <Field name={name} error={error} hint={hint} need={need}><View style={[box(on, !!error), plain && { backgroundColor: C.white, borderWidth: 0, borderRadius: R.m }, !!lines && { alignItems: 'flex-start', paddingVertical: 4 }]}>{I && <I size={20} color={C.navy} />}{before && <T mono color={C.soft}>{before}</T>}
+    <TextInput accessibilityLabel={name ? t(name) : p.placeholder} placeholderTextColor="#77746D" cursorColor={C.navy} selectionColor="#C3D0EA" maxFontSizeMultiplier={1.4} multiline={!!lines} secureTextEntry={hide} {...p} onFocus={(e) => { setOn(true); p.onFocus?.(e); }} onBlur={(e) => { setOn(false); p.onBlur?.(e); }}
+      style={[{ flex: 1, fontSize: 15, color: C.ink, paddingVertical: 8, paddingHorizontal: 0, backgroundColor: 'transparent' }, !!lines && { minHeight: lines * 24, textAlignVertical: 'top' }, before || mono ? { fontFamily: MONO, fontSize: 14 } : font('regular', lang), style]} />
+    {secret && <Pressable accessibilityRole="button" accessibilityLabel={t(hide ? 'Show password' : 'Hide password')} hitSlop={12} onPress={() => setHide(!hide)}>{hide ? <Eye size={20} color={C.soft} /> : <EyeOff size={20} color={C.soft} />}</Pressable>}</View></Field>;
+}
+export const Pick = ({ name, error, hint, need, value, placeholder, onPress }: { name?: string; error?: string; hint?: string; need?: boolean; value?: string | null; placeholder: string; onPress: () => void }) => { const t = useT(); return <Field name={name} error={error} hint={hint} need={need}><Pressable accessibilityRole="button" accessibilityLabel={`${name ? t(name) : ''} ${value ?? placeholder}`} onPress={onPress} style={(s) => [box(false, !!error), press(s)]}><T color={value ? C.ink : '#77746D'} style={{ flex: 1, fontSize: 15 }}>{value ?? placeholder}</T><ChevronDown size={22} color={C.soft} /></Pressable></Field>; };
+export const Tick = ({ on, onPress, children, hint, right }: { on: boolean; onPress: () => void; children: string; hint?: string; right?: ReactNode }) => <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: on }} onPress={onPress} style={(s) => [row, { gap: 12, minHeight: 46, paddingVertical: 7 }, press(s)]}><View style={{ width: 22, height: 22, borderRadius: 6, borderWidth: on ? 0 : 1.5, borderColor: C.strong, backgroundColor: on ? C.navy : C.white, alignItems: 'center', justifyContent: 'center' }}>{on && <Check size={18} color={C.white} />}</View><View style={{ flex: 1 }}><T>{children}</T>{hint && <T s="small" color={C.faint}>{hint}</T>}</View>{right}</Pressable>;
+export const Chip = ({ on, onPress, children, icon: I, disabled, sub }: { on?: boolean; onPress: () => void; children: string; icon?: Icon; disabled?: boolean; /** The smaller chips of a second row. */ sub?: boolean }) => <Pressable accessibilityRole="button" accessibilityState={{ selected: !!on, disabled: !!disabled }} disabled={disabled} hitSlop={4} onPress={onPress} style={(s) => [row, { gap: 6, minHeight: sub ? 32 : 36, paddingHorizontal: sub ? 12 : 15, borderRadius: R.pill, backgroundColor: on ? (sub ? C.sand : C.navy) : C.white, borderWidth: 1, borderColor: on ? (sub ? C.sand : C.navy) : C.line, opacity: disabled ? 0.4 : 1 }, press(s)]}>{I && <I size={16} color={on && !sub ? C.white : C.navy} />}<T s={sub ? 'tiny' : 'small'} w="semi" color={on ? (sub ? C.goldInk : C.white) : sub ? C.soft : C.ink}>{children}</T></Pressable>;
+/** One of a few boxes of the same width, such as start times. */
+export const Slot = ({ on, onPress, children, icon: I, high = 42 }: { on?: boolean; onPress: () => void; children: string; icon?: Icon; high?: number }) => <Pressable accessibilityRole="radio" accessibilityState={{ checked: !!on }} onPress={onPress} style={(s) => [row, { flex: 1, minHeight: high, justifyContent: 'center', gap: 5, borderRadius: high > 42 ? R.s : 10, borderWidth: 1, borderColor: on ? C.navy : C.line, backgroundColor: on ? C.navy : high > 42 ? C.white : C.low, paddingHorizontal: 6 }, press(s)]}>{I && <I size={18} color={on ? C.white : C.ink} />}<T s={high > 42 ? 'small' : 'tiny'} w="semi" color={on ? C.white : C.ink}>{children}</T></Pressable>;
+export const Segments = <V extends string>({ value, onChange, items }: { value: V; onChange: (v: V) => void; items: { value: V; label: string }[] }) => <View style={[row, edge, { backgroundColor: C.low, borderRadius: R.l, padding: 4 }]}>{items.map((i) => { const on = i.value === value; return <Pressable key={i.value} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => onChange(i.value)} style={{ flex: 1, minHeight: 42, borderRadius: R.m, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6, backgroundColor: on ? C.navy : 'transparent' }}><T w="semi" center color={on ? C.white : C.soft}>{i.label}</T></Pressable>; })}</View>;
+
+/* ---------- screens ---------- */
+/** The dark blue top of every page. */
+export function Head({ title, over, sub, mono, right, back, big, children }: { title?: string; over?: string; sub?: string; mono?: boolean; right?: ReactNode; back?: boolean | (() => void); /** More room below the title, on short pages. */ big?: boolean; children?: ReactNode }) {
+  const nav = useNavigation(), t = useT(), i = useSafeAreaInsets(), canBack = back ?? nav.canGoBack();
+  return <View style={{ backgroundColor: C.navy, borderBottomLeftRadius: R.xl, borderBottomRightRadius: R.xl, paddingHorizontal: 16, paddingTop: i.top + 12, paddingBottom: big ? 24 : 16, gap: 16 }}>
+    {title != null && <View style={[row, { gap: 16, minHeight: 44 }]}>{canBack && <IconButton icon={ArrowLeft} label={t('Back')} bg={C.glass} color={C.white} onPress={typeof back === 'function' ? back : () => nav.goBack()} />}<View style={{ flex: 1 }}>{over && <T s="tiny" w="semi" color={C.gold} style={{ textTransform: 'uppercase', letterSpacing: 0.6 }}>{over}</T>}<T s="big" w="bold" color={C.white} accessibilityRole="header" numberOfLines={2}>{title}</T>{sub && <T s={mono ? 'body' : 'small'} mono={mono} color={C.onNavy}>{sub}</T>}</View>{right}</View>}{children}</View>;
+}
+export const Pill = ({ children, big }: { children: string; big?: boolean }) => <View style={{ backgroundColor: C.gold, borderRadius: R.pill, paddingHorizontal: big ? 10 : 9, paddingVertical: 4 }}><T s={big ? 'title' : 'tiny'} w={big ? 'bold' : 'semi'} color={C.goldInk}>{children}</T></View>;
+/** The white bar at the bottom that holds the main button. */
+export const Foot = ({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) => { const i = useSafeAreaInsets(); return <View style={[{ backgroundColor: C.white, borderTopWidth: 1, borderColor: C.line, paddingHorizontal: 16, paddingTop: 8, paddingBottom: i.bottom + 8, boxShadow: '0px -4px 16px rgba(15, 30, 58, 0.07)' }, style]}>{children}</View>; };
+/** A page that scrolls below its header, keeps clear of the keyboard, and can hold a button at the bottom. */
+export function Screen({ head, children, footer, refresh, gap = 16 }: { head: ReactNode; children: ReactNode; footer?: ReactNode; refresh?: () => Promise<unknown>; gap?: number }) {
+  const i = useSafeAreaInsets(), [busy, setBusy] = useState(false);
+  const pull = refresh && (() => { setBusy(true); refresh().catch(() => {}).finally(() => setBusy(false)); });
+  return <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: C.bg }}>{head}
+    <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 16, gap, paddingBottom: (footer ? 0 : i.bottom) + 28, flexGrow: 1 }} refreshControl={pull ? <RefreshControl refreshing={busy} onRefresh={pull} colors={[C.navy]} /> : undefined}>{children}</ScrollView>
+    {footer && <Foot>{footer}</Foot>}
+  </KeyboardAvoidingView>;
+}
+export function Sheet({ open, onClose, title, children, footer }: { open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode }) {
+  const i = useSafeAreaInsets(), t = useT();
+  return <Modal visible={open} transparent statusBarTranslucent navigationBarTranslucent animationType="slide" onRequestClose={onClose}><KeyboardAvoidingView behavior="padding" style={{ flex: 1, justifyContent: 'flex-end' }}>
+    <Pressable accessibilityLabel={t('Close')} onPress={onClose} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(9, 18, 36, 0.5)' }} />
+    <View accessibilityViewIsModal style={{ backgroundColor: C.white, borderTopLeftRadius: R.xl, borderTopRightRadius: R.xl, paddingTop: 10, paddingBottom: i.bottom + 16, maxHeight: '88%' }}><View style={{ alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: C.line }} />
+      <View style={[row, { paddingHorizontal: 20, paddingVertical: 12, gap: 12 }]}><T s="title" w="bold" style={{ flex: 1 }} accessibilityRole="header">{title}</T><IconButton icon={X} label={t('Close')} size={36} onPress={onClose} /></View>
+      <ScrollView style={{ flexGrow: 0 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 12 }}>{children}</ScrollView>{footer && <View style={{ paddingHorizontal: 20, paddingTop: 10, gap: 10 }}>{footer}</View>}</View>
+  </KeyboardAvoidingView></Modal>;
+}
+/** Asks before something that matters. With `reason`, the person writes why. */
+export function Confirm({ open, onClose, title, body, yes, no, danger, reason, busy, onYes }: { open: boolean; onClose: () => void; title: string; body: string; yes: string; no: string; danger?: boolean; reason?: string; busy: boolean; onYes: (reason: string) => void }) {
+  const [why, setWhy] = useState(''), [tried, setTried] = useState(false);
+  return <Sheet open={open} onClose={onClose} title={title} footer={<><Button kind={danger ? 'bad' : 'main'} busy={busy} onPress={() => { setTried(true); if (!reason || why.trim()) onYes(why.trim()); }}>{yes}</Button><Button kind={danger ? 'main' : 'line'} disabled={busy} onPress={onClose}>{no}</Button></>}><View style={{ gap: 16 }}><T color={C.soft}>{body}</T>{reason && <Input name={reason} need lines={3} maxLength={500} value={why} onChangeText={setWhy} error={tried && !why.trim() ? 'This is required' : undefined} />}</View></Sheet>;
+}

@@ -1,0 +1,59 @@
+// What the Android side offers: storage, alerts, the job alarm, location and other apps. See PhoneModule.java.
+import { AppState, DeviceEventEmitter, NativeModules, PermissionsAndroid, type Permission } from 'react-native';
+import { useEffect, useState } from 'react';
+
+export interface PhoneState { token: string | null; notifications: boolean; fullScreen: boolean }
+export interface RingingJob { id: string; key: string; service: string; when: string; place: string; price: string; distance: string }
+interface Phone {
+  getConstants: () => { kept: Record<string, string>; app: 'customer' | 'provider'; applicationId: string; version: string; site: string; test: boolean };
+  keep: (key: string, value: string | null) => void;
+  keepSecret: (key: string, value: string | null) => Promise<boolean>;
+  readSecret: (key: string) => Promise<string | null>;
+  drawn: () => void;
+  state: () => Promise<PhoneState>;
+  allow: (what: 'notifications' | 'fullScreen' | 'location' | 'gps') => void;
+  ring: (jobs: RingingJob[]) => void;
+  stopRinging: (id: string | null) => void;
+  locate: () => Promise<{ latitude: number; longitude: number } | null>;
+  openPayApp: (url: string) => Promise<boolean>;
+  googleSignIn: () => Promise<boolean>;
+  googleSecret: () => Promise<string | null>;
+}
+export const phone = NativeModules.Phone as Phone;
+export const about = phone.getConstants();
+export const isProvider = about.app === 'provider';
+export const kept = about.kept;
+/** `https://host`, without the path that the provider website has. */
+export const origin = /^https?:\/\/[^/]+/.exec(about.site)![0];
+
+/** `ring`: a job came in. `news`: a notification came in. `phone`: permissions or the push address may have changed. */
+export function onPhone(run: (what: 'ring' | 'news' | 'phone') => void) {
+  const s = DeviceEventEmitter.addListener('phone', (e: { what: 'ring' | 'news' | 'phone' }) => run(e.what));
+  return () => s.remove();
+}
+export function usePhoneState() {
+  const [s, set] = useState<PhoneState | null>(null);
+  useEffect(() => {
+    let on = true;
+    const look = () => { phone.state().then((x) => { if (on) set(x); }, () => {}); };
+    look();
+    const off = onPhone((w) => { if (w === 'phone') look(); }), a = AppState.addEventListener('change', (x) => { if (x === 'active') look(); });
+    return () => { on = false; off(); a.remove(); };
+  }, []);
+  return s;
+}
+/** Android asks at most twice. After that only the settings page can turn it on. */
+export async function askNotifications() {
+  const p = 'android.permission.POST_NOTIFICATIONS' as Permission;
+  const r = await PermissionsAndroid.request(p).catch(() => 'never_ask_again');
+  if (r === 'never_ask_again' && !(await phone.state()).notifications) phone.allow('notifications');
+}
+export const mayLocate = async () => (await PermissionsAndroid.check('android.permission.ACCESS_COARSE_LOCATION')) || PermissionsAndroid.check('android.permission.ACCESS_FINE_LOCATION');
+/** Asks for permission first. `null` means refused or not found. */
+export async function locate() {
+  if (!(await mayLocate())) {
+    const r = await PermissionsAndroid.requestMultiple(['android.permission.ACCESS_FINE_LOCATION', 'android.permission.ACCESS_COARSE_LOCATION']);
+    if (!Object.values(r).includes('granted')) { if (Object.values(r).includes('never_ask_again')) phone.allow('location'); return null; }
+  }
+  return phone.locate();
+}

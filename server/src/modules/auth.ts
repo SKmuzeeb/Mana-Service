@@ -134,7 +134,7 @@ const joinProvider = joinCustomer.extend({ experienceYears: z.number().int().min
  * The phone number is typed, not proved, so it never opens an existing account or a profile that staff created.
  * Emails on phone accounts were typed too. So a match there is not a link either, and this account is kept without the email.
  */
-async function join(type: 'customer' | 'provider', g: GoogleUser, body: z.infer<typeof joinProvider>, req: Request, res: Response) {
+async function join(type: 'customer' | 'provider', g: GoogleUser, body: z.infer<typeof joinProvider>, req: Request, res: Response, site?: Site) {
   return tx(async (db) => {
     const table = `${type}s`;
     if (type === 'provider' && !(await getSettings()).acceptNewProviders) throw forbidden('Homiwell is not accepting new providers right now');
@@ -144,7 +144,7 @@ async function join(type: 'customer' | 'provider', g: GoogleUser, body: z.infer<
     const u = await insert('users', { userType: type, googleSub: g.sub, fullName: body.fullName, phone: body.phone, email, language: body.language }, db);
     const p = await insert(table, { userId: u.id, fullName: body.fullName, phone: body.phone, email, locationId: body.locationId, ...(type === 'provider' ? { experienceYears: body.experienceYears } : {}) }, db);
     if (type === 'provider') await notifyTeam('providers.approve', { type: 'provider', title: 'New provider application', body: `${body.fullName} is waiting for approval`, link: `/providers/${p.id}` }, db);
-    return startSession(u, req, res, db, type);
+    return startSession(u, req, res, db, site);
   });
 }
 /** Our office added this provider with this email, and Google has just proved that it is theirs. So they get that profile and its approval. */
@@ -157,18 +157,23 @@ const adopt = (g: GoogleUser) => tx(async (db) => {
   await update('providers', found[0]!.id, { userId: u.id }, db);
   return u;
 });
+async function withGoogle(type: 'customer' | 'provider', p: z.infer<typeof proof>, req: Request, res: Response, site?: Site) {
+  const g = await whoIs(type, p);
+  const u = (await one('SELECT * FROM users WHERE user_type = $1 AND google_sub = $2', [type, g.sub])) ?? (type === 'provider' ? await adopt(g) : undefined);
+  res.locals.ok = true;
+  if (!u) return { needsPhone: true, name: g.name, email: g.email };
+  if (!u.is_active) throw forbidden('This account has been deactivated. Contact your administrator.');
+  return startSession(u, req, res, pool, site);
+}
 for (const [path, type] of [['site', 'customer'], ['partner', 'provider']] as const) {
-  route('post', `/auth/${path}/google`, { tag: 'Auth', summary: `Sign-in with Google on the ${type} website. Answers \`needsPhone\` when there is no account yet.`, use: [strict], body: z.object({ proof }) }, async ({ body, req, res }) => {
-    const g = await whoIs(type, body.proof);
-    const u = (await one('SELECT * FROM users WHERE user_type = $1 AND google_sub = $2', [type, g.sub])) ?? (type === 'provider' ? await adopt(g) : undefined);
-    res.locals.ok = true;
-    if (!u) return { needsPhone: true, name: g.name, email: g.email };
-    if (!u.is_active) throw forbidden('This account has been deactivated. Contact your administrator.');
-    return startSession(u, req, res, pool, type);
-  });
-  route('post', `/auth/${path}/google/join`, { tag: 'Auth', summary: `Create a ${type} account with Google`, use: [strict, signUps], body: type === 'customer' ? joinCustomer : joinProvider }, async ({ body, req, res }) => join(type, await whoIs(type, body.proof), body as z.infer<typeof joinProvider>, req, res));
+  route('post', `/auth/${path}/google`, { tag: 'Auth', summary: `Sign-in with Google on the ${type} website. Answers \`needsPhone\` when there is no account yet.`, use: [strict], body: z.object({ proof }) }, ({ body, req, res }) => withGoogle(type, body.proof, req, res, type));
+  route('post', `/auth/${path}/google/join`, { tag: 'Auth', summary: `Create a ${type} account with Google`, use: [strict, signUps], body: type === 'customer' ? joinCustomer : joinProvider }, async ({ body, req, res }) => join(type, await whoIs(type, body.proof), body as z.infer<typeof joinProvider>, req, res, type));
   route('post', `/auth/${path}/google/pass`, { tag: 'Auth', summary: 'Carry a Google sign-in from the phone\'s browser to our Android app', use: [strict], body: z.object({ credential, challenge }) }, async ({ body, res }) => { res.locals.ok = true; return { pass: await makePass(type, body.credential, body.challenge) }; });
 }
+
+/* The phone apps: the same sign-in, with the refresh token in the body for the phone's secure storage. */
+route('post', '/auth/mobile/google', { tag: 'Auth', summary: 'Sign-in with Google (mobile apps). Answers `needsPhone` when there is no account yet.', use: [strict], body: z.object({ type: appUser, proof }) }, ({ body, req, res }) => withGoogle(body.type, body.proof, req, res));
+route('post', '/auth/mobile/google/join', { tag: 'Auth', summary: 'Create an account with Google (mobile apps)', use: [strict, signUps], body: joinProvider.extend({ type: appUser }) }, async ({ body: { type, ...body }, req, res }) => join(type, await whoIs(type, body.proof), body, req, res));
 
 /* ---------- a password from the office ---------- */
 // No 0/O or 1/l/I, because the office reads it out over the phone.
