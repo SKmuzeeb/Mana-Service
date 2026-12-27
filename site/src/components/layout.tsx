@@ -17,7 +17,7 @@ const top = ({ isActive }: { isActive: boolean }) => cn('rounded-control px-3 py
 function Header() {
   const t = useT(), { user, ready, signOut } = useAuth(), go = useNavigate(), at = useLocation();
   const next = ['/sign-in', '/sign-up', '/reset-password'].includes(at.pathname) ? at.search : `?next=${encodeURIComponent(at.pathname + at.search)}`;
-  return <header className="sticky top-0 z-40 border-b bg-white">
+  return <header className="sticky top-0 z-40 border-b border-line/70 bg-white/90 backdrop-blur-md">
     <div className="wrap flex h-16 items-center gap-2">
       <Link to="/" className="mr-4 shrink-0"><Logo height={42} /></Link>
       <nav aria-label={t('Main')} className="hidden items-center md:flex"><NavLink to="/services" className={top}>{t('Services')}</NavLink>{user && <NavLink to="/bookings" className={top}>{t('My bookings')}</NavLink>}</nav>
