@@ -14,7 +14,7 @@ const STEPS = ['Tap the download button above.', 'Open the downloaded file. If y
 
 /** Where the QR codes lead. Sends people to Google Play once the app is there. */
 export function GetAppPage() {
-  const t = useT(), { audience } = useSession(), name = audience === 'customer' ? 'Seva Connect' : 'Seva Provider';
+  const t = useT(), { audience } = useSession(), name = audience === 'customer' ? 'Homiwell' : 'Homiwell Provider';
   const { data, error, refetch } = useGet<{ storeUrl: string; build: { version: string; bytes: number; builtAt: string } | null }>(`/public/apps/${audience}`); useTitle(t('Get the app'));
   const apple = /iPhone|iPad|iPod/.test(navigator.userAgent), b = data?.build;
   return <div className="relative"><div aria-hidden className="absolute inset-x-0 top-0 h-72 bg-brand-soft"><div className="h-full text-brand/12 [mask-image:linear-gradient(to_bottom,black,transparent)]"><Muggu cell={56} /></div></div>

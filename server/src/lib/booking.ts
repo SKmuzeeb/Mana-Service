@@ -105,7 +105,7 @@ export async function createBooking(db: Db, n: NewBooking, actor: Actor) {
   }
   if (n.locationId) {
     const l = await one(`SELECT NOT EXISTS (SELECT 1 FROM locations up WHERE up.id = ANY(l.path) AND NOT up.is_active) live, $2 OR EXISTS (SELECT 1 FROM service_locations sl WHERE sl.service_id = $3 AND sl.location_id = ANY(l.path)) covered FROM locations l WHERE l.id = $1`, [n.locationId, s.all_locations, s.id], db);
-    if (!l?.live) throw invalid('locationId', 'Seva Connect does not operate in this location yet');
+    if (!l?.live) throw invalid('locationId', 'Homiwell does not operate in this location yet');
     if (!l.covered) throw invalid('locationId', 'This service is not offered in this location');
   }
   const price = actor.type === 'admin' && n.price != null ? n.price : quote(s.pricing, n.hours);
@@ -278,7 +278,7 @@ async function advancePaid(db: Db, b: Row) {
   const x = (await one(`SELECT s.confirmation_type, c.full_name, ${nameOf('service', 's.id')} AS name FROM services s, customers c WHERE s.id = $1 AND c.id = $2`, [b.service_id, b.customer_id], db))!;
   const now = b.status === 'requested' && x.confirmation_type === 'instant';
   await update('bookings', b.id, { advanceWaiting: false, rings: true, ringNextAt: new Date(), status: now ? 'confirmed' : undefined }, db);
-  if (now) await history(db, b.id, { id: null, name: 'Seva Connect', type: 'system' }, 'status_changed', b.status, 'confirmed', 'Advance paid');
+  if (now) await history(db, b.id, { id: null, name: 'Homiwell', type: 'system' }, 'status_changed', b.status, 'confirmed', 'Advance paid');
   await notifyTeam('bookings.manage', { type: 'booking', title: `New booking ${b.code}`, body: `${x.full_name} booked ${x.name}`, link: `/bookings/${b.id}` }, db);
 }
 /** Nobody waits for a booking whose advance never came. */
@@ -286,6 +286,6 @@ export async function dropUnpaid(db: Db, id: string) {
   const b = await lock(db, id);
   if (!b.advance_waiting) return;
   await update('bookings', id, { status: 'cancelled', cancelReason: 'The advance was not paid in time', cancelledBy: 'admin', advanceWaiting: false }, db);
-  await history(db, id, { id: null, name: 'Seva Connect', type: 'system' }, 'status_changed', b.status, 'cancelled', 'The advance was not paid in time');
+  await history(db, id, { id: null, name: 'Homiwell', type: 'system' }, 'status_changed', b.status, 'cancelled', 'The advance was not paid in time');
   await tellCustomer(b, 'unpaid', {}, db);
 }

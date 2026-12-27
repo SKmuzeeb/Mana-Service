@@ -17,7 +17,7 @@ for (let i = 0; ; i++) {
 const applied = await migrate();
 if (applied.length) logger.info({ applied }, 'Migrations applied');
 await pool.query(`DELETE FROM sessions WHERE expires_at < now() - interval '7 days'`);
-const server = app.listen(config.PORT, () => logger.info(`Seva Connect API on http://localhost:${config.PORT} (docs at /api/v1/docs)`));
+const server = app.listen(config.PORT, () => logger.info(`Homiwell API on http://localhost:${config.PORT} (docs at /api/v1/docs)`));
 setInterval(ringSoon, 5000).unref();
 setInterval(() => { clearUnpaid().catch((e) => logger.error({ err: e }, 'Clearing unpaid bookings failed')); }, 60_000).unref();
 if (!config.isProd) for (const port of [config.SITE_PORT, config.PROVIDER_PORT]) app.listen(port).on('error', (err) => logger.warn({ err, port }, 'This port is busy, so phones cannot open one of the websites'));

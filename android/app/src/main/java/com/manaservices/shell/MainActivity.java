@@ -51,7 +51,7 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-/** Shows one Seva Connect website as an app. The customer and provider apps differ only in address, name and icon. */
+/** Shows one Homiwell website as an app. The customer and provider apps differ only in address, name and icon. */
 public class MainActivity extends ComponentActivity {
     private static final String ADDRESS = "address", ASKED = "asked";
     static final String OPEN = "com.manaservices.shell.OPEN";
@@ -193,6 +193,7 @@ public class MainActivity extends ComponentActivity {
                 if (App.PUSH) FirebaseMessaging.getInstance().getToken().addOnSuccessListener(this, t -> { token = t; tellPage(); });
                 if (Build.VERSION.SDK_INT >= 33 && !Alerts.allowed(this) && !settings().getBoolean(ASKED, false)) { settings().edit().putBoolean(ASKED, true).apply(); askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS); }
                 tellPage(); break;
+            case "keep": CookieManager.getInstance().flush(); break; // the sign-in was renewed
             case "bye": if (App.RINGS) RingService.dropAll(); break;
             case "allow": allow(m.optString("what")); break;
             case "ring":

@@ -6,7 +6,9 @@ import { join } from 'node:path';
 export const APPS = { dev: 'seva-dev', qa: 'seva-qa', prod: 'seva' };
 export type Env = keyof typeof APPS;
 /** Our own domain. It leads to the promoted copy of production. */
-export const DOMAIN: Partial<Record<Env, string>> = { prod: 'https://sevaconnect.techenzo.com' };
+export const DOMAIN: Partial<Record<Env, string>> = { prod: 'https://homiwell.techenzo.com' };
+/** The address before the company was renamed. It still works. */
+const BEFORE: Partial<Record<Env, string>> = { prod: 'https://sevaconnect.techenzo.com' };
 export const PROJECT = process.env.CATALYST_PROJECT_ID || '102781000000369001', ORG = process.env.CATALYST_ORG_ID || '60094972413';
 export const root = join(import.meta.dirname, '..');
 /** Known after the first deployment of each environment. */
@@ -23,6 +25,6 @@ export function settings(env: Env): Record<string, string> {
   return {
     SMS_PROVIDER: '', ...saved, // an empty value stops server/.env of this computer from filling it in
     NODE_ENV: 'production', APP_ENV: env, ONE_ADDRESS: 'true', TRUST_PROXY: '1',
-    ...(at ? { WEB_ORIGIN: [...new Set([at, at.replace('.development.', '.'), open])].join(','), /* the second is its promoted copy */ SITE_URL: open, PROVIDER_URL: `${open}/work` } : {}),
+    ...(at ? { WEB_ORIGIN: [...new Set([at, at.replace('.development.', '.'), open, BEFORE[env] ?? open])].join(','), /* the second is its promoted copy */ SITE_URL: open, PROVIDER_URL: `${open}/work` } : {}),
   };
 }

@@ -16,7 +16,7 @@ export const settingsSchema = z.object({
 });
 export type Settings = z.infer<typeof settingsSchema>;
 export const defaultSettings: Settings = {
-  businessName: 'Seva Connect', tagline: 'Local Services. Made Easy.', supportPhone: '', supportEmail: '', address: '', customerStoreUrl: '', providerStoreUrl: '',
+  businessName: 'Homiwell', tagline: 'Local Services. Made Easy.', supportPhone: '', supportEmail: '', address: '', customerStoreUrl: '', providerStoreUrl: '',
   paymentsEnabled: true, acceptNewProviders: true, requireIdentityForApproval: false,
 };
 export async function getSettings(): Promise<Settings> {

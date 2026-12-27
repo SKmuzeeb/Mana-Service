@@ -85,7 +85,7 @@ const registerProvider = (site?: Site) => async ({ body, req, res }: { body: z.i
   return tx(async (db) => {
     await consumeCode(verified, db);
     const known = await one('SELECT id, full_name FROM providers WHERE phone = $1 AND user_id IS NULL FOR UPDATE', [body.phone], db);
-    if (!known && !(await getSettings()).acceptNewProviders) throw forbidden('Seva Connect is not accepting new providers right now');
+    if (!known && !(await getSettings()).acceptNewProviders) throw forbidden('Homiwell is not accepting new providers right now');
     const u = await insert('users', { userType: 'provider', fullName: known?.full_name ?? body.fullName, phone: body.phone, phoneVerifiedAt: new Date(), email: body.email, passwordHash: await hashPassword(body.password), language: body.language }, db);
     if (known) await update('providers', known.id, { userId: u.id }, db);
     else {
@@ -129,7 +129,7 @@ const joinProvider = joinCustomer.extend({ experienceYears: z.number().int().min
 async function join(type: 'customer' | 'provider', g: GoogleUser, body: z.infer<typeof joinProvider>, req: Request, res: Response) {
   return tx(async (db) => {
     const table = `${type}s`;
-    if (type === 'provider' && !(await getSettings()).acceptNewProviders) throw forbidden('Seva Connect is not accepting new providers right now');
+    if (type === 'provider' && !(await getSettings()).acceptNewProviders) throw forbidden('Homiwell is not accepting new providers right now');
     if (await one(`SELECT 1 FROM users WHERE user_type = $1 AND phone = $2`, [type, body.phone], db)) throw invalid('phone', 'An account with this phone number already exists');
     if (await one(`SELECT 1 FROM ${table} WHERE phone = $1`, [body.phone], db)) throw invalid('phone', 'Our office already has this number. Please call us and we will connect your account.');
     const taken = await one(`SELECT 1 FROM users WHERE user_type = $1 AND lower(email) = $2`, [type, g.email], db), email = taken ? null : g.email;

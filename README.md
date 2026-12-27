@@ -1,4 +1,4 @@
-# Seva Connect
+# Homiwell
 
 *Local Services. Made Easy.* Customer website, provider website, admin console and API for running a home and local services marketplace.
 
@@ -36,7 +36,7 @@ If staff already added a customer with the same number, the new account takes ov
 
 ## Android apps
 
-Two apps open the websites: **Seva Connect** for customers and **Seva Provider** for providers. They need the Android SDK (`C:\Android\Sdk`, or set `ANDROID_HOME`) and JDK 21.
+Two apps open the websites: **Homiwell** for customers and **Homiwell Provider** for providers. They need the Android SDK (`C:\Android\Sdk`, or set `ANDROID_HOME`) and JDK 21.
 
 ```
 npm run apps
