@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only the provider app rings, so only it asks for these. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <application>
+        <service android:name=".RingService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
+        <activity android:name=".RingActivity" android:exported="false" android:excludeFromRecents="true" android:launchMode="singleInstance" android:taskAffinity="" android:showWhenLocked="true" android:turnScreenOn="true" android:theme="@style/Theme.Mana" />
+    </application>
+</manifest>

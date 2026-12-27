@@ -42,12 +42,12 @@ const body = z.object({
   onlineBooking: z.boolean().default(true), confirmationType: z.enum(['instant', 'manual']).default('manual'),
   cancellationAllowed: z.boolean().default(true), cancellationWindowHours: z.number().int().min(0).max(720).default(2), cancellationFeePercent: z.number().min(0).max(100).default(0),
   rescheduleAllowed: z.boolean().default(true), rescheduleWindowHours: z.number().int().min(0).max(720).default(2), maxReschedules: z.number().int().min(0).max(20).default(2),
-  minAdvanceHours: z.number().int().min(0).max(720).default(1), maxAdvanceDays: z.number().int().min(1).max(365).default(30),
+  minAdvanceHours: z.number().int().min(0).max(720).default(1), maxAdvanceDays: z.number().int().min(1).max(365).default(30), advanceAmount: z.number().min(0).max(5000).default(20),
   isFeatured: z.boolean().default(false), isPopular: z.boolean().default(false), showOnHomepage: z.boolean().default(false),
 });
 type Body = z.infer<typeof body>;
 
-const listSelect = `SELECT s.id, s.slug, s.status, s.service_type, s.offering_type, s.thumbnail_url, s.online_booking, s.all_locations, s.is_featured, s.is_popular, s.rating_avg, s.rating_count,
+const listSelect = `SELECT s.id, s.slug, s.status, s.service_type, s.offering_type, s.thumbnail_url, s.online_booking, s.all_locations, s.advance_amount, s.is_featured, s.is_popular, s.rating_avg, s.rating_count,
   s.created_at, s.updated_at, s.published_at, s.category_id, ${nameOf('service', 's.id')} AS name, ${nameOf('category', 's.category_id')} category_name, c.icon category_icon, to_jsonb(p) - 'service_id' - 'updated_at' pricing,
   (SELECT count(DISTINCT weekday) FROM service_availability a WHERE a.service_id = s.id) available_days,
   (SELECT count(*) FROM service_locations l WHERE l.service_id = s.id) location_count,
@@ -147,7 +147,7 @@ async function save(id: string | null, b: Body, user: AuthUser) {
         if (Object.keys(fields).length) throw new AppError(422, 'validation_failed', 'A published service must stay complete', fields);
       }
     }
-    await audit(user, id ? 'update' : 'create', 'service', s.id, `${id ? 'Updated' : 'Created'} service "${name}"`, before && diff(before, s, ['slug', 'category_id', 'service_type', 'online_booking', 'all_locations', 'confirmation_type', 'is_featured', 'is_popular', 'show_on_homepage']), db);
+    await audit(user, id ? 'update' : 'create', 'service', s.id, `${id ? 'Updated' : 'Created'} service "${name}"`, before && diff(before, s, ['slug', 'category_id', 'service_type', 'online_booking', 'all_locations', 'confirmation_type', 'advance_amount', 'is_featured', 'is_popular', 'show_on_homepage']), db);
     return detail(s.id, db);
   });
 }
@@ -182,6 +182,14 @@ route('post', '/admin/services/bulk', { tag, summary: 'Publish, unpublish, archi
   }
   res.locals.ok = true;
   return { succeeded: b.ids.length - failed.length, failed };
+});
+route('post', '/admin/services/advance', { tag, summary: 'Set what customers pay online to book, for several services at once', auth: 'admin', perm: 'services.publish', body: z.object({ ids: z.array(uuid).min(1).max(200), amount: z.number('Enter an amount').min(0, 'Enter 0 or more').max(5000, 'Enter ₹5,000 or less') }) }, async ({ body: b, user, res }) => {
+  res.locals.ok = true;
+  return tx(async (db) => {
+    const done = await rows('UPDATE services SET advance_amount = $2, updated_at = now() WHERE id = ANY($1) AND deleted_at IS NULL RETURNING id', [b.ids, b.amount], db);
+    for (const s of done) await audit(user, 'update', 'service', s.id, `Booking advance set to ₹${b.amount}`, undefined, db);
+    return { succeeded: done.length };
+  });
 });
 route('post', '/admin/services', { tag, summary: 'Create a service', auth: 'admin', perm: 'services.manage', body }, ({ body: b, user }) => save(null, b, user));
 route('get', '/admin/services/:id', { tag, summary: 'Service with translations, pricing, coverage and providers', auth: 'admin', perm: 'services.view' }, ({ params }) => detail(params.id!));

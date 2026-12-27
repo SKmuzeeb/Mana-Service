@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, use, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { api, refresh, setAuthPath, setToken, whenSignedOut } from '@/lib/api';
+import { api, ApiError, refresh, setAuthPath, setToken, whenSignedOut } from '@/lib/api';
 
 export type Audience = 'customer' | 'provider';
 const AUTH = { customer: '/auth/site', provider: '/auth/partner' };
@@ -24,7 +24,18 @@ export function SessionProvider({ audience, children }: { audience: Audience; ch
   useEffect(() => {
     whenSignedOut(clear);
     if (!localStorage.getItem(HINT)) return;
-    refresh().then(async (ok) => { if (ok) await load(); else clear(); }).catch(() => {}).finally(() => setReady(true));
+    let gone = false;
+    // Only our server can say that someone is signed out. Until it answers, keep asking.
+    (async () => {
+      while (!gone) {
+        try { if (await refresh()) await load(); else clear(); break; } catch (e) {
+          if (e instanceof ApiError && e.status >= 400 && e.status < 500) break;
+          await new Promise((ok) => setTimeout(ok, 5000));
+        }
+      }
+      if (!gone) setReady(true);
+    })();
+    return () => { gone = true; };
   }, [clear, load]);
   const value = useMemo<Session<Person>>(() => ({
     audience, user, ready, setUser,

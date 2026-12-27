@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">Seva Provider</string>
+    <string name="app_name" translatable="false">Homiwell Provider</string>
     <color name="icon_background">#004A26</color>
 </resources>

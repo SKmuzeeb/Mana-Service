@@ -85,7 +85,7 @@ const registerProvider = (site?: Site) => async ({ body, req, res }: { body: z.i
   return tx(async (db) => {
     await consumeCode(verified, db);
     const known = await one('SELECT id, full_name FROM providers WHERE phone = $1 AND user_id IS NULL FOR UPDATE', [body.phone], db);
-    if (!known && !(await getSettings()).acceptNewProviders) throw forbidden('Seva Connect is not accepting new providers right now');
+    if (!known && !(await getSettings()).acceptNewProviders) throw forbidden('Homiwell is not accepting new providers right now');
     const u = await insert('users', { userType: 'provider', fullName: known?.full_name ?? body.fullName, phone: body.phone, phoneVerifiedAt: new Date(), email: body.email, passwordHash: await hashPassword(body.password), language: body.language }, db);
     if (known) await update('providers', known.id, { userId: u.id }, db);
     else {
@@ -129,7 +129,7 @@ const joinProvider = joinCustomer.extend({ experienceYears: z.number().int().min
 async function join(type: 'customer' | 'provider', g: GoogleUser, body: z.infer<typeof joinProvider>, req: Request, res: Response) {
   return tx(async (db) => {
     const table = `${type}s`;
-    if (type === 'provider' && !(await getSettings()).acceptNewProviders) throw forbidden('Seva Connect is not accepting new providers right now');
+    if (type === 'provider' && !(await getSettings()).acceptNewProviders) throw forbidden('Homiwell is not accepting new providers right now');
     if (await one(`SELECT 1 FROM users WHERE user_type = $1 AND phone = $2`, [type, body.phone], db)) throw invalid('phone', 'An account with this phone number already exists');
     if (await one(`SELECT 1 FROM ${table} WHERE phone = $1`, [body.phone], db)) throw invalid('phone', 'Our office already has this number. Please call us and we will connect your account.');
     const taken = await one(`SELECT 1 FROM users WHERE user_type = $1 AND lower(email) = $2`, [type, g.email], db), email = taken ? null : g.email;
@@ -139,10 +139,18 @@ async function join(type: 'customer' | 'provider', g: GoogleUser, body: z.infer<
     return startSession(u, req, res, db, type);
   });
 }
+/** Our office added this provider with this email, and Google has just proved that it is theirs. So they get that profile and its approval. */
+const adopt = (g: GoogleUser) => tx(async (db) => {
+  const found = await rows('SELECT id, full_name, phone FROM providers WHERE user_id IS NULL AND lower(email) = $1 FOR UPDATE', [g.email], db);
+  if (found.length !== 1 || (await one(`SELECT 1 FROM users WHERE user_type = 'provider' AND (phone = $1 OR lower(email) = $2)`, [found[0]!.phone, g.email], db))) return undefined;
+  const u = await insert('users', { userType: 'provider', googleSub: g.sub, fullName: found[0]!.full_name, phone: found[0]!.phone, email: g.email }, db);
+  await update('providers', found[0]!.id, { userId: u.id }, db);
+  return u;
+});
 for (const [path, type] of [['site', 'customer'], ['partner', 'provider']] as const) {
   route('post', `/auth/${path}/google`, { tag: 'Auth', summary: `Sign-in with Google on the ${type} website. Answers \`needsPhone\` when there is no account yet.`, use: [strict], body: z.object({ proof }) }, async ({ body, req, res }) => {
     const g = await whoIs(type, body.proof);
-    const u = await one('SELECT * FROM users WHERE user_type = $1 AND google_sub = $2', [type, g.sub]);
+    const u = (await one('SELECT * FROM users WHERE user_type = $1 AND google_sub = $2', [type, g.sub])) ?? (type === 'provider' ? await adopt(g) : undefined);
     res.locals.ok = true;
     if (!u) return { needsPhone: true, name: g.name, email: g.email };
     if (!u.is_active) throw forbidden('This account has been deactivated. Contact your administrator.');

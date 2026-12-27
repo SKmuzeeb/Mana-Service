@@ -17,6 +17,8 @@ android {
         versionCode = given('buildNumber', '1').toInteger()
         versionName = '1.0.0'
     }
+    // The connection to Firebase, from deploy/private. Without it the apps work, but cannot wake a locked phone.
+    defaultConfig { [FCM_PROJECT: 'fcmProject', FCM_API_KEY: 'fcmApiKey', FCM_SENDER: 'fcmSender'].each { k, v -> buildConfigField 'String', k, "\"${given(v, '')}\"" } }
     buildFeatures { buildConfig = true }
     flavorDimensions = ['audience']
     productFlavors {
@@ -24,6 +26,7 @@ android {
             flavor.dimension = 'audience'
             flavor.applicationId = id
             flavor.buildConfigField 'String', 'START_URL', "\"${url}\""
+            flavor.buildConfigField 'String', 'FCM_APP_ID', "\"${given("fcmApp_${flavor.name}", '')}\""
             // Plain http is allowed only in a test build that opens a computer on the same Wi-Fi.
             flavor.buildConfigField 'boolean', 'TEST_BUILD', "${url.startsWith('http://')}"
             flavor.manifestPlaceholders = [cleartext: "${url.startsWith('http://')}"]
@@ -54,4 +57,7 @@ android {
 dependencies {
     implementation 'androidx.activity:activity:1.13.1'
     implementation 'androidx.core:core-splashscreen:1.2.0'
+    implementation 'androidx.fragment:fragment:1.9.2' // Firebase brings a very old one, which breaks asking for permissions
+    implementation 'androidx.webkit:webkit:1.18.0'
+    implementation 'com.google.firebase:firebase-messaging:26.0.3'
 }

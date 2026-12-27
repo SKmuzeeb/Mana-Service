@@ -11,8 +11,9 @@ import { openPayment } from '~/lib/pay';
 import type { BookingDetail } from '~/lib/types';
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-export function PayNow({ b }: { b: BookingDetail }) {
-  const t = useT(), cache = useQueryClient(), [busy, setBusy] = useState(false), [note, setNote] = useState(''), away = useRef(false);
+/** `start` opens the payment at once, straight after booking. */
+export function PayNow({ b, start }: { b: BookingDetail; start?: boolean }) {
+  const t = useT(), cache = useQueryClient(), [busy, setBusy] = useState(false), [note, setNote] = useState(''), away = useRef(false), started = useRef(false);
   const check = useCallback(async (tries: number) => {
     for (let i = 0; i < tries; i++) {
       if (i) await wait(2500);
@@ -37,7 +38,8 @@ export function PayNow({ b }: { b: BookingDetail }) {
     } catch (e) { toast.error(t((e as Error).message)); await cache.invalidateQueries(); }
     setBusy(false);
   };
-  return <div className="mt-4 border-t pt-4"><Button size="lg" className="w-full" loading={busy} onClick={pay}>{t('Pay {amount} now', { amount: inr(b.payNow) })}</Button>
+  useEffect(() => { if (start && !started.current) { started.current = true; void pay(); } }, [start]); // eslint-disable-line
+  return <div className={b.advanceWaiting ? 'mt-4' : 'mt-4 border-t pt-4'}><Button size="lg" className="w-full" loading={busy} onClick={pay}>{t(b.advanceWaiting ? 'Pay {amount} and book' : 'Pay {amount} now', { amount: inr(b.payNow) })}</Button>
     {note && <p role="status" className="mt-3 text-sm">{t(note)}</p>}
-    <p className="mt-3 flex gap-2 text-xs text-muted"><ShieldCheck className="size-4 shrink-0 text-brand" />{t('UPI, card or net banking, through Cashfree. You can also pay after the visit.')}</p></div>;
+    <p className="mt-3 flex gap-2 text-xs text-muted"><ShieldCheck className="size-4 shrink-0 text-brand" />{t(b.advanceWaiting ? 'UPI, card or net banking, through Cashfree.' : 'UPI, card or net banking, through Cashfree. You can also pay after the visit.')}</p></div>;
 }

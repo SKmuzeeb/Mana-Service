@@ -8,6 +8,7 @@ import { useListState } from '@/lib/hooks';
 import { useI18n, type T } from '@/lib/i18n';
 import { clock, cn, inr, today, weekdayDate } from '@/lib/utils';
 import { useTitle } from '@/public/shell';
+import { AlertSetup } from '~/components/calls';
 import { AccountNotice, JobStatus } from '~/components/job-bits';
 import { useMe } from '~/lib/me';
 import type { Job } from '~/lib/types';
@@ -29,10 +30,10 @@ export default function Jobs() {
   useTitle(t('Jobs'));
   const total = list.data?.meta.total ?? 0, pages = Math.ceil(total / SIZE);
   return <div className="wrap max-w-[840px] pt-8 md:pt-10"><h1 className="text-[28px] font-semibold tracking-tight">{t('Your jobs')}</h1>
-    <AccountNotice me={me} />
+    <AccountNotice me={me} /><AlertSetup me={me} />
     <Tabs className="mt-5" value={done ? 'done' : 'todo'} onChange={(x) => update({ tab: x === 'done' ? x : undefined })} items={[{ value: 'todo', label: t('To do'), count: me.stats.upcoming }, { value: 'done', label: t('Finished') }]} />
     {list.error && !list.data ? <ErrorState error={list.error} retry={() => list.refetch()} /> : !list.data ? <div className="mt-6 space-y-3">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-28 rounded-panel" />)}</div>
-      : !total ? <Empty icon={<ClipboardList />} title={t(done ? 'No finished jobs yet' : 'No jobs right now')}>{t(done ? 'Jobs you finish will be listed here.' : 'When our office gives you a job, it will appear here.')}</Empty>
+      : !total ? <Empty icon={<ClipboardList />} title={t(done ? 'No finished jobs yet' : 'No jobs right now')}>{t(done ? 'Jobs you finish will be listed here.' : 'Jobs you accept, and jobs our office gives you, appear here.')}</Empty>
       : done ? <ul className="mt-4 space-y-3">{list.data.data.map((j) => <Row key={j.id} j={j} when={`${weekdayDate(j.scheduledDate)}, ${clock(j.startTime)}`} />)}</ul>
       : groups(list.data.data, t).map(([name, jobs]) => <section key={name} className="mt-7 first-of-type:mt-6"><h2 className="text-base font-semibold">{name}</h2><ul className="mt-3 space-y-3">{jobs.map((j) => <Row key={j.id} j={j} when={j.scheduledDate === today() || (j.status !== 'in_progress' && j.scheduledDate > today()) ? `${clock(j.startTime)} – ${clock(j.endTime)}` : `${weekdayDate(j.scheduledDate)}, ${clock(j.startTime)}`} />)}</ul></section>)}
     {pages > 1 && <nav aria-label={t('Pages')} className="mt-6 flex items-center justify-center gap-4"><Button variant="outline" disabled={page <= 1} onClick={() => update({ page: String(page - 1) })}>{t('Previous')}</Button><span className="tnum text-sm text-muted">{t('Page {n} of {total}', { n: page, total: pages })}</span><Button variant="outline" disabled={page >= pages} onClick={() => update({ page: String(page + 1) })}>{t('Next')}</Button></nav>}

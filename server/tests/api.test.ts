@@ -7,6 +7,9 @@ import sharp from 'sharp';
 import { config } from '../src/config.ts';
 import { one, pool, rows } from '../src/db.ts';
 import { keys } from '../src/lib/google.ts';
+import { ringJobs } from '../src/lib/offers.ts';
+import { pushed } from '../src/lib/push.ts';
+import { clearUnpaid } from '../src/modules/payments.ts';
 import { checkSpace } from '../src/lib/space.ts';
 import { outbox } from '../src/lib/sms.ts';
 import { app_, client, codeFor, day, http, PASSWORD, resetDatabase, service, staff, stateId, type Client } from './helpers.ts';
@@ -17,6 +20,8 @@ beforeAll(async () => {
   root = await staff('super_admin'); manager = await staff('service_manager'); support = await staff('support_staff');
 });
 afterAll(() => pool.end());
+/** Two hours from now in India, or just before midnight. Close enough to ring at any hour. */
+const soon = () => { const t = new Date(Date.now() + 5.5 * 36e5), m = Math.min(t.getUTCHours() * 60 + t.getUTCMinutes() + 120, 1438); return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
 const ok = (r: any, status = 200) => { if (r.status !== status) throw new Error(`Expected ${status}, got ${r.status}: ${JSON.stringify(r.body)}`); return r.body.data; };
 
 describe('sign-in and sessions', () => {
@@ -283,7 +288,7 @@ describe('android apps', () => {
     await mkdir(config.appsDir, { recursive: true }); await writeFile(join(config.appsDir, 'customer.apk'), 'PK test');
     await writeFile(join(config.appsDir, 'apps.json'), JSON.stringify({ customer: { version: '1.0.0', versionCode: 1, bytes: 7, builtAt: new Date().toISOString(), opens: 'http://x' } }));
     const r = await http().get('/api/v1/public/apps/customer/download');
-    expect(r.status).toBe(200); expect(r.headers['content-type']).toBe('application/vnd.android.package-archive'); expect(r.headers['content-disposition']).toContain('seva-connect.apk');
+    expect(r.status).toBe(200); expect(r.headers['content-type']).toBe('application/vnd.android.package-archive'); expect(r.headers['content-disposition']).toContain('homiwell.apk');
     expect(ok(await root.get('/admin/apps')).map((a: any) => [a.app, a.page.endsWith('/app'), !!a.build])).toEqual([['customer', true, true], ['provider', true, false]]);
     expect((await http().get('/api/v1/admin/apps')).status).toBe(401);
   });
@@ -377,6 +382,7 @@ describe('booking lifecycle across both apps', () => {
     }) as typeof fetch;
     const hook = (id: string, key = 'test-secret') => { const raw = JSON.stringify({ type: 'PAYMENT_SUCCESS_WEBHOOK', data: { order: { order_id: id } } }); return http().post('/api/v1/payments/cashfree').set({ 'Content-Type': 'application/json', 'x-webhook-timestamp': '1', 'x-webhook-signature': createHmac('sha256', key).update(`1${raw}`).digest('base64') }).send(raw); };
     try {
+      ok(await manager.post('/admin/services/advance', { ids: [svc.id], amount: 0 }));
       const x = ok(await stranger.post('/customer/bookings', book({ scheduledDate: day(5) })), 201), at = `/customer/bookings/${x.id}`;
       expect((await stranger.post(`${at}/pay`)).status).toBe(409); // not accepted yet
       ok(await support.post(`/admin/bookings/${x.id}/status`, { status: 'confirmed' }));
@@ -397,6 +403,35 @@ describe('booking lifecycle across both apps', () => {
       expect(ok(await support.get(`/admin/bookings/${x.id}`)).payments).toMatchObject([{ kind: 'payment', amount: 500, method: 'gateway', reference: '77' }]);
       expect((await stranger.post(`${at}/pay`)).status).toBe(409);
       expect(orders.size).toBe(1);
+
+      // An advance of ₹30 on a ₹500 job: no phone rings until it is paid, and ₹470 is left at the end.
+      expect((await support.post('/admin/services/advance', { ids: [svc.id], amount: 30 })).status).toBe(403);
+      ok(await manager.post('/admin/services/advance', { ids: [svc.id], amount: 30 }));
+      expect(ok(await stranger.post('/customer/quote', { serviceId: svc.id }))).toMatchObject({ total: 500, advance: 30 });
+      const y = ok(await stranger.post('/customer/bookings', book({ scheduledDate: day(6) })), 201), its = `/customer/bookings/${y.id}`;
+      const calling = async () => (await one('SELECT rings, advance_waiting FROM bookings WHERE id = $1', [y.id]))!;
+      expect(y.advance).toBe(30); expect(await calling()).toEqual({ rings: false, advance_waiting: true });
+      expect(ok(await stranger.get(its))).toMatchObject({ payNow: 30, paid: 0, advanceWaiting: true });
+      expect(ok(await stranger.post(`${its}/pay`)).amount).toBe(30);
+      const adv = [...orders.keys()].at(-1)!; orders.get(adv).order_status = 'PAID'; await hook(adv);
+      expect(await calling()).toEqual({ rings: true, advance_waiting: false });
+      expect(ok(await stranger.get(its))).toMatchObject({ payNow: 0, paid: 30, advanceWaiting: false, paymentStatus: 'partially_paid' });
+      ok(await support.post(`/admin/bookings/${y.id}/status`, { status: 'confirmed' }));
+      expect(ok(await stranger.get(its)).payNow).toBe(470);
+      expect((await stranger.post(`${its}/cancel`, { reason: 'Changed my mind' })).status).toBe(204);
+      expect(await rows(`SELECT DISTINCT title FROM notifications WHERE link = $1 AND title LIKE 'Return%'`, [`/bookings/${y.id}`])).toEqual([{ title: `Return ₹30 for ${y.code}` }]);
+
+      // Left unpaid for half an hour: removed, unless the money turns out to be there.
+      const [late, never] = [ok(await stranger.post('/customer/bookings', book({ scheduledDate: day(7) })), 201), ok(await stranger.post('/customer/bookings', book({ scheduledDate: day(8) })), 201)];
+      ok(await stranger.post(`/customer/bookings/${late.id}/pay`)); orders.get([...orders.keys()].at(-1)!).order_status = 'PAID';
+      ok(await stranger.post(`/customer/bookings/${never.id}/pay`)); const left = orders.get([...orders.keys()].at(-1)!);
+      await pool.query(`UPDATE bookings SET created_at = now() - interval '31 minutes' WHERE id = ANY($1)`, [[late.id, never.id]]);
+      await clearUnpaid();
+      expect(ok(await stranger.get(`/customer/bookings/${late.id}`))).toMatchObject({ status: 'requested', paid: 30 });
+      expect(ok(await stranger.get(`/customer/bookings/${never.id}`)).status).toBe('requested'); // the payment page is still open
+      left.order_status = 'EXPIRED'; await clearUnpaid();
+      expect(ok(await stranger.get(`/customer/bookings/${never.id}`))).toMatchObject({ status: 'cancelled', payNow: 0 });
+      ok(await manager.post('/admin/services/advance', { ids: [svc.id], amount: 0 }));
     } finally { globalThis.fetch = real; Object.assign(config, { CASHFREE_APP_ID: '', CASHFREE_SECRET_KEY: '' }); }
   });
   it('completes, takes payment and accepts one review', async () => {
@@ -499,6 +534,88 @@ describe('Google sign-in', () => {
     expect((await post('site/google', { proof: { pass, secret } })).status).toBe(401);
     const joined = ok(await post('partner/google/join', { proof: { pass, secret }, fullName: 'Ravi', phone: '9876500005', experienceYears: 4 }), 201);
     expect(ok(await client(joined.accessToken).get('/provider/me'))).toMatchObject({ status: 'pending', hasPassword: false });
+  });
+});
+
+describe('ringing jobs', () => {
+  let guest: Client, work: any, near: any, far: any; const people: { id: string; user: string; app: Client }[] = [];
+  const calls = () => pushed.filter((p) => p.data.type !== 'news');
+  const book = async (n = 2, startTime = '10:00') => ok(await guest.post('/customer/bookings', { serviceId: work.id, scheduledDate: day(n), startTime, locationId: near.id, address: '1 Temple street' }), 201).id as string;
+  const ringing = async (i: number) => ok(await people[i]!.app.get('/provider/offers')) as any[];
+  const later = (id: string) => pool.query(`UPDATE bookings SET ring_next_at = now() WHERE id = $1`, [id]);
+  beforeAll(async () => {
+    await pool.query('UPDATE bookings SET rings = false');
+    work = ok(await manager.post('/admin/services', service(category, { allLocations: true, availability: Array.from({ length: 7 }, (_, weekday) => ({ weekday, startTime: '00:00', endTime: '23:59' })), translations: { en: { name: 'Fan repair', shortDescription: 'Fans', description: 'Repairs fans.' }, te: { name: 'ఫ్యాన్ మరమ్మతు' } } })), 201);
+    const state = await stateId('Telangana');
+    near = await one(`INSERT INTO locations (parent_id, type, name, latitude, longitude) VALUES ($1, 'town', 'Ring town', 16.48, 79.43) RETURNING *`, [state]);
+    far = await one(`INSERT INTO locations (parent_id, type, name, latitude, longitude) VALUES ($1, 'town', 'Far town', 17.40, 78.38) RETURNING *`, [state]);
+    guest = await app_('customer', '9800000001');
+    for (const i of [0, 1, 2, 3, 4]) {
+      const app = await app_('provider', `981000000${i}`, { language: i ? 'en' : 'te' }), me = ok(await app.get('/provider/me'));
+      ok(await root.put(`/admin/providers/${me.id}/services`, { serviceIds: [work.id] }));
+      ok(await root.post(`/admin/providers/${me.id}/status`, { status: 'approved' }));
+      ok(await app.patch('/provider/me', { areaIds: [near.id], locationId: i === 4 ? far.id : near.id }));
+      people.push({ id: me.id, user: me.userId, app });
+      if (i < 4) expect((await app.put('/provider/me/position', { latitude: 16.48 + i / 100, longitude: 79.43 })).status).toBe(204);
+    }
+  });
+  it('rings the three nearest first, then the others, and gives the job to the first who accepts', async () => {
+    const id = await book(0, soon()); pushed.length = 0;
+    await ringJobs();
+    expect(calls().map((p) => p.userId)).toEqual([people[0]!.user, people[1]!.user, people[2]!.user]);
+    expect(calls()[0]!.data).toMatchObject({ type: 'ring', service: 'ఫ్యాన్ మరమ్మతు', price: '₹500', distance: '0 km' });
+    expect(JSON.stringify(calls())).not.toMatch(/Temple street|9800000001|Test customer/);
+    await ringJobs(); expect(calls()).toHaveLength(3); // not yet time for the next ones
+    await later(id); await ringJobs();
+    expect(calls().slice(3).map((p) => p.userId)).toEqual([people[3]!.user, people[4]!.user, ...[0, 1, 2].map(() => expect.any(String))]); // the first three have not answered, so they are alerted once more
+    const offers = await Promise.all(people.map((_, i) => ringing(i))); expect(offers.map((o) => o.length)).toEqual([1, 1, 1, 1, 1]);
+    expect(JSON.stringify(offers)).not.toMatch(/Temple street|9800000001/);
+    expect(offers.map((o) => o[0].distanceKm)).toEqual([0, 1.1, 2.2, 3.3, expect.closeTo(152, -1)]);
+    // All at the same moment: exactly one wins.
+    const all = await Promise.all(people.map((p, i) => p.app.post(`/provider/offers/${offers[i]![0].id}/accept`)));
+    expect(all.map((r) => r.status).sort()).toEqual([200, 409, 409, 409, 409]);
+    const won = all.findIndex((r) => r.status === 200); pushed.length = 0;
+    expect(ok(await people[won]!.app.get(`/provider/bookings/${id}`)).address).toBe('1 Temple street');
+    await ringJobs();
+    expect(calls().map((p) => p.data.type)).toEqual(['stop', 'stop', 'stop', 'stop']);
+    expect(pushed.filter((p) => p.data.type === 'news').map((p) => p.data)).toMatchObject([{ title: 'Hurray! Your booking is accepted', body: expect.stringMatching(/^Test provider accepted your booking MS-\d+\. We are coming soon!$/), link: id }]);
+    expect((await ringing((won + 1) % 5))).toHaveLength(0);
+    // Handing it back calls the others again, but not the one who gave it up.
+    pushed.length = 0;
+    ok(await people[won]!.app.post(`/provider/bookings/${id}/decline`, { reason: 'Ill' }), 204);
+    await ringJobs();
+    expect(calls()).toHaveLength(3); expect(calls().map((p) => p.userId)).not.toContain(people[won]!.user);
+    ok(await guest.post(`/customer/bookings/${id}/cancel`, { reason: 'Changed my mind' }), 204);
+    pushed.length = 0; await ringJobs(); expect(calls().map((p) => p.data.type)).toEqual(['stop', 'stop', 'stop']);
+  });
+  it('answers from the lock screen only with the right key, and tells the office when everyone says no', async () => {
+    await pool.query(`UPDATE providers SET status = 'inactive' WHERE id = ANY($1)`, [people.slice(2).map((p) => p.id)]);
+    await pool.query('UPDATE locations SET latitude = NULL, longitude = NULL WHERE id = $1', [near.id]);
+    const id = await book(0, soon()); pushed.length = 0; await ringJobs();
+    expect(calls()).toHaveLength(2);
+    expect(calls()[0]!.data.distance).toBe(''); // a place without a map position has no distance
+    const [a, b] = calls().map((p) => p.data), post = (o: any, path: string, body: object) => http().post(`/api/v1/provider/ringing/${o.id}${path}`).send(body);
+    expect((await post(a, '', { key: b!.key })).status).toBe(404); expect((await post(a, '/answer', { key: 'x'.repeat(43), accept: true })).status).toBe(404);
+    expect(ok(await post(a, '', { key: a!.key }))).toEqual({ ringing: true });
+    expect((await people[1]!.app.post(`/provider/offers/${a!.id}/accept`)).status).toBe(404);
+    ok(await post(a, '/answer', { key: a!.key, accept: false })); expect(ok(await post(a, '', { key: a!.key }))).toEqual({ ringing: false });
+    expect((await post(a, '/answer', { key: a!.key, accept: true })).status).toBe(409);
+    ok(await people[1]!.app.post(`/provider/offers/${b!.id}/decline`));
+    const told = async () => (await rows(`SELECT DISTINCT title FROM notifications WHERE link = $1 AND title LIKE 'No provider%'`, [`/bookings/${id}`])).length;
+    expect(await told()).toBe(0); await ringJobs(); expect(await told()).toBe(1);
+    expect(ok(await root.get(`/admin/bookings/${id}`)).offers.map((o: any) => o.status)).toEqual(['declined', 'declined']);
+    await pool.query(`UPDATE bookings SET rings = false WHERE id = $1`, [id]);
+    await pool.query(`UPDATE providers SET status = 'active' WHERE id = ANY($1)`, [people.map((p) => p.id)]);
+  });
+  it('lets a provider whom the office added sign in with Google', async () => {
+    await pool.query(`INSERT INTO providers (full_name, phone, email, status) VALUES ('Office added', '9820000001', 'Office@gmail.test', 'approved')`);
+    const pair = generateKeyPairSync('rsa', { modulusLength: 2048 }), was = config.GOOGLE_CLIENT_ID; keys.set('ring', pair.publicKey); config.GOOGLE_CLIENT_ID = 'test-client';
+    const credential = (sub: string, email: string) => jwt.sign({ email, email_verified: true, name: 'X' }, pair.privateKey, { algorithm: 'RS256', keyid: 'ring', subject: sub, audience: 'test-client', issuer: 'https://accounts.google.com', expiresIn: '5m' });
+    const go = async (sub: string, email: string) => ok(await http().post('/api/v1/auth/partner/google').send({ proof: { credential: credential(sub, email) } }));
+    expect((await go('g8', 'other@gmail.test')).needsPhone).toBe(true);
+    for (const _ of [1, 2]) expect(ok(await client((await go('g9', 'office@gmail.test')).accessToken).get('/provider/me'))).toMatchObject({ fullName: 'Office added', status: 'approved', phone: '9820000001' });
+    expect((await go('g10', 'office@gmail.test')).needsPhone).toBe(true); // a second Google account cannot take it over
+    config.GOOGLE_CLIENT_ID = was;
   });
 });
 

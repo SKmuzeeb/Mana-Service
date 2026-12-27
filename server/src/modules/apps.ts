@@ -18,7 +18,7 @@ route('get', '/public/apps/:app', { tag: 'Public', summary: 'Version, size and s
 route('get', '/public/apps/:app/download', { tag: 'Public', summary: 'Download an Android app' }, async ({ params, res }) => {
   const app = named(params.app), apk = (await builds())[app] && (await appFile(`${app}.apk`));
   if (!apk) throw notFound('App');
-  res.set({ 'Content-Type': 'application/vnd.android.package-archive', 'Content-Disposition': `attachment; filename="${app === 'customer' ? 'seva-connect.apk' : 'seva-provider.apk'}"`, 'Cache-Control': 'no-cache' }).send(apk);
+  res.set({ 'Content-Type': 'application/vnd.android.package-archive', 'Content-Disposition': `attachment; filename="${app === 'customer' ? 'homiwell.apk' : 'homiwell-provider.apk'}"`, 'Cache-Control': 'no-cache' }).send(apk);
 });
 route('get', '/admin/apps', { tag: 'Settings', summary: 'Both Android apps with the addresses for their QR codes', auth: 'admin', perm: 'settings.manage' }, async () => {
   const [urls, built, store] = [await siteUrls(), await builds(), await stores()];

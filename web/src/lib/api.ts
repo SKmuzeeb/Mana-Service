@@ -4,7 +4,9 @@ let authPath = '/auth';
 /** The customer site signs in through its own endpoints and cookie. */
 export const setAuthPath = (p: string) => { authPath = p; };
 let onSignedOut = () => {};
-export const setToken = (t: string | null) => { token = t; };
+/** Our Android app then writes the sign-in to the phone's storage, so that it survives a sudden power-off. */
+const keep = () => (window as unknown as { sevaApp?: { postMessage: (m: string) => void } }).sevaApp?.postMessage('{"type":"keep"}');
+export const setToken = (t: string | null) => { token = t; keep(); };
 export const whenSignedOut = (fn: () => void) => { onSignedOut = fn; };
 
 export class ApiError extends Error {
@@ -16,10 +18,18 @@ export interface Paged<T> { data: T[]; meta: { page: number; pageSize: number; t
 let refreshing: Promise<boolean> | null = null;
 /** The refresh token is an httpOnly cookie, so scripts never see it. The access token lives only in memory. */
 export function refresh() {
-  refreshing ??= fetch(`${BASE}${authPath}/refresh`, { method: 'POST', credentials: 'same-origin' })
-    .then(async (r) => { if (!r.ok) { token = null; return false; } token = (await r.json()).data.accessToken; return true; })
-    .finally(() => { refreshing = null; });
+  refreshing ??= renew().finally(() => { refreshing = null; });
   return refreshing;
+}
+/** False only when the server says the session is over. While it is restarting or out of reach we try again, so nobody is signed out by that. */
+async function renew(): Promise<boolean> {
+  for (let n = 0; ; n++) {
+    const r = await fetch(`${BASE}${authPath}/refresh`, { method: 'POST', credentials: 'same-origin' }).catch(() => null);
+    if (r?.ok) { setToken((await r.json()).data.accessToken); return true; }
+    if (r && r.status < 500 && r.status !== 429) { token = null; return false; }
+    if (n === 4) throw new ApiError(r?.status ?? 0, 'offline', 'Cannot reach the server. Check your connection and try again.');
+    await new Promise((ok) => setTimeout(ok, 1000 * (n + 1)));
+  }
 }
 async function send(method: string, path: string, body?: unknown, retry = true): Promise<Response> {
   const form = body instanceof FormData;
