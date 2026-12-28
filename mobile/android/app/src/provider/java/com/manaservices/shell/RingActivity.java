@@ -1,6 +1,7 @@
 package com.manaservices.shell;
 
 import android.app.KeyguardManager;
+import android.content.Context;
 import android.content.Intent;
 import android.os.Build;
 import android.os.Bundle;
@@ -23,13 +24,14 @@ public class RingActivity extends ComponentActivity {
     private boolean busy;
     private final Runnable redraw = this::draw;
 
+    @Override protected void attachBaseContext(Context c) { super.attachBaseContext(Lang.in(c)); }
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true); }
         else getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         EdgeToEdge.enable(this, SystemBarStyle.dark(0), SystemBarStyle.dark(0));
-        setContentView(R.layout.ring);
+        setContentView(R.layout.ring); Lang.fonts(findViewById(R.id.ring));
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.ring), (v, insets) -> { Insets i = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()); v.setPadding(i.left, i.top, i.right, i.bottom); return WindowInsetsCompat.CONSUMED; });
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) { @Override public void handleOnBackPressed() { Toast.makeText(RingActivity.this, R.string.answer_first, Toast.LENGTH_SHORT).show(); } });
         findViewById(R.id.accept).setOnClickListener(v -> answer(true));

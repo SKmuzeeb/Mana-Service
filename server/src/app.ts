@@ -33,6 +33,7 @@ import './modules/admin.ts';
 import './modules/public.ts';
 import './modules/apps.ts';
 import './modules/mobile.ts';
+import './modules/bills.ts';
 
 export const app = express();
 app.disable('x-powered-by');

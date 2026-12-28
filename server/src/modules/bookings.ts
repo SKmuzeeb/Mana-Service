@@ -29,7 +29,7 @@ export async function bookingDetail(id: string, db?: Db) {
     (SELECT coalesce(jsonb_agg(to_jsonb(h) ORDER BY h.id), '[]') FROM booking_status_history h WHERE h.booking_id = b.id) history,
     (SELECT coalesce(jsonb_agg(to_jsonb(m) ORDER BY m.created_at), '[]') FROM booking_messages m WHERE m.booking_id = b.id) messages,
     (SELECT coalesce(jsonb_agg(to_jsonb(y) ORDER BY y.created_at), '[]') FROM payments y WHERE y.booking_id = b.id) payments,
-    (SELECT to_jsonb(r) FROM reviews r WHERE r.booking_id = b.id) review,
+    (SELECT to_jsonb(r) FROM reviews r WHERE r.booking_id = b.id) review, (SELECT jsonb_build_object('number', l.number, 'token', l.token, 'mailed_at', l.mailed_at, 'mail_due', l.mail_due) FROM bills l WHERE l.booking_id = b.id) bill,
     (SELECT coalesce(jsonb_agg(jsonb_build_object('id', o.id, 'provider_id', o.provider_id, 'name', op.full_name, 'status', o.status, 'distance_km', o.distance_km, 'created_at', o.created_at) ORDER BY o.created_at, o.distance_km), '[]') FROM job_offers o JOIN providers op ON op.id = o.provider_id WHERE o.booking_id = b.id) offers
     ${from} JOIN services s ON s.id = b.service_id JOIN service_categories k ON k.id = s.category_id LEFT JOIN pricing_configurations pc ON pc.service_id = s.id LEFT JOIN promotions pr ON pr.id = b.promotion_id LEFT JOIN coupons cp ON cp.id = b.coupon_id WHERE b.id = $1`, [id], db);
   if (!b) throw notFound('Booking');

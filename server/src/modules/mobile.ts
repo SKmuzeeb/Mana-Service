@@ -43,7 +43,7 @@ for (const type of ['customer', 'provider'] as const) {
     return new Page(data, q, total!.n);
   });
   // The other party's phone number appears only while the job is open.
-  const other = type === 'customer' ? `(SELECT jsonb_build_object('name', p.full_name, 'photo_url', p.photo_url, 'rating_avg', p.rating_avg, 'rating_count', p.rating_count, 'phone', CASE WHEN b.status IN ('provider_assigned','in_progress') THEN p.phone END) FROM providers p WHERE p.id = b.provider_id) provider, EXISTS (SELECT 1 FROM reviews r WHERE r.booking_id = b.id) reviewed, EXISTS (SELECT 1 FROM job_offers o WHERE o.booking_id = b.id AND o.status = 'ringing') calling, b.reschedule_count, b.start_code, b.finish_code,
+  const other = type === 'customer' ? `(SELECT jsonb_build_object('name', p.full_name, 'photo_url', p.photo_url, 'rating_avg', p.rating_avg, 'rating_count', p.rating_count, 'phone', CASE WHEN b.status IN ('provider_assigned','in_progress') THEN p.phone END) FROM providers p WHERE p.id = b.provider_id) provider, EXISTS (SELECT 1 FROM reviews r WHERE r.booking_id = b.id) reviewed, EXISTS (SELECT 1 FROM job_offers o WHERE o.booking_id = b.id AND o.status = 'ringing') calling, b.reschedule_count, b.start_code, b.finish_code, (SELECT jsonb_build_object('number', l.number, 'token', l.token) FROM bills l WHERE l.booking_id = b.id) bill,
     (SELECT jsonb_build_object('rating', r.rating, 'comment', r.comment, 'admin_response', r.admin_response) FROM reviews r WHERE r.booking_id = b.id) review, (SELECT coalesce(jsonb_agg(jsonb_build_object('id', i.id, 'kind', i.kind, 'subject', i.subject, 'status', i.status, 'resolution', i.resolution) ORDER BY i.created_at), '[]') FROM customer_issues i WHERE i.booking_id = b.id) issues`
     : `(SELECT jsonb_build_object('name', c.full_name, 'phone', CASE WHEN b.status IN ('provider_assigned','in_progress') THEN c.phone END) FROM customers c WHERE c.id = b.customer_id) customer, b.finish_code IS NOT NULL finish_ready, b.start_code IS NOT NULL start_needs_code, (SELECT jsonb_build_object('rating', r.rating, 'comment', r.comment) FROM reviews r WHERE r.booking_id = b.id AND r.status <> 'hidden') review`;
   route('get', `/${type}/bookings/:id`, { tag, summary: 'One of their own bookings', auth: type }, async ({ user, params, req }) => {
@@ -196,8 +196,10 @@ for (const type of ['customer', 'provider'] as const) route('post', `/${type}/me
     if (type === 'customer') {
       await db.query('DELETE FROM area_requests WHERE phone = (SELECT phone FROM customers WHERE id = $1)', [id]);
       await update('customers', id, { fullName: 'Deleted customer', phone: null, email: null, address: '', locationId: null, notes: '', status: 'inactive', userId: null }, db);
+      await db.query(`UPDATE bills SET details = jsonb_set(details, '{customer}', '{"name": "Deleted customer", "address": ""}') WHERE booking_id IN (SELECT id FROM bookings WHERE customer_id = $1)`, [id]);
       await db.query(`UPDATE bookings SET address = '', customer_notes = '', latitude = NULL, longitude = NULL WHERE customer_id = $1`, [id]);
     } else {
+      await db.query(`UPDATE bills SET details = jsonb_set(details, '{provider}', '"Deleted provider"') WHERE booking_id IN (SELECT id FROM bookings WHERE provider_id = $1)`, [id]);
       for (const t of ['provider_identity', 'provider_payment_details', 'provider_areas', 'provider_availability', 'provider_services']) await db.query(`DELETE FROM ${t} WHERE provider_id = $1`, [id]);
       await update('providers', id, { fullName: 'Deleted provider', phone: `deleted-${id}`, email: null, photoUrl: null, bio: '', address: '', locationId: null, latitude: null, longitude: null, status: 'inactive', userId: null }, db);
     }

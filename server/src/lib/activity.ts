@@ -28,16 +28,17 @@ export function notifyProfile(table: 'customers' | 'providers', id: string | nul
 const NEWS = {
   accepted: {
     en: ['Hurray! Your booking is accepted', '{name} accepted your booking {code}. We are coming soon!'],
-    te: ['హుర్రే! మీ బుకింగ్ అంగీకరించబడింది', '{name} మీ బుకింగ్ {code} అంగీకరించారు. మేము త్వరలో వస్తున్నాం!'],
+    te: ['సూపర్! మీ బుకింగ్ ఓకే అయింది', '{name} మీ బుకింగ్ {code} తీసుకున్నారు. త్వరలో వస్తున్నాం!'],
     hi: ['हुर्रे! आपकी बुकिंग स्वीकार हो गई', '{name} ने आपकी बुकिंग {code} स्वीकार कर ली है। हम जल्द आ रहे हैं!'],
   },
-  startcode: { en: ['Your start code is {pin}', 'Tell {name} this code when they reach you for {code}. The work can then start.'], te: ['మీ ప్రారంభ కోడ్ {pin}', '{code} పని కోసం {name} మీ దగ్గరికి వచ్చాక ఈ కోడ్ చెప్పండి. అప్పుడు పని మొదలవుతుంది.'], hi: ['आपका शुरुआती कोड {pin} है', '{code} के लिए {name} आपके पास पहुंचें, तब यह कोड बताएं। फिर काम शुरू होगा।'] },
-  unpaid: { en: ['Your booking was not completed', 'We did not get the advance for {code}, so nobody was sent. You can book again any time.'], te: ['మీ బుకింగ్ పూర్తి కాలేదు', '{code} అడ్వాన్స్ అందలేదు, కాబట్టి ఎవరినీ పంపలేదు. మీరు ఎప్పుడైనా మళ్లీ బుక్ చేయవచ్చు.'], hi: ['आपकी बुकिंग पूरी नहीं हुई', '{code} का एडवांस नहीं मिला, इसलिए किसी को नहीं भेजा गया। आप कभी भी फिर बुक कर सकते हैं।'] },
-  paid: { en: ['We received {amount} for {code}', ''], te: ['{code} కోసం {amount} అందింది', ''], hi: ['{code} के लिए {amount} मिल गए', ''] },
-  started: { en: ['Work has started', 'Please pay {amount} in the app. You then get a code to give when the work is done.'], te: ['పని మొదలైంది', 'దయచేసి యాప్‌లో {amount} చెల్లించండి. పని పూర్తయ్యాక ఇవ్వడానికి మీకు ఒక కోడ్ వస్తుంది.'], hi: ['काम शुरू हो गया', 'कृपया ऐप में {amount} का भुगतान करें। फिर आपको एक कोड मिलेगा, जो काम पूरा होने पर देना है।'] },
+  startcode: { en: ['Your start code is {pin}', 'Tell {name} this code when they reach you for {code}. The work can then start.'], te: ['మీ స్టార్ట్ కోడ్ {pin}', '{code} పని కోసం {name} మీ దగ్గరికి వచ్చాక ఈ కోడ్ చెప్పండి. అప్పుడు పని మొదలవుతుంది.'], hi: ['आपका शुरुआती कोड {pin} है', '{code} के लिए {name} आपके पास पहुंचें, तब यह कोड बताएं। फिर काम शुरू होगा।'] },
+  unpaid: { en: ['Your booking was not completed', 'We did not get the advance for {code}, so nobody was sent. You can book again any time.'], te: ['మీ బుకింగ్ పూర్తి కాలేదు', '{code} అడ్వాన్స్ రాలేదు, అందుకే ఎవరినీ పంపలేదు. ఎప్పుడైనా మళ్లీ బుక్ చేయవచ్చు.'], hi: ['आपकी बुकिंग पूरी नहीं हुई', '{code} का एडवांस नहीं मिला, इसलिए किसी को नहीं भेजा गया। आप कभी भी फिर बुक कर सकते हैं।'] },
+  paid: { en: ['We received {amount} for {code}', ''], te: ['{code} కోసం {amount} వచ్చింది', ''], hi: ['{code} के लिए {amount} मिल गए', ''] },
+  started: { en: ['Work has started', 'Please pay {amount} in the app. You then get a code to give when the work is done.'], te: ['పని మొదలైంది', 'యాప్‌లో {amount} పే చేయండి. తర్వాత మీకు ఒక కోడ్ వస్తుంది, పని పూర్తయ్యాక అది చెప్పండి.'], hi: ['काम शुरू हो गया', 'कृपया ऐप में {amount} का भुगतान करें। फिर आपको एक कोड मिलेगा, जो काम पूरा होने पर देना है।'] },
   underway: { en: ['Work has started', 'The work for {code} is under way.'], te: ['పని మొదలైంది', '{code} పని జరుగుతోంది.'], hi: ['काम शुरू हो गया', '{code} का काम चल रहा है।'] },
-  code: { en: ['Your finish code is {pin}', 'Give it to the professional only when the work for {code} is done.'], te: ['మీ ముగింపు కోడ్ {pin}', '{code} పని పూర్తయిన తర్వాత మాత్రమే దీన్ని పని చేసిన వ్యక్తికి చెప్పండి.'], hi: ['आपका समापन कोड {pin} है', '{code} का काम पूरा होने पर ही यह कोड कारीगर को दें।'] },
-  done: { en: ['Your job is done', 'Thank you for choosing Homiwell. Tap to rate the work.'], te: ['మీ పని పూర్తయింది', 'హోమీవెల్‌ను ఎంచుకున్నందుకు ధన్యవాదాలు. రేటింగ్ ఇవ్వడానికి నొక్కండి.'], hi: ['आपका काम पूरा हो गया', 'होमीवेल चुनने के लिए धन्यवाद। रेटिंग देने के लिए टैप करें।'] },
+  code: { en: ['Your finish code is {pin}', 'Give it to the professional only when the work for {code} is done.'], te: ['మీ ఫినిష్ కోడ్ {pin}', '{code} పని పూర్తయ్యాకే ఈ కోడ్‌ను పని చేసిన వ్యక్తికి చెప్పండి.'], hi: ['आपका समापन कोड {pin} है', '{code} का काम पूरा होने पर ही यह कोड कारीगर को दें।'] },
+  done: { en: ['Your job is done', 'Thank you for choosing Homiwell. Tap to rate the work.'], te: ['మీ పని పూర్తయింది', 'హోమీవెల్‌లో బుక్ చేసినందుకు థ్యాంక్స్. రేటింగ్ ఇవ్వడానికి నొక్కండి.'], hi: ['आपका काम पूरा हो गया', 'होमीवेल चुनने के लिए धन्यवाद। रेटिंग देने के लिए टैप करें।'] },
+  bill: { en: ['Your bill is ready', 'Bill {number} for {code}: {amount}, paid. Tap to see it.'], te: ['మీ బిల్లు రెడీ', '{code} కోసం బిల్లు {number}: {amount}, పేమెంట్ అయింది. చూడటానికి నొక్కండి.'], hi: ['आपका बिल तैयार है', '{code} का बिल {number}: {amount}, भुगतान हो गया। देखने के लिए टैप करें।'] },
 } as const;
 /** The moments a customer waits for, in their own language. */
 export async function tellCustomer(b: Row, what: keyof typeof NEWS, words: Record<string, string>, db: Db = pool) {

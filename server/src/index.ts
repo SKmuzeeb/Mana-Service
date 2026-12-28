@@ -3,9 +3,19 @@ import { config } from './config.ts';
 import { pool } from './db.ts';
 import { migrate } from './lib/migrate.ts';
 import { ringSoon } from './lib/offers.ts';
-import { logger } from './logger.ts';
+import { issueMissing, sendBills } from './lib/bills.ts';
+import { fromLog, loadTeam } from './lib/problems.ts';
+import { logger, onTrouble } from './logger.ts';
 import { clearUnpaid } from './modules/payments.ts';
 
+onTrouble((args) => { void fromLog(args); });
+// After one of these nothing can be trusted, so the host starts us again. The office is told first.
+for (const kind of ['uncaughtException', 'unhandledRejection'] as const) process.on(kind, async (e: unknown) => {
+  setTimeout(() => process.exit(1), 5000).unref();
+  onTrouble(undefined); logger.fatal({ err: e }, 'The server stopped');
+  await fromLog([{ err: e instanceof Error ? e : new Error(String(e)) }, 'The server stopped']);
+  process.exit(1);
+});
 pool.on('error', (err) => logger.error({ err }, 'Database connection lost'));
 // `npm run dev` starts the database and the API together, so give it time to come up.
 for (let i = 0; ; i++) {
@@ -17,8 +27,13 @@ for (let i = 0; ; i++) {
 const applied = await migrate();
 if (applied.length) logger.info({ applied }, 'Migrations applied');
 await pool.query(`DELETE FROM sessions WHERE expires_at < now() - interval '7 days'`);
+await pool.query(`DELETE FROM problems WHERE last_at < now() - interval '90 days'`);
+await loadTeam();
+await issueMissing();
 const server = app.listen(config.PORT, () => logger.info(`Homiwell API on http://localhost:${config.PORT} (docs at /api/v1/docs)`));
 setInterval(ringSoon, 5000).unref();
 setInterval(() => { clearUnpaid().catch((e) => logger.error({ err: e }, 'Clearing unpaid bookings failed')); }, 60_000).unref();
+setInterval(() => { sendBills().catch((e) => logger.error({ err: e }, 'Emailing bills failed')); }, 20_000).unref();
+setInterval(() => { loadTeam().catch(() => {}); }, 10 * 60_000).unref();
 if (!config.isProd) for (const port of [config.SITE_PORT, config.PROVIDER_PORT]) app.listen(port).on('error', (err) => logger.warn({ err, port }, 'This port is busy, so phones cannot open one of the websites'));
 for (const s of ['SIGINT', 'SIGTERM'] as const) process.on(s, () => { server.close(() => pool.end().then(() => process.exit(0))); setTimeout(() => process.exit(1), 8000).unref(); });

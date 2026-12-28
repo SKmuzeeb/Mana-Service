@@ -50,7 +50,7 @@ export function seoPage(file: string) {
 
 export function seoFiles(app: Express) {
   app.get('/robots.txt', (_q: Request, r) => {
-    r.type('text/plain').send(config.APP_ENV === 'prod' && config.SITE_URL ? `User-agent: *\nDisallow: /admin\nDisallow: /api/\nAllow: /api/v1/public/\nDisallow: /book/\nDisallow: /bookings\nDisallow: /account\nDisallow: /pay/\n\nSitemap: ${config.SITE_URL}/sitemap.xml\n` : 'User-agent: *\nDisallow: /\n');
+    r.type('text/plain').send(config.APP_ENV === 'prod' && config.SITE_URL ? `User-agent: *\nDisallow: /admin\nDisallow: /api/\nAllow: /api/v1/public/\nDisallow: /book/\nDisallow: /bookings\nDisallow: /account\nDisallow: /pay/\nDisallow: /bill/\n\nSitemap: ${config.SITE_URL}/sitemap.xml\n` : 'User-agent: *\nDisallow: /\n');
   });
   app.get('/sitemap.xml', async (_q, r) => {
     const services = await rows(`SELECT s.slug, to_char(s.updated_at, 'YYYY-MM-DD') changed FROM services s WHERE ${LIVE} ORDER BY s.slug`);

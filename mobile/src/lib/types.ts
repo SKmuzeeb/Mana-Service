@@ -23,7 +23,7 @@ export interface Booking {
   advance: number; advanceWaiting: boolean; serviceName: string; place: string | null; service: { slug: string; thumbnailUrl: string | null; icon: string; published: boolean };
 }
 export interface BookingDetail extends Booking {
-  payNow: number; paid: number; calling: boolean; provider: { name: string; photoUrl: string | null; ratingAvg: number; ratingCount: number; phone: string | null } | null; /** Given to the professional at the door, so that the work can start. */ startCode: string | null; /** Comes once the work has started and everything is paid. */ finishCode: string | null; canCancel: boolean; cancelFee: number; canReschedule: boolean;
+  payNow: number; paid: number; calling: boolean; provider: { name: string; photoUrl: string | null; ratingAvg: number; ratingCount: number; phone: string | null } | null; /** Given to the professional at the door, so that the work can start. */ startCode: string | null; /** Comes once the work has started and everything is paid. */ finishCode: string | null; /** Once the job is finished and paid. */ bill: { number: string; token: string } | null; canCancel: boolean; cancelFee: number; canReschedule: boolean;
   review: { rating: number; comment: string; adminResponse: string | null } | null; issues: { id: string; subject: string; status: string; resolution: string | null }[]; history: Step[]; messages: Message[];
 }
 

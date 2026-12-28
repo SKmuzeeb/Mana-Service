@@ -3,8 +3,10 @@ package com.manaservices.shell;
 import android.app.Notification;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.ServiceInfo;
 import android.media.AudioAttributes;
 import android.media.MediaPlayer;
@@ -40,6 +42,13 @@ public class RingService extends Service {
     private MediaPlayer sound;
     private PowerManager.WakeLock awake;
     private final Runnable check = this::check;
+    /** Heard on silent too, like an alarm. */
+    private static final AudioAttributes HOW = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
+    /** Android stops a vibration when the screen goes dark, so it starts again. */
+    private final BroadcastReceiver dark = new BroadcastReceiver() { @Override public void onReceive(Context c, Intent i) { main.postDelayed(() -> { if (sound != null) buzz(); }, 500); } };
+    private float level;
+    /** The chime starts softly and reaches full volume in about five seconds. */
+    private final Runnable rise = this::rise;
 
     static List<Job> waiting() { return new ArrayList<>(jobs.values()); }
     static void ring(Context c, Job j) {
@@ -48,7 +57,7 @@ public class RingService extends Service {
             if (!PhoneModule.isId(j.id()) || j.key().isEmpty() || over.contains(j.id()) || jobs.containsKey(j.id())) return;
             jobs.put(j.id(), j);
             try { ContextCompat.startForegroundService(app, new Intent(app, RingService.class)); }
-            catch (RuntimeException e) { Log.w(TAG, "The phone did not let the app ring", e); jobs.remove(j.id()); Alerts.news(app, j.id(), app.getString(R.string.new_job), j.service() + ", " + j.when(), null); }
+            catch (RuntimeException e) { Log.w(TAG, "The phone did not let the app ring", e); jobs.remove(j.id()); Alerts.news(app, j.id(), Lang.in(app).getString(R.string.new_job), j.service() + ", " + j.when(), null); }
         });
     }
     /** The job is answered or gone. Remembered for a while, because a late message must not ring again. */
@@ -75,6 +84,7 @@ public class RingService extends Service {
         });
     }
 
+    @Override protected void attachBaseContext(Context c) { super.attachBaseContext(Lang.in(c)); }
     @Override public void onCreate() { super.onCreate(); running = this; }
     @Override public IBinder onBind(Intent i) { return null; }
     @Override public int onStartCommand(Intent i, int flags, int startId) {
@@ -106,11 +116,10 @@ public class RingService extends Service {
     private void loud() {
         if (awake == null) { awake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "seva:ring"); awake.acquire(60 * 60_000L); }
         if (sound == null) {
-            AudioAttributes how = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build(); // heard on silent too, like an alarm
-            sound = MediaPlayer.create(this, R.raw.ring, how, 0);
-            if (sound != null) { sound.setLooping(true); sound.start(); }
-            Vibrator v = getSystemService(Vibrator.class);
-            if (v != null) v.vibrate(VibrationEffect.createWaveform(new long[] { 0, 600, 300, 600, 900 }, 0), how);
+            sound = MediaPlayer.create(this, R.raw.ring, HOW, 0);
+            if (sound != null) { sound.setLooping(true); level = 0.55f; sound.setVolume(level, level); sound.start(); main.postDelayed(rise, 1600); }
+            buzz();
+            if (sound != null) ContextCompat.registerReceiver(this, dark, new IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED);
         }
         main.removeCallbacks(check); main.postDelayed(check, CHECK);
         // With the app on screen Android shows only a small notification, so the ringing page is opened here.
@@ -124,9 +133,16 @@ public class RingService extends Service {
         });
         main.postDelayed(check, CHECK);
     }
+    /** Two buzzes with each round of the chime. */
+    private void buzz() { Vibrator v = getSystemService(Vibrator.class); if (v != null) v.vibrate(VibrationEffect.createWaveform(new long[] { 0, 400, 200, 400, 2200 }, 0), HOW); }
+    private void rise() {
+        if (sound == null || level >= 1) return;
+        level = Math.min(1, level + 0.15f); sound.setVolume(level, level);
+        main.postDelayed(rise, 1600);
+    }
     private void quiet() {
-        main.removeCallbacks(check);
-        if (sound != null) { sound.release(); sound = null; Vibrator v = getSystemService(Vibrator.class); if (v != null) v.cancel(); }
+        main.removeCallbacks(check); main.removeCallbacks(rise);
+        if (sound != null) { sound.release(); sound = null; unregisterReceiver(dark); Vibrator v = getSystemService(Vibrator.class); if (v != null) v.cancel(); }
         if (awake != null) { if (awake.isHeld()) awake.release(); awake = null; }
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);
         stopSelf();

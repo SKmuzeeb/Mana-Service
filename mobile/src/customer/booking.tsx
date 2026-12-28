@@ -1,11 +1,12 @@
 import type { RouteProp } from '@react-navigation/native';
 import { useRoute } from '@react-navigation/native';
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Linking, Pressable, View } from 'react-native';
+import { Animated, Linking, Pressable, Share, View } from 'react-native';
 import { api, ApiError } from '../lib/api';
 import { clock, dateTime, inr, weekdayDate } from '../lib/format';
 import { useAction, useConfig, useGet } from '../lib/hooks';
 import { useT } from '../lib/i18n';
+import { origin } from '../lib/phone';
 import type { BookingDetail, Service } from '../lib/types';
 import { Messages } from '../shared/messages';
 import { useGo, type Pages } from '../shared/nav';
@@ -45,7 +46,7 @@ export function BookingPage() {
     {b.provider && !ended && <Card style={[row, { gap: 16 }]}><Avatar name={b.provider.name} src={b.provider.photoUrl} /><View style={{ flex: 1 }}><T s="lead" w="semi">{b.provider.name}</T><T s="small" color={C.soft}>{[b.provider.ratingAvg > 0 && `${Number(b.provider.ratingAvg).toFixed(1)} ★ (${b.provider.ratingCount})`, t(b.status === 'completed' ? 'Work done by' : 'Coming to you')].filter(Boolean).join(' • ')}</T></View>{b.provider.phone && <IconButton icon={Phone} bg={C.navy} color={C.white} label={`${t('Call')} ${b.provider.name}`} onPress={() => void Linking.openURL(`tel:+91${b.provider!.phone}`)} />}</Card>}
     {b.status === 'completed' && <Review b={b} />}
     {!ended && <Card style={{ gap: 8 }}><H>{t('Progress')}</H>{STEPS.map(([s, name], n) => { const done = n <= at && !b.advanceWaiting, I = done ? CircleCheck : CircleEmpty; return <View key={s} style={[row, { gap: 8 }]}><I size={20} color={done ? C.navy : C.soft} /><T s={done ? 'small' : 'body'} w={done ? 'semi' : 'regular'} color={done ? C.navy : C.soft} style={{ flex: 1 }}>{t(name)}</T>{done && !!when(s) && <T s="small" color={C.faint}>{dateTime(when(s))}</T>}</View>; })}</Card>}
-    <Card style={{ gap: 2 }}><H>{t('Bill')}</H>{b.price == null ? <T color={C.soft}>{t('We send you a price after seeing the details.')}</T> : <>{b.discount > 0 && <><Info name={t('Price')}>{inr(b.price)}</Info><Info bronze name={t('Discount')}>{`−${inr(b.discount)}`}</Info></>}<Info name={t('Total')}>{inr(b.total)}</Info>{b.paid > 0 && <Info bronze name={t(left > 0 ? 'Advance paid' : 'Paid')}>{`−${inr(b.paid)}`}</Info>}{!ended && <><Line style={{ marginVertical: 4 }} /><Info name={t('Left to pay')} strong>{inr(Math.max(0, left))}</Info></>}</>}</Card>
+    <Card style={{ gap: 2 }}><H>{t('Bill')}</H>{b.price == null ? <T color={C.soft}>{t('We send you a price after seeing the details.')}</T> : <>{b.discount > 0 && <><Info name={t('Price')}>{inr(b.price)}</Info><Info bronze name={t('Discount')}>{`−${inr(b.discount)}`}</Info></>}<Info name={t('Total')}>{inr(b.total)}</Info>{b.paid > 0 && <Info bronze name={t(left > 0 ? 'Advance paid' : 'Paid')}>{`−${inr(b.paid)}`}</Info>}{!ended && <><Line style={{ marginVertical: 4 }} /><Info name={t('Left to pay')} strong>{inr(Math.max(0, left))}</Info></>}</>}{!!b.bill && <View style={{ gap: 8, marginTop: 10 }}><T s="small" color={C.soft}>{t('Bill number: {number}', { number: b.bill.number })}</T><View style={{ flexDirection: 'row', gap: 8 }}><Button small style={{ flex: 1 }} onPress={() => void Linking.openURL(billUrl(b.bill!.token))}>{t('See your bill')}</Button><Button small kind="line" style={{ flex: 1 }} onPress={() => void Share.share({ message: `${t('Bill')} ${b.bill!.number}: ${billUrl(b.bill!.token)}` })}>{t('Share')}</Button></View></View>}</Card>
     {(b.canReschedule && b.service.published || b.canCancel) && <View style={{ flexDirection: 'row', gap: 8 }}>{b.canReschedule && b.service.published && <Button small kind="line" style={{ flex: 1 }} onPress={() => setAsk('move')}>{t('Change time')}</Button>}{b.canCancel && <Button small kind="bad" style={{ flex: 1 }} onPress={() => setAsk('cancel')}>{t('Cancel booking')}</Button>}</View>}
     <Card style={{ gap: 2 }}><H>{t('Your visit')}</H><Info name={t('When')}>{`${weekdayDate(b.scheduledDate)}, ${clock(b.startTime)}`}</Info>{!!(b.address || b.place) && <Info name={t('Address')}>{[b.address, b.place].filter(Boolean).join(', ')}</Info>}{!!b.customerNotes && <Info name={t('Your notes')}>{b.customerNotes}</Info>}</Card>
     <Messages id={b.id} list={b.messages} who={ended ? undefined : first} />
@@ -55,6 +56,8 @@ export function BookingPage() {
     {ask === 'move' && <Move b={b} close={() => setAsk(null)} />}{ask === 'problem' && <Problem id={id} close={() => setAsk(null)} />}
   </Screen>;
 }
+/** Opens in the phone's browser, which can also save it as a PDF. */
+const billUrl = (token: string) => `${origin}/bill/${token}`;
 function Move({ b, close }: { b: BookingDetail; close: () => void }) {
   const t = useT(), [day, setDay] = useState(''), [time, setTime] = useState(''), { data: s, error, refetch } = useGet<Service>(`/public/services/${b.service.slug}`), save = useAction(() => api.post(`/customer/bookings/${b.id}/reschedule`, { scheduledDate: day, startTime: time }), { success: 'Visit moved', done: close });
   return <Sheet open onClose={close} title={t('Change time')} footer={<Button disabled={!time} busy={save.isPending} onPress={() => save.mutate()}>{t('Move visit')}</Button>}><View style={{ gap: 16 }}><T color={C.soft}>{t('Now: {when}', { when: `${weekdayDate(b.scheduledDate)}, ${clock(b.startTime)}` })}</T>{error && !s ? <Failed error={error} retry={refetch} /> : !s ? <Loading rows={2} /> : <When s={s} day={day} time={time} onChange={(d, x) => { setDay(d); setTime(x); }} />}</View></Sheet>;

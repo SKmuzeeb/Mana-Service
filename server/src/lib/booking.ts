@@ -3,6 +3,7 @@ import { randomInt } from 'node:crypto';
 import { insert, one, rows, update, type Db, type Row } from '../db.ts';
 import { AppError, conflict, invalid, notFound } from '../errors.ts';
 import { notifyProfile, notifyTeam, tellCustomer } from './activity.ts';
+import { issueBill } from './bills.ts';
 import { nameOf } from './i18n.ts';
 import { settle } from './wallet.ts';
 
@@ -139,7 +140,7 @@ export async function setBookingStatus(db: Db, id: string, to: BookingStatus, ac
   if (to === 'rejected' && !note) throw invalid('note', 'Give a reason. The customer will see it.');
   await update('bookings', id, { status: to, providerId: to === 'confirmed' ? null : undefined, completedAt: to === 'completed' ? new Date() : undefined, cancelReason: to === 'rejected' ? note : undefined, ...(b.advance_waiting && { advanceWaiting: false, rings: true }), ...(to === 'completed' && { finishCode: null }), startCode: null }, db); // staff may go ahead without the advance
   await history(db, id, actor, 'status_changed', from, to, note);
-  if (to === 'completed') { await tellCustomer(b, 'done', {}, db); await settle(db, id); }
+  if (to === 'completed') { await tellCustomer(b, 'done', {}, db); await settle(db, id); await issueBill(db, id); }
   else if (to === 'in_progress') {
     const left = await unpaid(db, b);
     await tellCustomer(b, left > 0 ? 'started' : 'underway', { amount: `₹${left}` }, db);
@@ -332,6 +333,7 @@ export async function recordPayment(db: Db, id: string, p: { kind: 'payment' | '
   if (b.advance_waiting && p.kind === 'payment' && net + p.amount >= b.advance) await advancePaid(db, b);
   await giveFinishCode(db, id);
   await settle(db, id); // money that comes or goes after the job was finished
+  await issueBill(db, id);
   return saved.id as string;
 }
 /** From here on it is a real booking: the office sees it and the phones of nearby providers start to ring. */

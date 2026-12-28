@@ -18,7 +18,7 @@ export function Status({ value }: { value: string }) { const t = useT(); const t
 const initials = (n: string) => n.split(/\s+/).slice(0, 2).map((w) => [...w][0]).join('').toUpperCase();
 export function Avatar({ name, src, size = 32 }: { name: string; src?: string | null; size?: number }) {
   return src ? <img src={src} alt="" width={size} height={size} className="shrink-0 rounded-full object-cover" style={{ width: size, height: size }} />
-    : <span aria-hidden className="grid shrink-0 place-items-center rounded-full bg-avatar font-medium text-ink-soft" style={{ width: size, height: size, fontSize: size * 0.36 }}>{initials(name)}</span>;
+    : <span aria-hidden className="grid shrink-0 place-items-center rounded-full bg-avatar font-medium text-gold-ink" style={{ width: size, height: size, fontSize: size * 0.36 }}>{initials(name)}</span>;
 }
 export function Rating({ value, count }: { value: number; count?: number }) {
   if (count === 0) return <span className="text-muted">–</span>;

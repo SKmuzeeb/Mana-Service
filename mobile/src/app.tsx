@@ -8,6 +8,7 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import { api, ApiError, audience } from './lib/api';
 import { I18nProvider, useI18n, useT } from './lib/i18n';
 import { about, isProvider, kept, phone } from './lib/phone';
+import { report } from './lib/report';
 import { SessionProvider, useSession } from './lib/session';
 import { Notices, PasswordPage } from './shared/account';
 import { Reset, SignIn, SignUp, Welcome } from './shared/auth';
@@ -76,7 +77,7 @@ function Root() {
 class Guard extends Component<{ children: ReactNode }, { broken: boolean; n: number }> {
   state = { broken: false, n: 0 };
   static getDerivedStateFromError() { return { broken: true }; }
-  componentDidCatch(e: Error) { phone.drawn(); console.error(e); }
+  componentDidCatch(e: Error) { phone.drawn(); report(e, 'page'); console.error(e); }
   render() { return this.state.broken ? <Broken again={() => { cache.clear(); this.setState((s) => ({ broken: false, n: s.n + 1 })); }} /> : <View key={this.state.n} style={{ flex: 1 }}>{this.props.children}</View>; }
 }
 const Broken = ({ again }: { again: () => void }) => { const t = useT(); return <View style={{ flex: 1, backgroundColor: C.bg, justifyContent: 'center', padding: 28, gap: 14 }}><View style={{ alignSelf: 'center' }}><Dot icon={CircleAlert} size={76} tone="amber" /></View><T s="title" w="bold" center>{t('Something went wrong')}</T><T center color={C.soft}>{t('Your bookings are safe. Tap below to continue.')}</T><Button onPress={again}>{t('Continue')}</Button></View>; };

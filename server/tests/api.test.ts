@@ -12,6 +12,8 @@ import { pushed } from '../src/lib/push.ts';
 import { clearUnpaid } from '../src/modules/payments.ts';
 import { checkSpace } from '../src/lib/space.ts';
 import { message, outbox } from '../src/lib/mail.ts';
+import { billMail } from '../src/lib/bills.ts';
+import { clean, reportProblem, warned } from '../src/lib/problems.ts';
 import { app_, client, codeFor, day, http, mailOf, PASSWORD, resetDatabase, service, staff, stateId, type Client } from './helpers.ts';
 
 let root: Client, manager: Client, support: Client, category: string, svc: any, village: any, otherVillage: any;
@@ -479,6 +481,20 @@ describe('booking lifecycle across both apps', () => {
     const events = ok(await root.get(`/admin/bookings/${booking.id}`)).history.map((h: any) => h.toStatus);
     expect(events).toEqual(['requested', 'confirmed', 'provider_assigned', 'provider_assigned', ...Array(5).fill('in_progress'), 'completed']); // starting, and four payments
   });
+  it('gives one bill for a finished, paid job, and keeps what it said', async () => {
+    const bill = ok(await customer.get(`/customer/bookings/${booking.id}`)).bill; expect(bill).toMatchObject({ number: 'HW-00001', token: expect.stringMatching(/^[0-9a-f]{48}$/) });
+    expect(ok(await customer.get('/customer/notifications'))).toEqual(expect.arrayContaining([expect.objectContaining({ title: 'Your bill is ready', link: booking.id })]));
+    const read = async (lang = 'en') => ok(await http().get(`/api/v1/public/bills/${bill.token}?lang=${lang}`)), b = await read();
+    expect(b).toMatchObject({ number: 'HW-00001', code: booking.code, total: 420, paid: 440, refunded: 20, customer: { name: 'Test customer' }, provider: 'Test provider', business: { name: 'Homiwell', gstin: '' } });
+    expect(JSON.stringify(b)).not.toMatch(/9\d{9}/); // nobody's phone number
+    await pool.query(`UPDATE customers SET full_name = 'Somebody else' WHERE full_name = 'Test customer'`); expect((await read('te')).customer.name).toBe('Test customer');
+    await pool.query(`UPDATE customers SET full_name = 'Test customer' WHERE full_name = 'Somebody else'`);
+    for (const bad of ['0'.repeat(48), 'x', bill.number]) expect((await http().get(`/api/v1/public/bills/${bad}`)).status).toBe(404);
+    const m = billMail('a@b.test', { ...b, customer: { name: '<b>Ravi</b>' }, business: { name: 'Homiwell' } }, 'hi', 'https://x.test'); expect(m.html).toContain(`https://x.test/bill/${bill.token}`); expect(m.html).not.toContain('<b>Ravi'); expect(m.subject).toContain('HW-00001');
+    expect((await customer.post(`/admin/bookings/${booking.id}/bill/send`)).status).toBeGreaterThanOrEqual(401); ok(await root.post(`/admin/bookings/${booking.id}/bill/send`));
+    expect((await provider.get(`/provider/bookings/${booking.id}`)).body.data.bill).toBeUndefined();
+    const s = ok(await root.get('/admin/settings')); expect((await root.put('/admin/settings', { ...s, gstin: 'ABC' })).status).toBe(422); ok(await root.put('/admin/settings', { ...s, gstin: '' }));
+  });
   it('credits the wallet, follows refunds and pays withdrawals once', async () => {
     const wallet = async () => ok(await provider.get('/provider/wallet')), pay = (o: object) => root.post(`/admin/bookings/${booking.id}/payments`, { kind: 'payment', method: 'cash', ...o });
     await pool.query('DELETE FROM provider_payment_details WHERE provider_id = $1', [providerId]);
@@ -876,6 +892,20 @@ describe('ringing jobs', () => {
   });
 });
 
+describe('alerts when something breaks', () => {
+  it('tells the office once, counts repeats, keeps nothing private and opens again after a fix', async () => {
+    const send = (message: string, o = {}) => http().post('/api/v1/public/problems').send({ source: 'customer_app', message, version: '9.9.9', ...o });
+    const alerts = async () => ok(await root.get('/admin/notifications')).items.filter((n: any) => n.type === 'alert').length;
+    const said = warned.length;
+    for (let i = 0; i < 3; i++) expect((await send(`Cannot read row ${i}`, { detail: 'ravi@home.test 9876543210', place: '/bookings/1?token=abc' })).status).toBe(204);
+    const [p] = ok(await root.get('/admin/problems')); expect(p).toMatchObject({ source: 'customer_app', times: 3, detail: '(email) (number)', place: '/bookings/1', fixedAt: null });
+    expect(await alerts()).toBe(1); expect(warned.length).toBe(said + 1);
+    ok(await root.post(`/admin/problems/${p.id}/fixed`)); await send('Cannot read row 7'); expect(await alerts()).toBe(2);
+    expect((await support.get('/admin/problems')).status).toBe(403); expect((await send('x', { source: 'server' })).status).toBe(422);
+    await Promise.all(Array.from({ length: 5 }, () => reportProblem({ source: 'server', message: 'Down' }))); expect(await alerts()).toBe(3);
+    expect(clean('at f (index.android.bundle:1:1234567)', 99)).toBe('at f (index.android.bundle:1:1234567)');
+  });
+});
 describe('storage limit', () => {
   it('refuses new records when the database is full, but still reads', async () => {
     config.DB_LIMIT_MB = 1;

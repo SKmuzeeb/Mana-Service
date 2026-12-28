@@ -17,13 +17,14 @@ function useRing(on: boolean) {
   const [silent, setSilent] = useState(false);
   useEffect(() => {
     if (!on || linked) return; // in our app the phone itself rings
-    const a = new Audio(`${import.meta.env.BASE_URL}ring.mp3`); a.loop = true;
-    const play = () => a.play().then(() => setSilent(false), () => setSilent(true)), shake = () => navigator.vibrate?.([600, 300, 600]);
+    const a = new Audio(`${import.meta.env.BASE_URL}ring.mp3`); a.loop = true; a.volume = 0.55;
+    const play = () => a.play().then(() => setSilent(false), () => setSilent(true)), shake = () => navigator.vibrate?.([400, 200, 400]);
     void play(); shake();
-    const beat = setInterval(shake, 2400), title = document.title; let flip = false;
+    const rise = setInterval(() => { a.volume = Math.min(1, a.volume + 0.15); }, 1600); // starts softly
+    const beat = setInterval(shake, 3200), title = document.title; let flip = false;
     const blink = setInterval(() => { flip = !flip; document.title = flip ? '🔔 Homiwell' : title; }, 1000);
     document.addEventListener('pointerdown', play);
-    return () => { a.pause(); clearInterval(beat); clearInterval(blink); document.title = title; navigator.vibrate?.(0); document.removeEventListener('pointerdown', play); };
+    return () => { a.pause(); clearInterval(rise); clearInterval(beat); clearInterval(blink); document.title = title; navigator.vibrate?.(0); document.removeEventListener('pointerdown', play); };
   }, [on]);
   return silent;
 }

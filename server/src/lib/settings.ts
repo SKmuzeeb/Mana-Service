@@ -15,11 +15,13 @@ export const settingsSchema = z.object({
   requireIdentityForApproval: z.boolean(),
   /** Rupees. A provider cannot withdraw less at once. */
   minWithdrawal: z.number('Enter an amount').min(1, 'Enter 1 or more').max(100_000).default(100),
+  /** Printed on bills. Empty for a business without GST. */
+  gstin: z.string().trim().toUpperCase().pipe(z.union([z.literal(''), z.string().regex(/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/, 'Enter the 15 characters of your GST number, or leave this empty')])).default(''),
 });
 export type Settings = z.infer<typeof settingsSchema>;
 export const defaultSettings: Settings = {
   businessName: 'Homiwell', tagline: 'Local Services. Made Easy.', supportPhone: '', supportEmail: '', address: '', customerStoreUrl: '', providerStoreUrl: '',
-  paymentsEnabled: true, acceptNewProviders: true, requireIdentityForApproval: false, minWithdrawal: 100,
+  paymentsEnabled: true, acceptNewProviders: true, requireIdentityForApproval: false, minWithdrawal: 100, gstin: '',
 };
 export async function getSettings(): Promise<Settings> {
   const stored = await rows('SELECT key, value FROM settings');

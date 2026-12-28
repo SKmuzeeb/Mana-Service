@@ -4,6 +4,7 @@ import { BadgePercent, Bell, CalendarCheck, ChartNoAxesColumn, ChevronRight, Cir
 import { Dialog as D } from 'radix-ui';
 import { Suspense, useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
+import { usePopups, type News } from '@/lib/popups';
 import { api, qs } from '@/lib/api';
 import { useAuth, useCan } from '@/lib/auth';
 import { useAction, useDebounced } from '@/lib/hooks';
@@ -21,7 +22,7 @@ const NAV: { title?: string; items: Item[] }[] = [
   { title: 'People', items: [{ to: '/providers', label: 'Service Providers', icon: HardHat, perm: ['providers.view'] }, { to: '/customers', label: 'Customers', icon: Users, perm: ['customers.view'] }, { to: '/tickets', label: 'Tickets & Reviews', icon: MessageSquareWarning, perm: ['tickets.view', 'reviews.view'] }] },
   { title: 'Growth', items: [{ to: '/promotions', label: 'Promotions', icon: BadgePercent, perm: ['promotions.view'] }, { to: '/apps', label: 'Mobile apps', icon: Smartphone, perm: ['settings.manage'] }, { to: '/reports', label: 'Reports & Analytics', icon: ChartNoAxesColumn, perm: ['reports.view'] }] },
 ];
-const SETTINGS: Item = { to: '/settings', label: 'Settings', icon: Settings, perm: ['settings.manage', 'team.manage', 'roles.manage', 'audit.view'] };
+const SETTINGS: Item = { to: '/settings', label: 'Settings', icon: Settings, perm: ['settings.manage', 'team.manage', 'roles.manage', 'audit.view', 'problems.view'] };
 const EXTRA: Record<string, string> = { '/account': 'Your account' };
 
 function NavItem({ item, mini, onGo }: { item: Item; mini: boolean; onGo?: () => void }) {
@@ -73,8 +74,9 @@ function Account() {
 }
 function Notifications() {
   const t = useT(); const go = useNavigate(); const [open, setOpen] = useState(false);
-  const { data } = useQuery({ queryKey: ['notifications'], queryFn: () => api.get<{ unread: number; items: { id: string; title: string; body: string; link: string | null; readAt: string | null; createdAt: string }[] }>('/admin/notifications'), refetchInterval: 60_000 });
+  const { data } = useQuery({ queryKey: ['notifications'], queryFn: () => api.get<{ unread: number; items: News[] }>('/admin/notifications'), refetchInterval: 30_000 });
   const read = useAction((id?: string) => api.post('/admin/notifications/read', { id }));
+  usePopups(data?.items, (n) => { read.mutate(n.id); if (n.link?.startsWith('/')) go(n.link); });
   return <Popover open={open} onOpenChange={setOpen} className="w-[min(380px,calc(100vw-24px))]" trigger={<Button variant="ghost" size="icon" className="relative" aria-label={data?.unread ? t('Notifications, {n} unread', { n: data.unread }) : t('Notifications')}><Bell />{!!data?.unread && <span className="absolute right-1.5 top-1.5 size-2 rounded-full bg-danger ring-2 ring-canvas" />}</Button>}>
     <div className="flex items-center justify-between border-b px-4 py-3"><span className="text-sm font-semibold">{t('Notifications')}</span>{!!data?.unread && <button onClick={() => read.mutate(undefined)} className="text-xs font-medium text-brand hover:underline">{t('Mark all as read')}</button>}</div>
     <div className="max-h-[60vh] overflow-y-auto">{!data ? <div className="space-y-3 p-4"><Skeleton /><Skeleton className="w-2/3" /></div> : !data.items.length ? <Empty compact icon={<Bell />} title={t('You are all caught up')}>{t('New bookings and applications will appear here.')}</Empty>

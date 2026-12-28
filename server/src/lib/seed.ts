@@ -24,8 +24,9 @@ export async function seed() {
     for (const code of ['en', 'te', 'hi']) {
       const file = join(root, `../shared/i18n/${code}.json`);
       if (!existsSync(file)) continue;
+      // New wording replaces the old, but never a phrase that the office changed in Admin.
       const map: Record<string, string> = JSON.parse(await readFile(file, 'utf8'));
-      await db.query('INSERT INTO ui_translations (key, language, value) SELECT k, $1, v FROM unnest($2::text[], $3::text[]) AS t(k, v) ON CONFLICT DO NOTHING', [code, Object.keys(map), Object.values(map)]);
+      await db.query('INSERT INTO ui_translations (key, language, value) SELECT k, $1, v FROM unnest($2::text[], $3::text[]) AS t(k, v) ON CONFLICT (key, language) DO UPDATE SET value = excluded.value, updated_at = now() WHERE ui_translations.updated_by IS NULL AND ui_translations.value <> excluded.value', [code, Object.keys(map), Object.values(map)]);
     }
     if (!(await one(`SELECT 1 FROM users WHERE user_type = 'admin' LIMIT 1`, [], db))) {
       if (!config.SEED_ADMIN_EMAIL || config.SEED_ADMIN_PASSWORD.length < 10) throw new Error('Set SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD (10+ characters) to create the first Super Admin');

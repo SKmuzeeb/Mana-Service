@@ -1,12 +1,12 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
-@import '@fontsource-variable/inter';
-@import '@fontsource-variable/noto-sans-telugu';
-@import '@fontsource-variable/noto-sans-devanagari';
+@import '@fontsource-variable/plus-jakarta-sans';
+@import '@fontsource-variable/anek-telugu';
+@import '@fontsource-variable/anek-devanagari';
 
 /* The colours of our phone apps, for Admin and both websites: midnight navy and champagne gold, with white cards on ivory. */
 @theme {
-  --font-sans: 'Inter Variable', 'Noto Sans Telugu Variable', 'Noto Sans Devanagari Variable', system-ui, sans-serif;
+  --font-sans: 'Plus Jakarta Sans Variable', 'Anek Telugu Variable', 'Anek Devanagari Variable', system-ui, sans-serif;
   --color-brand: #0f1e3a;
   --color-brand-deep: #091b3a;
   --color-brand-soft: #e8edf7;
@@ -50,10 +50,13 @@
 @layer base {
   * { border-color: var(--color-line); }
   html { color: var(--color-ink); background: var(--color-canvas); font-size: 16px; -webkit-font-smoothing: antialiased; }
-  body { font-family: var(--font-sans); font-size: var(--text-sm); line-height: 1.5; font-feature-settings: 'cv11', 'ss03'; }
+  body { font-family: var(--font-sans); font-size: var(--text-sm); line-height: 1.5; word-spacing: 0.05em; }
   /* Telugu and Devanagari have taller marks above and below the line. */
   :lang(te), :lang(hi) { line-height: 1.7; }
-  h1, h2, h3 { text-wrap: balance; letter-spacing: -0.012em; }
+  /* Wider gaps between words and a slightly stronger letter make them easier to read. */
+  html:lang(te), html:lang(hi) { font-weight: 450; }
+  :is(html:lang(te), html:lang(hi)) body { word-spacing: 0.1em; }
+  h1, h2, h3 { text-wrap: balance; letter-spacing: -0.012em; word-spacing: 0.07em; }
   button:not(:disabled), [role='button'], label[for] { cursor: pointer; }
   :focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }
   ::selection { background: var(--color-brand-soft-hover); }
@@ -72,3 +75,6 @@
 }
 @keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
+
+/* Our Telugu and Hindi headings are never squeezed together, whatever their class says. */
+:is(h1, h2, h3):is(:lang(te), :lang(hi)) { letter-spacing: 0; }

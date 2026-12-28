@@ -25,5 +25,5 @@ export const splash = (base = '/', navy = false): Plugin => ({
   configResolved: (c) => { base = c.base; },
   transformIndexHtml: (html) => html
     .replace('</head>', `<script src="${base}boot.js"></script><style>${css}${navy ? NAVY : ''}</style></head>`)
-    .replace('<body>', `<body><div id="splash" class="brand-loader" role="status">${logoSvg('s-')}<p lang="en">We make your home happy</p><p lang="te">మీ ఇంటిని ఆనందంగా ఉంచుతాం</p><p lang="hi">हम आपके घर को खुशहाल बनाते हैं</p><i></i></div>`),
+    .replace('<body>', `<body><div id="splash" class="brand-loader" role="status">${logoSvg('s-')}<p lang="en">We make your home happy</p><p lang="te">మీ ఇంట్లో ఆనందం నింపుతాం</p><p lang="hi">हम आपके घर को खुशहाल बनाते हैं</p><i></i></div>`),
 });

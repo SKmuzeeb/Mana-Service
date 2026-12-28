@@ -11,10 +11,9 @@ export const shadow: ViewStyle = { boxShadow: '0px 2px 8px rgba(15, 30, 58, 0.06
 export const lift: ViewStyle = { boxShadow: '0px 8px 24px rgba(15, 30, 58, 0.16)' };
 export const row: ViewStyle = { flexDirection: 'row', alignItems: 'center' };
 export type Weight = 'regular' | 'medium' | 'semi' | 'bold';
-const NUMBER: Record<Weight, TextStyle['fontWeight']> = { regular: '400', medium: '500', semi: '600', bold: '700' };
-const FONT: Record<Weight, string> = { regular: 'Instrument-Regular', medium: 'Instrument-Medium', semi: 'Jakarta-SemiBold', bold: 'Jakarta-Bold' };
-/** Reading text is Instrument Sans, headings and labels are Plus Jakarta Sans. Neither has Telugu or Hindi letters, so those languages use the phone's own font. */
-export const font = (w: Weight, lang: string): TextStyle => (lang === 'en' ? { fontFamily: FONT[w] } : { fontWeight: NUMBER[w] });
+const WEIGHT: Record<Weight, string> = { regular: 'Regular', medium: 'Medium', semi: 'SemiBold', bold: 'Bold' };
+/** The same fonts as our websites: Plus Jakarta Sans for English, Anek for Telugu and Hindi. */
+export const font = (w: Weight, lang: string): TextStyle => ({ fontFamily: `${lang === 'te' ? 'AnekTelugu' : lang === 'hi' ? 'AnekHindi' : 'Jakarta'}-${WEIGHT[w]}` });
 export const MONO = 'Code-Medium';
 /** Size and line height, first for reading text, then for labels and headings. */
 export const SIZE = { tiny: [[12, 16], [12, 15]], small: [[12, 16], [13, 18]], body: [[14, 20], [15, 20]], lead: [[16, 24], [16, 22]], title: [[18, 24], [20, 26]], big: [[24, 30], [24, 30]], huge: [[28, 34], [28, 34]] } as const;
