@@ -56,7 +56,7 @@ export default function Home() {
     </section>
 
     <section className="wrap pt-16" aria-labelledby="how"><div className="grid gap-8 border-t pt-10 lg:grid-cols-[280px_1fr]"><h2 id="how" className="text-[22px] font-semibold">{t('What happens after you book')}</h2>
-      <dl className="grid gap-x-10 gap-y-7 sm:grid-cols-2">{[['We confirm it', 'You see on your booking page when we have confirmed the visit.'], ['You see who is coming', 'Their name, rating and phone number show up once someone is assigned.'], ['Plans can change', 'Move or cancel a booking yourself, within the limits shown on each service.'], ['Pay online or after the visit', 'The price is shown before you book. Pay by UPI, card or net banking once we confirm, or pay after the work.']].map(([a, b]) => <div key={a}><dt className="font-medium">{t(a!)}</dt><dd className="mt-1 text-sm text-muted">{t(b!)}</dd></div>)}</dl></div></section>
+      <dl className="grid gap-x-10 gap-y-7 sm:grid-cols-2">{[['We confirm it', 'You see on your booking page when we have confirmed the visit.'], ['You see who is coming', 'Their name, rating and phone number show up once someone is assigned.'], ['Plans can change', 'Move or cancel a booking yourself, within the limits shown on each service.'], ['Pay when the work starts', 'The price is shown before you book. After you pay, you get a code. Give it only when you are happy with the work.']].map(([a, b]) => <div key={a}><dt className="font-medium">{t(a!)}</dt><dd className="mt-1 text-sm text-muted">{t(b!)}</dd></div>)}</dl></div></section>
     <TwoLinks />
   </>;
 }

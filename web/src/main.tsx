@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Compass, LockKeyhole, TriangleAlert } from 'lucide-react';
 import { lazy, StrictMode, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createBrowserRouter, Link, RouterProvider, useRouteError } from 'react-router';
+import { createBrowserRouter, Link, Navigate, RouterProvider, useRouteError } from 'react-router';
 import { Toaster } from 'sonner';
 import { Layout } from './components/layout';
 import { Button } from './components/ui/button';
@@ -49,7 +49,8 @@ const router = createBrowserRouter([{ element: <Gate />, errorElement: <Crash />
   { path: 'bookings/new', element: page(() => import('./pages/booking-form'), 'bookings.manage') },
   { path: 'bookings/:id', element: page(() => import('./pages/booking-detail'), 'bookings.view') },
   { path: 'locations', element: page(() => import('./pages/locations'), 'locations.view') },
-  { path: 'reviews', element: page(() => import('./pages/reviews'), 'reviews.view') },
+  { path: 'tickets', element: page(() => import('./pages/tickets'), 'tickets.view', 'reviews.view') },
+  { path: 'reviews', element: <Navigate to="/tickets?view=reviews" replace /> },
   { path: 'promotions', element: page(() => import('./pages/promotions'), 'promotions.view') },
   { path: 'translations', element: page(() => import('./pages/translations'), 'translations.view') },
   { path: 'apps', element: page(() => import('./pages/apps'), 'settings.manage') },

@@ -23,14 +23,14 @@ const WAYS: [Icon, string][] = [[Wallet, 'PhonePe'], [Payments, 'GPay'], [Qr, 'P
 /** The bank part belongs to Cashfree, which must show it on its own page. It opens here, inside the app, and closes by itself when the money has arrived. */
 export function PayPage() {
   const { id } = useRoute<RouteProp<Pages, 'Pay'>>().params, t = useT(), nav = useGo(), cache = useQueryClient(), i = useSafeAreaInsets();
-  const [booking, setBooking] = useState<BookingDetail | null>(null), [order, setOrder] = useState<Order | null>(null), [busy, setBusy] = useState(false), [problem, setProblem] = useState(''), [wait, setWait] = useState(false), was = useRef<string | undefined>(undefined), over = useRef(false);
+  const [booking, setBooking] = useState<BookingDetail | null>(null), [order, setOrder] = useState<Order | null>(null), [busy, setBusy] = useState(false), [problem, setProblem] = useState(''), [wait, setWait] = useState(false), [ready, setReady] = useState(false), was = useRef<string | undefined>(undefined), over = useRef(false);
   // Nobody pays without a phone number, so it is asked for here if we have none.
   const { user, setUser } = useSession(), [number, setNumber] = useState(''), [asked, setAsked] = useState(false), [wrong, setWrong] = useState(''), noPhone = asked || !user?.phone;
   const load = useCallback(async () => { setProblem(''); try { const b = await api.get<BookingDetail>(`/customer/bookings/${id}`); was.current = b.paymentStatus; setBooking(b); } catch (e) { setProblem((e as Error).message); } }, [id]);
   const start = async () => {
     const bad = noPhone ? (number.trim() ? phoneError(number) : 'Add your mobile number before you pay') : undefined;
     if (bad) { setProblem(''); setWrong(bad); return; }
-    setProblem(''); setWait(false); setBusy(true);
+    setProblem(''); setWait(false); setBusy(true); setReady(false);
     try { if (!booking) await load(); setOrder(await api.post<Order>(`/customer/bookings/${id}/pay`, noPhone ? { phone: cleanPhone(number) } : undefined)); if (noPhone) { setAsked(false); void api.get<Customer>('/customer/me').then(setUser, () => {}); } } catch (e) { const p = e instanceof ApiError && e.fields.phone; if (p) { setAsked(true); setWrong(p); } else setProblem((e as Error).message); } finally { setBusy(false); }
   };
   /** Only our server says whether the money arrived, never the page. */
@@ -56,7 +56,7 @@ export function PayPage() {
   };
   const due = booking?.payNow ?? 0, head = <Head title={t('Payment')} sub={t('Secured in app via Cashfree')} back={() => (order ? void ended({ type: 'closed' }) : nav.goBack())} right={due > 0 ? <Pill big>{inr(due)}</Pill> : undefined} />;
   if (order) return <View style={{ flex: 1, backgroundColor: C.bg }}>{head}
-    <WebView source={{ uri: `${origin}/pay-app.html?v=2#${order.mode}/${encodeURIComponent(order.sessionId)}` }} originWhitelist={['*']} domStorageEnabled setSupportMultipleWindows={false} style={{ flex: 1, backgroundColor: C.bg, marginBottom: i.bottom }}
+    <WebView source={ready ? { uri: `${origin}/pay-app.html?v=2#${order.mode}/${encodeURIComponent(order.sessionId)}` } : { html: '' }} onLoadEnd={() => { if (!ready) void phone.payBridge().catch(() => false).finally(() => setReady(true)); }} originWhitelist={['*']} domStorageEnabled setSupportMultipleWindows={false} style={{ flex: 1, backgroundColor: C.bg, marginBottom: i.bottom }}
         onShouldStartLoadWithRequest={(r) => {
           if (/^(https?|about|blob|data):/i.test(r.url)) { if (/\/pay\/done(\?|$)/.test(r.url)) { void ended({ type: 'done' }); return false; } return true; }
           void phone.openPayApp(r.url).then((ok) => { if (!ok) toast('This payment app is not on your phone. Please choose another way to pay.', 'bad'); }); // a UPI app

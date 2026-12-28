@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { insert, one, rows, tx, update, Where, type Db, type Row } from '../db.ts';
 import { AppError, conflict, notFound } from '../errors.ts';
-import { moveLogin } from '../lib/phone-codes.ts';
+import { moveLogin } from '../lib/codes.ts';
 import { csvList, limit, listQuery, optEmail, optText, optUpload, orderBy, Page, phone, route, text, uuid } from '../http.ts';
 import { audit, diff, notifyProfile } from '../lib/activity.ts';
 import { decrypt, encrypt } from '../lib/crypto.ts';

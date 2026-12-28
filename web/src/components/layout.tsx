@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Command } from 'cmdk';
-import { BadgePercent, Bell, CalendarCheck, ChartNoAxesColumn, ChevronRight, CircleUser, HardHat, House, Languages, LayoutGrid, LogOut, MapPin, Menu as MenuIcon, PanelLeft, Search, Settings, Smartphone, Star, Tags, Users, X, type LucideIcon } from 'lucide-react';
+import { BadgePercent, Bell, CalendarCheck, ChartNoAxesColumn, ChevronRight, CircleUser, HardHat, House, Languages, LayoutGrid, LogOut, MapPin, MessageSquareWarning, Menu as MenuIcon, PanelLeft, Search, Settings, Smartphone, Tags, Users, X, type LucideIcon } from 'lucide-react';
 import { Dialog as D } from 'radix-ui';
 import { Suspense, useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
@@ -18,7 +18,7 @@ interface Item { to: string; label: string; icon: LucideIcon; perm?: string[] }
 const NAV: { title?: string; items: Item[] }[] = [
   { items: [{ to: '/', label: 'Overview', icon: House }, { to: '/bookings', label: 'Bookings', icon: CalendarCheck, perm: ['bookings.view'] }] },
   { title: 'Catalogue', items: [{ to: '/services', label: 'Services', icon: LayoutGrid, perm: ['services.view'] }, { to: '/categories', label: 'Categories', icon: Tags, perm: ['categories.view'] }, { to: '/locations', label: 'Locations', icon: MapPin, perm: ['locations.view'] }, { to: '/translations', label: 'Languages & Translations', icon: Languages, perm: ['translations.view'] }] },
-  { title: 'People', items: [{ to: '/providers', label: 'Service Providers', icon: HardHat, perm: ['providers.view'] }, { to: '/customers', label: 'Customers', icon: Users, perm: ['customers.view'] }, { to: '/reviews', label: 'Reviews & Ratings', icon: Star, perm: ['reviews.view'] }] },
+  { title: 'People', items: [{ to: '/providers', label: 'Service Providers', icon: HardHat, perm: ['providers.view'] }, { to: '/customers', label: 'Customers', icon: Users, perm: ['customers.view'] }, { to: '/tickets', label: 'Tickets & Reviews', icon: MessageSquareWarning, perm: ['tickets.view', 'reviews.view'] }] },
   { title: 'Growth', items: [{ to: '/promotions', label: 'Promotions', icon: BadgePercent, perm: ['promotions.view'] }, { to: '/apps', label: 'Mobile apps', icon: Smartphone, perm: ['settings.manage'] }, { to: '/reports', label: 'Reports & Analytics', icon: ChartNoAxesColumn, perm: ['reports.view'] }] },
 ];
 const SETTINGS: Item = { to: '/settings', label: 'Settings', icon: Settings, perm: ['settings.manage', 'team.manage', 'roles.manage', 'audit.view'] };
@@ -35,7 +35,7 @@ function Nav({ mini, onGo }: { mini: boolean; onGo?: () => void }) {
   return <><nav aria-label={t('Main')} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 pb-4 [scrollbar-width:thin]">{NAV.map((g, i) => { const items = g.items.filter(ok); return items.length ? <div key={i} className={cn(i && (mini ? 'mt-3 border-t pt-3' : 'mt-5'))}>{g.title && !mini && <div className="mb-1 px-3 text-2xs font-medium text-muted">{t(g.title)}</div>}<div className="space-y-0.5">{items.map((x) => <NavItem key={x.to} item={x} mini={mini} onGo={onGo} />)}</div></div> : null; })}</nav>
     {ok(SETTINGS) && <div className="border-t px-3 py-3"><NavItem item={SETTINGS} mini={mini} onGo={onGo} /></div>}</>;
 }
-const Brand = ({ mini }: { mini: boolean }) => <Link to="/" className="flex items-center gap-2.5" aria-label="Homiwell"><span aria-hidden className="[&_path]:fill-gold-bright"><LogoMark size={36} /></span>{!mini && <span aria-hidden className="text-[20px] font-semibold tracking-tight text-white">Homiwell</span>}</Link>;
+const Brand = ({ mini }: { mini: boolean }) => <Link to="/" className="flex items-center gap-2.5" aria-label="Homiwell"><span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-[11px] bg-[#fcf9f5]"><LogoMark size={27} /></span>{!mini && <span aria-hidden className="text-[20px] font-semibold tracking-tight text-white">Homiwell</span>}</Link>;
 
 export function Layout() {
   const t = useT(); const { pathname } = useLocation();

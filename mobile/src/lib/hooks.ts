@@ -31,7 +31,7 @@ type Errors<V> = Partial<Record<keyof V, string>>;
 /** Values, messages under the fields, and one send at a time. */
 export function useForm<V extends object>(first: V, check: (v: V) => Errors<V>, send: (v: V) => Promise<unknown>) {
   const [v, set] = useState(first), [errors, setErrors] = useState<Errors<V>>({}), [error, setError] = useState(''), [busy, setBusy] = useState(false), [dirty, setDirty] = useState(false);
-  const put = <K extends keyof V>(k: K) => (x: V[K]) => { set((o) => ({ ...o, [k]: x })); setDirty(true); setErrors((e) => ({ ...e, [k]: undefined })); };
+  const put = <K extends keyof V>(k: K) => (x: V[K]) => { set((o) => ({ ...o, [k]: x })); setDirty(true); setError(''); setErrors((e) => ({ ...e, [k]: undefined })); };
   const submit = async () => {
     if (busy) return;
     const bad = Object.fromEntries(Object.entries(check(v)).filter(([, m]) => m)) as Errors<V>;
@@ -49,5 +49,5 @@ export const need = (x: string, m: string) => (x.trim() ? undefined : m);
 export const phoneError = (x: string) => (/^[6-9]\d{9}$/.test(cleanPhone(x)) ? undefined : 'Enter a valid 10-digit mobile number');
 export const cleanPhone = (x: string) => x.replace(/\D/g, '').replace(/^(91|0)(?=\d{10}$)/, '');
 /** What people sign in with: an email address, or the mobile number of an older account. */
-export const loginError = (x: string) => (!x.trim() ? 'Enter your email address' : x.includes('@') ? emailError(x) : phoneError(x) && 'Enter your email address, or your 10-digit mobile number');
+export const loginError = (x: string) => (!x.trim() ? 'Enter your email address, or your 10-digit mobile number' : x.includes('@') ? emailError(x) : phoneError(x) && 'Enter your email address, or your 10-digit mobile number');
 export const emailError = (x: string) => (!x.trim() || /^\S+@\S+\.\S{2,}$/.test(x.trim()) ? undefined : 'Enter a valid email address');

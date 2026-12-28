@@ -6,9 +6,10 @@ export interface Me {
   services: { id: string; name: string; status: string }[]; areas: { id: string; name: string; type: string; place: string | null }[]; availability: Slot[]; stats: { total: number; completed: number; cancelled: number; upcoming: number };
 }
 export interface Job {
-  id: string; code: string; status: string; paymentStatus: string; scheduledDate: string; startTime: string; endTime: string; address: string; customerNotes: string; customerName: string; price: number | null; discount: number; total: number | null;
+  id: string; code: string; status: string; paymentStatus: string; scheduledDate: string; startTime: string; endTime: string; address: string; customerNotes: string; customerName: string; rating: number | null; completedAt: string | null; price: number | null; discount: number; total: number | null;
   cancelReason: string | null; serviceName: string; place: string | null; service: { icon: string; thumbnailUrl: string | null };
 }
 /** A job that is ringing. Who the customer is comes only after accepting. */
 export interface Offer { id: string; key: string; distanceKm: number | null; scheduledDate: string; startTime: string; endTime: string; total: number | null; serviceName: string; place: string | null }
-export interface JobDetail extends Job { /** Rupees the customer has already paid online. */ paid: number; customer: { name: string; phone: string | null }; history: { event: string; from: string | null; to: string; at: string }[]; messages: Message[] }
+export interface MyReview { id: string; rating: number; comment: string; adminResponse: string | null; createdAt: string; customerName: string; serviceName: string }
+export interface JobDetail extends Job { /** Paid in full: the customer has the code. */ finishReady: boolean; review: { rating: number; comment: string } | null; /** Rupees the customer has already paid online. */ paid: number; customer: { name: string; phone: string | null }; history: { event: string; from: string | null; to: string; at: string }[]; messages: Message[] }

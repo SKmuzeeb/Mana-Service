@@ -1,7 +1,7 @@
 export interface Ref { id: string; name: string; hint?: string }
 export interface Slot { weekday: number; startTime: string; endTime: string }
 export interface Pricing { model: string; amount: number | null; maxAmount: number | null; minimumHours: number | null }
-export interface Config { businessName: string; supportPhone: string; resetCodes?: '' | 'sms' | 'whatsapp'; supportEmail: string; acceptNewProviders: boolean; googleClientId: string | null }
+export interface Config { businessName: string; supportPhone: string; supportEmail: string; acceptNewProviders: boolean; googleClientId: string | null }
 export interface Message { id: string; senderType: string; senderName: string; body: string; createdAt: string }
 export interface Notice { id: string; type: string; title: string; body: string | null; link: string | null; readAt: string | null; createdAt: string }
 interface Step { event: string; from: string | null; to: string; at: string }
@@ -16,11 +16,11 @@ export interface Service extends Card {
 }
 export interface Promotion { id: string; name: string; description: string; discountType: string | null; discountValue: number | null; minOrder: number; endsAt: string; allServices: boolean; serviceIds: string[] }
 export interface Booking {
-  id: string; code: string; status: string; paymentStatus: string; scheduledDate: string; startTime: string; endTime: string; address: string; customerNotes: string; price: number | null; discount: number; total: number | null; cancelReason: string | null; cancellationFee: number;
+  id: string; code: string; status: string; paymentStatus: string; scheduledDate: string; startTime: string; endTime: string; address: string; customerNotes: string; price: number | null; discount: number; total: number | null; cancelReason: string | null; cancellationFee: number; providerName: string | null; rating: number | null; completedAt: string | null;
   advance: number; advanceWaiting: boolean; serviceName: string; place: string | null; service: { slug: string; thumbnailUrl: string | null; icon: string; published: boolean };
 }
 export interface BookingDetail extends Booking {
-  payNow: number; paid: number; calling: boolean; provider: { name: string; photoUrl: string | null; ratingAvg: number; phone: string | null } | null; canCancel: boolean; cancelFee: number; canReschedule: boolean;
+  payNow: number; paid: number; calling: boolean; provider: { name: string; photoUrl: string | null; ratingAvg: number; ratingCount: number; phone: string | null } | null; /** Comes once the work has started and everything is paid. */ finishCode: string | null; canCancel: boolean; cancelFee: number; canReschedule: boolean;
   review: { rating: number; comment: string; adminResponse: string | null } | null; issues: { id: string; subject: string; status: string; resolution: string | null }[]; history: Step[]; messages: Message[];
 }
 
@@ -29,8 +29,10 @@ export interface Provider {
   services: { id: string; name: string; status: string }[]; areas: { id: string; name: string; type: string; place: string | null }[]; availability: Slot[]; stats: { total: number; completed: number; cancelled: number; upcoming: number };
 }
 export interface Job {
-  id: string; code: string; status: string; paymentStatus: string; scheduledDate: string; startTime: string; endTime: string; address: string; customerNotes: string; customerName: string; price: number | null; discount: number; total: number | null; cancelReason: string | null;
+  id: string; code: string; status: string; paymentStatus: string; scheduledDate: string; startTime: string; endTime: string; address: string; customerNotes: string; customerName: string; rating: number | null; completedAt: string | null; price: number | null; discount: number; total: number | null; cancelReason: string | null;
   serviceName: string; place: string | null; service: { icon: string; thumbnailUrl: string | null };
 }
 export interface Offer { id: string; key: string; distanceKm: number | null; scheduledDate: string; startTime: string; endTime: string; total: number | null; serviceName: string; place: string | null }
-export interface JobDetail extends Job { paid: number; customer: { name: string; phone: string | null }; history: Step[]; messages: Message[] }
+export interface Ticket { id: string; kind: string; subject: string; description: string; status: string; resolution: string | null; createdAt: string; bookingId: string | null; bookingCode: string | null; serviceName: string | null }
+export interface MyReview { id: string; rating: number; comment: string; adminResponse: string | null; createdAt: string; customerName: string; serviceName: string }
+export interface JobDetail extends Job { /** Paid in full: the customer has the code. */ finishReady: boolean; review: { rating: number; comment: string } | null; paid: number; customer: { name: string; phone: string | null }; history: Step[]; messages: Message[] }

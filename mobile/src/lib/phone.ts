@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 export interface PhoneState { token: string | null; notifications: boolean; fullScreen: boolean }
 export interface RingingJob { id: string; key: string; service: string; when: string; place: string; price: string; distance: string }
 interface Phone {
-  getConstants: () => { kept: Record<string, string>; app: 'customer' | 'provider'; applicationId: string; version: string; site: string; test: boolean; /** Goes up with every build. */ build: number; /** Came from Google Play, which updates it. */ store: boolean };
+  getConstants: () => { kept: Record<string, string>; app: 'customer' | 'provider'; applicationId: string; version: string; site: string; test: boolean; /** Goes up with every build. */ build: number; /** Came from Google Play, which updates it. */ store: boolean; /** Empty in the real app. */ stage: '' | 'DEV' | 'QA' };
   keep: (key: string, value: string | null) => void;
   keepSecret: (key: string, value: string | null) => Promise<boolean>;
   readSecret: (key: string) => Promise<string | null>;
@@ -17,7 +17,11 @@ interface Phone {
   locate: () => Promise<{ latitude: number; longitude: number } | null>;
   /** Fetches the new version and opens Android's install screen. Tells `update` how many percent are there. */
   update: (build: number, bytes: number) => Promise<boolean>;
+  /** For copies from Google Play: whether Play has a newer version, and with `start` its own update screen. */
+  playUpdate: (start: boolean) => Promise<boolean>;
   openPayApp: (url: string) => Promise<boolean>;
+  /** Lets the payment page see and open the UPI apps on this phone. Call it before the page loads. */
+  payBridge: () => Promise<boolean>;
   /** Google's token, 'cancelled', or null when this phone cannot show the sheet. */
   googleSheet: (clientId: string) => Promise<string | null>;
   googleSignIn: () => Promise<boolean>;

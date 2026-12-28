@@ -6,7 +6,7 @@ import { useConfig, useTitle } from '@/public/shell';
 import { goldButton } from '@/public/brand';
 import { TwoLinks } from '@/public/two-links';
 
-const STEPS = [['Apply with your email and mobile number', 'Tell us what you do and where you work.'], ['We review your application', 'Our office checks your details and approves you.'], ['Get jobs near you', 'See the address, start the job and mark it done from your phone.']];
+const STEPS = [['Apply with your email and mobile number', 'Tell us what you do and where you work.'], ['We review your application', 'Our office checks your details and approves you.'], ['Get jobs near you', 'See the address, start the job and finish it with the code from the customer.']];
 export default function Welcome() {
   const t = useT(), c = useConfig(); useTitle(t('For providers'));
   return <><section className="relative overflow-hidden rounded-b-[28px] bg-brand"><div aria-hidden className="absolute inset-y-0 right-0 w-1/2 text-gold/20 [mask-image:linear-gradient(to_left,black,transparent)]"><Muggu cell={64} /></div>

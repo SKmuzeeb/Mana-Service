@@ -9,8 +9,11 @@ import { useSession } from '../lib/session';
 import type { Job, Provider } from '../lib/types';
 import { useNotices } from '../shared/account';
 import { useGo } from '../shared/nav';
+import { useStory } from '../shared/story';
 import { Bell, Briefcase } from '../ui/icons';
-import { Empty, Failed, Head, IconButton, Loading, Segments, T } from '../ui/kit';
+import { Empty, Failed, Head, IconButton, Loading, T } from '../ui/kit';
+import { LogoSmall } from '../ui/logo';
+import { Slides } from '../ui/slides';
 import { C, R, row } from '../ui/theme';
 import { AccountNotice, AlertSetup, JobCard, OfferCard, useOffers, usePosition, useProvider } from './bits';
 
@@ -26,16 +29,16 @@ function Taking({ me }: { me: Provider }) {
   return <View style={[row, { gap: 14, backgroundColor: on ? C.gold : C.glass, borderWidth: 1, borderColor: on ? C.gold : C.glassLine, borderRadius: R.l, paddingHorizontal: 16, paddingVertical: 12 }]}><View style={{ flex: 1 }}><T s="lead" w="semi" color={on ? C.goldInk : C.white}>{t(on ? 'You are taking new jobs' : 'New jobs are paused')}</T><T s="small" color={on ? C.goldInk : C.onNavy}>{t(on ? 'This phone rings when a job near you comes in.' : 'Turn this on to get jobs again.')}</T></View><Switch accessibilityLabel={t('Take new jobs')} value={on} disabled={save.isPending} onValueChange={(x) => save.mutate(x)} trackColor={{ true: C.navy, false: '#5B6780' }} thumbColor={C.white} style={{ transform: [{ scale: 1.15 }] }} /></View>;
 }
 export function Jobs() {
-  const t = useT(), nav = useGo(), i = useSafeAreaInsets(), { user } = useSession(), { me, error, refetch } = useProvider(), [tab, setTab] = useState<'todo' | 'done'>('todo'), [pulling, setPulling] = useState(false), notices = useNotices();
+  const t = useT(), nav = useGo(), i = useSafeAreaInsets(), { user } = useSession(), { me, error, refetch } = useProvider(), [pulling, setPulling] = useState(false), notices = useNotices(), story = useStory();
   const can = !!me && ['approved', 'active'].includes(me.status), offers = useOffers(can), near = usePosition(can);
-  const q = useEndless<Job>('/provider/bookings', { status: tab === 'done' ? 'completed,cancelled' : 'provider_assigned,in_progress', sort: tab === 'done' ? undefined : 'soonest' }, { every: 20_000 }), ready = q.list && !q.isPlaceholderData;
-  return <View style={{ flex: 1, backgroundColor: C.bg }}><SectionList sections={!ready ? [] : tab === 'done' ? (q.list!.length ? [{ title: '', data: q.list! }] : []) : groups(q.list!, t)} keyExtractor={(j) => j.id} stickySectionHeadersEnabled={false} renderItem={({ item }) => <View style={{ paddingHorizontal: 16, paddingBottom: 8 }}><JobCard j={item} /></View>} renderSectionHeader={({ section }) => (section.title ? <T s="title" w="bold" style={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 8 }}>{section.title}</T> : null)}
+  const q = useEndless<Job>('/provider/bookings', { status: 'provider_assigned,in_progress', sort: 'soonest' }, { every: 20_000 }), ready = q.list && !q.isPlaceholderData;
+  return <View style={{ flex: 1, backgroundColor: C.bg }}><SectionList sections={!ready ? [] : groups(q.list!, t)} keyExtractor={(j) => j.id} stickySectionHeadersEnabled={false} renderItem={({ item }) => <View style={{ paddingHorizontal: 16, paddingBottom: 8 }}><JobCard j={item} /></View>} renderSectionHeader={({ section }) => (section.title ? <T s="title" w="bold" style={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 8 }}>{section.title}</T> : null)}
     contentContainerStyle={{ paddingBottom: 30, flexGrow: 1 }} showsVerticalScrollIndicator={false} onEndReached={q.more} onEndReachedThreshold={0.6} refreshControl={<RefreshControl refreshing={pulling} colors={[C.navy]} progressViewOffset={i.top} onRefresh={() => { setPulling(true); void Promise.all([q.refetch(), refetch()]).finally(() => setPulling(false)); }} />}
     ListHeaderComponent={<View style={{ gap: 16, marginBottom: 12 }}><Head big>
-        <View style={[row, { gap: 12 }]}><View style={{ flex: 1 }}><T color={C.gold}>{t('Hello, {name}', { name: (me?.fullName ?? user!.fullName).split(' ')[0]! })}</T><T s="big" w="bold" color={C.white} accessibilityRole="header">{t('Your jobs')}</T></View><IconButton icon={Bell} label={t('Notifications')} bg={C.glass} color={C.white} dot={notices.data?.some((n) => !n.readAt)} onPress={() => nav.navigate('Notices')} /></View>
+        <View style={[row, { gap: 12 }]}><LogoSmall /><View style={{ flex: 1 }}><T color={C.gold}>{t('Hello, {name}', { name: (me?.fullName ?? user!.fullName).split(' ')[0]! })}</T><T s="big" w="bold" color={C.white} accessibilityRole="header">{t('Your jobs')}</T></View><IconButton icon={Bell} label={t('Notifications')} bg={C.glass} color={C.white} dot={notices.data?.some((n) => !n.readAt)} onPress={() => nav.navigate('Notices')} /></View>
         {me && ['approved', 'active', 'inactive'].includes(me.status) && <Taking me={me} />}
         {me && <View style={{ flexDirection: 'row', gap: 8 }}>{([['To do', me.stats.upcoming], ['Done', me.stats.completed], ['Rating', me.ratingCount ? Number(me.ratingAvg).toFixed(1) : '–']] as const).map(([a, b]) => <View key={a} style={{ flex: 1, backgroundColor: C.glass, borderWidth: 1, borderColor: C.glassLine, borderRadius: R.m, paddingVertical: 8, alignItems: 'center' }}><T s="title" w="bold" color={C.white}>{b}</T><T s="tiny" w="semi" color={C.onNavy}>{t(a)}</T></View>)}</View>}</Head>
-      <View style={{ paddingHorizontal: 16, gap: 16 }}>{error && !me ? <Failed error={error} retry={refetch} /> : <>{offers.map((o) => <OfferCard key={o.id} o={o} />)}{me && <AccountNotice me={me} />}{can && <AlertSetup near={near} />}</>}<Segments value={tab} onChange={setTab} items={[{ value: 'todo', label: t('To do') }, { value: 'done', label: t('Finished') }]} /></View></View>}
+      <View style={{ paddingHorizontal: 16, gap: 16 }}>{error && !me ? <Failed error={error} retry={refetch} /> : <>{offers.map((o) => <OfferCard key={o.id} o={o} />)}{me && <AccountNotice me={me} />}{can && <AlertSetup near={near} />}</>}</View></View>}
     ListFooterComponent={q.isFetchingNextPage ? <ActivityIndicator color={C.navy} /> : undefined}
-    ListEmptyComponent={q.error && !q.list ? <Failed error={q.error} retry={q.refetch} /> : !ready ? <View style={{ paddingHorizontal: 16 }}><Loading rows={2} height={120} /></View> : <Empty icon={Briefcase} title={t(tab === 'done' ? 'No finished jobs yet' : 'No jobs right now')}>{t(tab === 'done' ? 'Jobs you finish will be listed here.' : 'Jobs you accept, and jobs our office gives you, appear here.')}</Empty>} /></View>;
+    ListEmptyComponent={q.error && !q.list ? <Failed error={q.error} retry={q.refetch} /> : !ready ? <View style={{ paddingHorizontal: 16 }}><Loading rows={2} height={120} /></View> : <View style={{ paddingHorizontal: 16, gap: 8 }}><Slides items={story} height={230} style={{ borderRadius: R.l }} /><Empty icon={Briefcase} title={t('No jobs right now')}>{t('Jobs you accept, and jobs our office gives you, appear here.')}</Empty></View>} /><View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height: i.top, backgroundColor: C.navy }} /></View>;
 }

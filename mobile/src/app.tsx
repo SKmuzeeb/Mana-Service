@@ -5,43 +5,46 @@ import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-
 import { Component, useEffect, useRef, type ReactNode } from 'react';
 import { AppState, Linking, Pressable, StatusBar, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ApiError } from './lib/api';
-import { I18nProvider, useT } from './lib/i18n';
+import { api, ApiError, audience } from './lib/api';
+import { I18nProvider, useI18n, useT } from './lib/i18n';
 import { about, isProvider, kept, phone } from './lib/phone';
 import { SessionProvider, useSession } from './lib/session';
 import { Notices, PasswordPage } from './shared/account';
 import { Reset, SignIn, SignUp, Welcome } from './shared/auth';
 import { go, type Pages } from './shared/nav';
-import { UpdateSheet } from './shared/update';
+import { DeleteAccount } from './shared/delete';
+import { UpdateGate } from './shared/update';
 import { Account as MyAccount, Details as MyDetails } from './customer/account';
 import { BookPage } from './customer/book';
 import { BookingPage } from './customer/booking';
 import { Bookings } from './customer/bookings';
+import { History, Tickets } from './customer/history';
 import { Home } from './customer/home';
 import { PayPage } from './customer/pay';
 import { PlaceProvider } from './customer/place';
 import { ServicePage } from './customer/service';
 import { Services } from './customer/services';
 import { Account as WorkAccount, Details as WorkDetails, Hours } from './provider/account';
+import { History as JobHistory, Reviews } from './provider/history';
 import { JobPage } from './provider/job';
 import { Jobs } from './provider/jobs';
 import { MyServices } from './provider/services';
-import { Briefcase, Receipt, CircleAlert, House, LayoutGrid, User, Wrench, type Icon } from './ui/icons';
+import { Briefcase, Receipt, CircleAlert, History as Clock, House, LayoutGrid, User, Wrench, type Icon } from './ui/icons';
 import { Button, Dot, T } from './ui/kit';
-import { LogoTile } from './ui/logo';
+import { LogoMark, StageTag } from './ui/logo';
 import { C } from './ui/theme';
 import { Toaster } from './ui/toast';
 
 const cache = new QueryClient({ defaultOptions: { queries: { staleTime: 5000, gcTime: 30 * 60_000, retry: (n, e) => n < 2 && !(e instanceof ApiError && e.status >= 400 && e.status < 500) } } });
 const Stack = createNativeStackNavigator<Pages>(), Tab = createBottomTabNavigator();
-const TABS: Record<string, [Icon, string]> = { Home: [House, 'Home'], Explore: [LayoutGrid, 'Services'], Bookings: [Receipt, 'Bookings'], Account: [User, 'Account'], Jobs: [Briefcase, 'Jobs'], MyServices: [Wrench, 'Services'] };
+const TABS: Record<string, [Icon, string]> = { Home: [House, 'Home'], Explore: [LayoutGrid, 'Services'], Bookings: [Receipt, 'Bookings'], History: [Clock, 'History'], Account: [User, 'Account'], Jobs: [Briefcase, 'Jobs'], MyServices: [Wrench, 'Services'] };
 function Bar({ state, navigation }: BottomTabBarProps) {
   const t = useT(), i = useSafeAreaInsets();
-  return <View style={{ flexDirection: 'row', backgroundColor: C.white, borderTopWidth: 1, borderColor: C.line, paddingTop: 6, paddingBottom: Math.max(i.bottom, 6), paddingHorizontal: 8 }}>{state.routes.map((r, n) => { const [I, name] = TABS[r.name]!, on = n === state.index; return <Pressable key={r.key} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => { const e = navigation.emit({ type: 'tabPress', target: r.key, canPreventDefault: true }); if (!on && !e.defaultPrevented) navigation.navigate(r.name); }} style={{ flex: 1, alignItems: 'center', gap: 2, paddingVertical: 3 }}><I size={24} color={on ? C.navy : C.soft} /><T s="tiny" w="semi" color={on ? C.navy : C.soft} numberOfLines={1}>{t(name)}</T></Pressable>; })}</View>;
+  return <View style={{ flexDirection: 'row', backgroundColor: C.white, borderTopWidth: 1, borderColor: C.line, paddingTop: 7, paddingBottom: Math.max(i.bottom, 7), paddingHorizontal: 4, boxShadow: '0px -6px 20px rgba(15, 30, 58, 0.08)' }}>{state.routes.map((r, n) => { const [I, name] = TABS[r.name]!, on = n === state.index; return <Pressable key={r.key} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => { const e = navigation.emit({ type: 'tabPress', target: r.key, canPreventDefault: true }); if (!on && !e.defaultPrevented) navigation.navigate(r.name); }} style={{ flex: 1, alignItems: 'center', gap: 3, paddingVertical: 1 }}><View key={on ? 'on' : 'off'} style={{ width: 54, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? C.navy : 'transparent' }}><I size={21} color={on ? C.goldBright : C.soft} /></View><T s="tiny" w="semi" color={on ? C.navy : C.soft} numberOfLines={1}>{t(name)}</T></Pressable>; })}</View>;
 }
 const Explore = () => <Services tab />;
 const bar = (p: BottomTabBarProps) => <Bar {...p} />;
-const Tabs = () => <Tab.Navigator tabBar={bar} screenOptions={{ headerShown: false }}>{isProvider ? <><Tab.Screen name="Jobs" component={Jobs} /><Tab.Screen name="MyServices" component={MyServices} /><Tab.Screen name="Account" component={WorkAccount} /></> : <><Tab.Screen name="Home" component={Home} /><Tab.Screen name="Explore" component={Explore} /><Tab.Screen name="Bookings" component={Bookings} /><Tab.Screen name="Account" component={MyAccount} /></>}</Tab.Navigator>;
+const Tabs = () => <Tab.Navigator tabBar={bar} screenOptions={{ headerShown: false }}>{isProvider ? <><Tab.Screen name="Jobs" component={Jobs} /><Tab.Screen name="History" component={JobHistory} /><Tab.Screen name="MyServices" component={MyServices} /><Tab.Screen name="Account" component={WorkAccount} /></> : <><Tab.Screen name="Home" component={Home} /><Tab.Screen name="Explore" component={Explore} /><Tab.Screen name="Bookings" component={Bookings} /><Tab.Screen name="History" component={History} /><Tab.Screen name="Account" component={MyAccount} /></>}</Tab.Navigator>;
 
 /** A notification or an accepted job opens its page, also when the app was closed. */
 function useOpen(ready: boolean, signedIn: boolean) {
@@ -57,13 +60,15 @@ function useOpen(ready: boolean, signedIn: boolean) {
 }
 const theme = { ...DefaultTheme, colors: { ...DefaultTheme.colors, background: C.bg, primary: C.navy } };
 function Root() {
-  const { user } = useSession(), open = useOpen(user !== undefined, !!user);
+  const { user } = useSession(), { lang } = useI18n(), open = useOpen(user !== undefined, !!user);
   useEffect(() => { if (user !== undefined) requestAnimationFrame(() => phone.drawn()); if (user && !isProvider) { kept.seen = '1'; phone.keep('seen', '1'); } }, [user]);
-  if (user === undefined) return <View style={{ flex: 1, backgroundColor: C.navy, alignItems: 'center', justifyContent: 'center' }}><LogoTile size={96} /></View>;
-  const outside = <><Stack.Screen name="Welcome" component={Welcome} /><Stack.Screen name="SignIn" component={SignIn} /><Stack.Screen name="SignUp" component={SignUp} /><Stack.Screen name="Reset" component={Reset} /></>, both = <><Stack.Screen name="Notices" component={Notices} /><Stack.Screen name="Password" component={PasswordPage} /></>;
+  // The server writes the notifications, so it has to know the language chosen on this phone.
+  useEffect(() => { const now = `${user?.id}:${lang}`; if (user && kept.langSaved !== now) api.patch(`/${audience}/me`, { language: lang }).then(() => { kept.langSaved = now; phone.keep('langSaved', now); }, () => {}); }, [user?.id, lang]); // eslint-disable-line
+  if (user === undefined) return <View style={{ flex: 1, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center', gap: 14 }}><LogoMark size={96} /><StageTag /></View>;
+  const outside = <><Stack.Screen name="Welcome" component={Welcome} /><Stack.Screen name="SignIn" component={SignIn} /><Stack.Screen name="SignUp" component={SignUp} /><Stack.Screen name="Reset" component={Reset} /></>, both = <><Stack.Screen name="Notices" component={Notices} /><Stack.Screen name="Password" component={PasswordPage} /><Stack.Screen name="DeleteAccount" component={DeleteAccount} /></>;
   return <NavigationContainer ref={go} theme={theme} onReady={open}><Stack.Navigator initialRouteName={isProvider ? undefined : user || kept.seen ? 'Tabs' : 'Welcome'} screenOptions={{ headerShown: false, animation: 'slide_from_right', contentStyle: { backgroundColor: C.bg } }}>
-    {isProvider ? user ? <><Stack.Screen name="Tabs" component={Tabs} /><Stack.Screen name="Job" component={JobPage} /><Stack.Screen name="Hours" component={Hours} /><Stack.Screen name="Details" component={WorkDetails} />{both}</> : outside
-      : <><Stack.Screen name="Tabs" component={Tabs} />{outside}<Stack.Screen name="Services" component={Services} /><Stack.Screen name="Service" component={ServicePage} /><Stack.Screen name="Book" component={BookPage} /><Stack.Screen name="Booking" component={BookingPage} />{user && <><Stack.Screen name="Pay" component={PayPage} /><Stack.Screen name="Details" component={MyDetails} />{both}</>}</>}
+    {isProvider ? user ? <><Stack.Screen name="Tabs" component={Tabs} /><Stack.Screen name="Job" component={JobPage} /><Stack.Screen name="Hours" component={Hours} /><Stack.Screen name="Reviews" component={Reviews} /><Stack.Screen name="Details" component={WorkDetails} />{both}</> : outside
+      : <><Stack.Screen name="Tabs" component={Tabs} />{outside}<Stack.Screen name="Services" component={Services} /><Stack.Screen name="Service" component={ServicePage} /><Stack.Screen name="Book" component={BookPage} /><Stack.Screen name="Booking" component={BookingPage} />{user && <><Stack.Screen name="Pay" component={PayPage} /><Stack.Screen name="Tickets" component={Tickets} /><Stack.Screen name="Details" component={MyDetails} />{both}</>}</>}
   </Stack.Navigator></NavigationContainer>;
 }
 /** If a page breaks, this one offers a way back. The app never closes by itself. */
@@ -77,5 +82,5 @@ const Broken = ({ again }: { again: () => void }) => { const t = useT(); return 
 
 export default function App() {
   useEffect(() => { const s = AppState.addEventListener('change', (x) => focusManager.setFocused(x === 'active')); return () => s.remove(); }, []);
-  return <SafeAreaProvider><QueryClientProvider client={cache}><I18nProvider><StatusBar barStyle="light-content" /><Guard><SessionProvider><PlaceProvider><Root /><UpdateSheet /></PlaceProvider></SessionProvider></Guard><Toaster /></I18nProvider></QueryClientProvider></SafeAreaProvider>;
+  return <SafeAreaProvider><QueryClientProvider client={cache}><I18nProvider><StatusBar barStyle="light-content" /><Guard><SessionProvider><PlaceProvider><Root /><UpdateGate /></PlaceProvider></SessionProvider></Guard><Toaster /></I18nProvider></QueryClientProvider></SafeAreaProvider>;
 }

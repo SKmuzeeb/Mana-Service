@@ -7,7 +7,7 @@ import { Star } from '../ui/icons';
 import { Badge, Card, edge, Photo, Status, T } from '../ui/kit';
 import { C, R, row, shadow } from '../ui/theme';
 
-export const OPEN = 'requested,pending_confirmation,confirmed,provider_assigned,in_progress', PAST = 'completed,cancelled,rejected';
+export const OPEN = 'requested,pending_confirmation,confirmed,provider_assigned,in_progress';
 export const WHERE: Record<string, string> = { home: 'Done at your home', online: 'Online', at_location: 'At our location' };
 /** One service, two in a row or in a sideways list. The rating is there only when customers gave one. */
 export function ServiceTile({ s, width }: { s: Service; width?: number }) {

@@ -42,7 +42,7 @@ export const H = ({ children }: { children: string }) => <T s="title" w="bold" a
 const TONE = { blue: [C.tint, C.tintInk], amber: [C.sand, C.goldInk], red: [C.badSoft, C.badInk], gray: [C.mid, C.soft] } as const;
 export type Tone = keyof typeof TONE;
 export const Badge = ({ tone, children }: { tone: Tone; children: string }) => <View style={{ alignSelf: 'flex-start', backgroundColor: TONE[tone][0], borderRadius: R.pill, paddingHorizontal: 9, paddingVertical: 4 }}><T s="tiny" w="semi" color={TONE[tone][1]}>{children}</T></View>;
-const STATUS: Record<string, [Tone, string?]> = { requested: ['amber', 'Request sent'], pending_confirmation: ['amber', 'Request sent'], confirmed: ['blue'], provider_assigned: ['blue', 'Accepted'], in_progress: ['blue', 'Work under way'], completed: ['gray', 'Finished'], cancelled: ['red'], rejected: ['red'], paid: ['blue'], partially_paid: ['amber'], unpaid: ['gray'], pending: ['amber', 'Waiting for approval'], approved: ['blue'], open: ['amber'], resolved: ['blue'] };
+const STATUS: Record<string, [Tone, string?]> = { requested: ['amber', 'Request sent'], pending_confirmation: ['amber', 'Request sent'], confirmed: ['blue'], provider_assigned: ['blue', 'Accepted'], in_progress: ['blue', 'Work under way'], completed: ['gray', 'Finished'], cancelled: ['red'], rejected: ['red'], paid: ['blue'], partially_paid: ['amber'], unpaid: ['gray'], pending: ['amber', 'Waiting for approval'], approved: ['blue'], open: ['amber'], looking: ['blue', 'We are on it'], resolved: ['blue'] };
 /** States in the words of someone outside our office. */
 export const Status = ({ value }: { value: string }) => { const t = useT(), [tone, text] = STATUS[value] ?? ['gray']; return <Badge tone={tone}>{t(text ?? label(value))}</Badge>; };
 

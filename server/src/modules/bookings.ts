@@ -33,7 +33,8 @@ export async function bookingDetail(id: string, db?: Db) {
     (SELECT coalesce(jsonb_agg(jsonb_build_object('id', o.id, 'provider_id', o.provider_id, 'name', op.full_name, 'status', o.status, 'distance_km', o.distance_km, 'created_at', o.created_at) ORDER BY o.created_at, o.distance_km), '[]') FROM job_offers o JOIN providers op ON op.id = o.provider_id WHERE o.booking_id = b.id) offers
     ${from} JOIN services s ON s.id = b.service_id JOIN service_categories k ON k.id = s.category_id LEFT JOIN pricing_configurations pc ON pc.service_id = s.id LEFT JOIN promotions pr ON pr.id = b.promotion_id LEFT JOIN coupons cp ON cp.id = b.coupon_id WHERE b.id = $1`, [id], db);
   if (!b) throw notFound('Booking');
-  return { ...b, next_statuses: TRANSITIONS[b.status as BookingStatus].filter((s) => s !== 'provider_assigned') };
+  const { finish_code, finish_tries: _t, finish_locked_until: _l, ...shown } = b; // the code belongs to the customer alone
+  return { ...shown, finish_ready: !!finish_code, next_statuses: TRANSITIONS[b.status as BookingStatus].filter((s) => s !== 'provider_assigned') };
 }
 /** Runs a booking action, writes the audit entry and returns the fresh booking. */
 const act = (id: string, user: AuthUser, summary: string, fn: (db: Db, actor: Actor) => Promise<unknown>) => tx(async (db) => {

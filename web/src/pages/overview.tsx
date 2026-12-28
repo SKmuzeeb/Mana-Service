@@ -25,8 +25,8 @@ export default function Overview() {
     { n: d.bookings?.pending, text: 'bookings waiting for confirmation', to: '/bookings?status=requested,pending_confirmation', icon: CalendarPlus },
     { n: d.bookings?.unassigned, text: 'confirmed bookings without a provider', to: '/bookings?status=confirmed', icon: UserRoundX },
     { n: can('providers.view') && d.people.pendingProviders, text: 'providers waiting for approval', to: '/providers?status=pending', icon: HardHat },
-    { n: can('customers.view') && d.attention.openIssues, text: 'customer issues open', to: '/customers?view=issues', icon: MessageSquareWarning },
-    { n: can('reviews.view') && d.attention.flaggedReviews, text: 'reviews flagged', to: '/reviews?status=flagged', icon: Flag },
+    { n: can('tickets.view') && d.attention.openIssues, text: 'customer tickets open', to: '/tickets', icon: MessageSquareWarning },
+    { n: can('reviews.view') && d.attention.flaggedReviews, text: 'reviews flagged', to: '/tickets?view=reviews&status=flagged', icon: Flag },
   ].filter((x) => x.n) : [];
   const sum = d?.trend?.reduce((a: number, r: any) => a + r.bookings, 0) ?? 0;
   return <>

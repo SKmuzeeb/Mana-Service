@@ -9,7 +9,7 @@ import { useSession } from '../lib/session';
 import type { Job, Offer, Provider } from '../lib/types';
 import { useGo } from '../shared/nav';
 import { BellRing, Check, CircleAlert, Clock, IndianRupee, LocateFixed, MapPin, Smartphone, X, type Icon } from '../ui/icons';
-import { Badge, Button, Card, Dot, H, Notice, T, type Tone } from '../ui/kit';
+import { Badge, Button, Card, Dot, H, Notice, Photo, T, type Tone } from '../ui/kit';
 import { C, R, row } from '../ui/theme';
 import { toast } from '../ui/toast';
 
@@ -30,9 +30,9 @@ export function AccountNotice({ me }: { me: Provider }) {
 }
 export function JobCard({ j }: { j: Job }) {
   const t = useT(), nav = useGo(), where = [j.address, j.place].filter(Boolean).join(', '), on = j.status === 'in_progress';
-  return <Card label={`${j.serviceName}, ${dayName(j.scheduledDate, t)}`} onPress={() => nav.navigate('Job', { id: j.id })} style={[row, { gap: 16 }, on && { borderLeftWidth: 4, borderLeftColor: C.bronze }]}>
-    <View style={{ width: 80, minHeight: 80, borderRadius: R.m, backgroundColor: C.navy, alignItems: 'center', justifyContent: 'center', padding: 6, gap: 2 }}><T s="body" w="bold" center color={C.white}>{clock(j.startTime)}</T><T s="tiny" w="semi" center color={C.gold}>{dayName(j.scheduledDate, t)}</T></View>
-    <View style={{ flex: 1, gap: 4 }}><View style={[row, { justifyContent: 'space-between', gap: 4 }]}><JobStatus value={j.status} />{j.price != null && <T s="small" w="semi" color={C.navy}>{inr(j.total)}</T>}</View><T s="lead" w="semi" numberOfLines={2}>{j.serviceName}</T><T s="small" color={C.soft} numberOfLines={2}>{[j.customerName, where].filter(Boolean).join(' • ')}</T></View>
+  return <Card label={`${j.serviceName}, ${dayName(j.scheduledDate, t)}, ${clock(j.startTime)}`} onPress={() => nav.navigate('Job', { id: j.id })} style={[row, { gap: 16 }, on && { borderLeftWidth: 4, borderLeftColor: C.bronze }]}>
+    <Photo src={j.service.thumbnailUrl} icon={j.service.icon} style={{ width: 80, height: 88 }} />
+    <View style={{ flex: 1, gap: 4 }}><View style={[row, { justifyContent: 'space-between', gap: 4 }]}><JobStatus value={j.status} />{j.price != null && <T s="small" w="semi" color={C.navy}>{inr(j.total)}</T>}</View><T s="lead" w="semi" numberOfLines={2}>{j.serviceName}</T><View style={[row, { gap: 5 }]}><Clock size={16} color={C.bronze} /><T s="small" w="semi" color={C.bronze}>{`${dayName(j.scheduledDate, t)}, ${clock(j.startTime)}`}</T></View><T s="small" color={C.soft} numberOfLines={2}>{[j.customerName, where].filter(Boolean).join(' • ')}</T></View>
   </Card>;
 }
 

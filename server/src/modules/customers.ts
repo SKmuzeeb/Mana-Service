@@ -1,11 +1,11 @@
 import { z } from 'zod';
 import { insert, one, rows, tx, update, Where, type Db } from '../db.ts';
 import { conflict, notFound } from '../errors.ts';
-import { moveLogin } from '../lib/phone-codes.ts';
+import { moveLogin } from '../lib/codes.ts';
 import { csvList, isoDate, limit, listQuery, optEmail, optText, orderBy, Page, phone, route, text, uuid } from '../http.ts';
 import { audit, diff, notifyProfile } from '../lib/activity.ts';
 import { sendCsv } from '../lib/csv.ts';
-import { placeOf } from '../lib/i18n.ts';
+import { nameOf, placeOf } from '../lib/i18n.ts';
 
 const tag = 'Customers';
 const query = listQuery.extend({ status: csvList, locationId: uuid.optional(), from: isoDate.optional(), to: isoDate.optional() });
@@ -63,22 +63,31 @@ route('patch', '/admin/customers/:id/status', { tag, summary: 'Activate, deactiv
   return customerDetail(params.id!);
 });
 
-const issue = z.object({ subject: text(150, 'Subject'), description: optText(3000), bookingId: uuid.nullish() });
-route('post', '/admin/customers/:id/issues', { tag, summary: 'Log an issue for a customer', auth: 'admin', perm: 'customers.manage', body: issue }, async ({ params, body: b, user }) => {
-  await insert('customer_issues', { customerId: params.id, ...b });
+export const ISSUE_KINDS = ['provider', 'quality', 'payment', 'app', 'other'] as const;
+const issue = z.object({ kind: z.enum(ISSUE_KINDS).default('other'), subject: text(150, 'Subject'), description: optText(3000), bookingId: uuid.nullish() });
+route('post', '/admin/customers/:id/issues', { tag, summary: 'Log an issue for a customer', auth: 'admin', perm: ['customers.manage', 'tickets.manage'], body: issue }, async ({ params, body: b, user }) => {
+  const of = b.bookingId ? await one('SELECT provider_id FROM bookings WHERE id = $1 AND customer_id = $2', [b.bookingId, params.id]) : null;
+  if (b.bookingId && !of) throw notFound('Booking');
+  await insert('customer_issues', { customerId: params.id, ...b, providerId: of?.provider_id ?? null });
   await audit(user, 'create', 'issue', params.id!, `Logged issue "${b.subject}"`);
   return customerDetail(params.id!);
 });
-route('get', '/admin/issues', { tag, summary: 'Issues across all customers', auth: 'admin', perm: 'customers.view', query: listQuery.extend({ status: csvList }) }, async ({ query: q }) => {
-  const w = new Where().search(q.search, 'i.subject', 'c.full_name').when(q.status?.length, 'i.status = ANY(?)', q.status);
-  const from = 'FROM customer_issues i JOIN customers c ON c.id = i.customer_id LEFT JOIN bookings b ON b.id = i.booking_id';
-  const [data, total] = await Promise.all([rows(`SELECT i.*, c.full_name customer_name, b.code booking_code ${from} ${w.sql} ORDER BY i.status = 'resolved', i.created_at DESC ${limit(q)}`, w.values), one(`SELECT count(*) n ${from} ${w.sql}`, w.values)]);
+route('get', '/admin/issues', { tag, summary: 'Tickets of all customers, newest open ones first', auth: 'admin', perm: ['tickets.view', 'customers.view'], query: listQuery.extend({ status: csvList, kind: csvList, providerId: uuid.optional(), id: uuid.optional() }) }, async ({ query: q }) => {
+  const w = new Where().search(q.search, 'i.subject', 'i.description', 'c.full_name', 'p.full_name', 'b.code').when(q.status?.length, 'i.status = ANY(?)', q.status).when(q.kind?.length, 'i.kind = ANY(?)', q.kind).when(q.providerId, 'i.provider_id = ?', q.providerId).when(q.id, 'i.id = ?', q.id);
+  const from = 'FROM customer_issues i JOIN customers c ON c.id = i.customer_id LEFT JOIN bookings b ON b.id = i.booking_id LEFT JOIN providers p ON p.id = i.provider_id';
+  const [data, total] = await Promise.all([rows(`SELECT i.*, c.full_name customer_name, b.code booking_code, p.full_name provider_name, p.rating_avg provider_rating, (SELECT count(*) FROM customer_issues x WHERE x.provider_id = i.provider_id) provider_tickets, CASE WHEN b.id IS NOT NULL THEN ${nameOf('service', 'b.service_id')} END service_name ${from} ${w.sql} ORDER BY i.status = 'resolved', i.created_at DESC ${limit(q)}`, w.values), one(`SELECT count(*) n ${from} ${w.sql}`, w.values)]);
   return new Page(data, q, total!.n);
 });
-route('patch', '/admin/issues/:id', { tag, summary: 'Progress or resolve an issue', auth: 'admin', perm: 'customers.manage', body: z.object({ status: z.enum(['open', 'in_progress', 'resolved']), resolution: optText(3000) }).refine((b) => b.status !== 'resolved' || b.resolution, { path: ['resolution'], message: 'Describe how it was resolved' }) }, ({ params, body: b, user }) => tx(async (db) => {
+route('get', '/admin/issues/summary', { tag, summary: 'Tickets by state, and providers with the most of them', auth: 'admin', perm: ['tickets.view', 'customers.view'] }, async () => {
+  const [totals, providers] = await Promise.all([
+    one(`SELECT count(*) total, count(*) FILTER (WHERE status = 'open') open, count(*) FILTER (WHERE status = 'in_progress') in_progress, count(*) FILTER (WHERE status = 'resolved') resolved, count(*) FILTER (WHERE status <> 'resolved' AND kind IN ('provider','quality')) about_providers FROM customer_issues`),
+    rows(`SELECT p.id, p.full_name name, p.rating_avg, p.rating_count, count(*) tickets, count(*) FILTER (WHERE i.status <> 'resolved') unresolved FROM customer_issues i JOIN providers p ON p.id = i.provider_id GROUP BY p.id ORDER BY unresolved DESC, tickets DESC, p.full_name LIMIT 5`)]);
+  return { ...totals, providers };
+});
+route('patch', '/admin/issues/:id', { tag, summary: 'Progress or resolve an issue', auth: 'admin', perm: ['tickets.manage', 'customers.manage'], body: z.object({ status: z.enum(['open', 'in_progress', 'resolved']), resolution: optText(3000) }).refine((b) => b.status !== 'resolved' || b.resolution, { path: ['resolution'], message: 'Describe how it was resolved' }) }, ({ params, body: b, user }) => tx(async (db) => {
   const i = await update('customer_issues', params.id!, { status: b.status, resolution: b.resolution || null, resolvedAt: b.status === 'resolved' ? new Date() : null }, db);
   if (!i) throw notFound('Issue');
-  if (b.status === 'resolved') await notifyProfile('customers', i.customer_id, { type: 'issue', title: `Resolved: ${i.subject}`, body: b.resolution }, db);
+  if (b.status === 'resolved') await notifyProfile('customers', i.customer_id, { type: 'issue', title: `Resolved: ${i.subject}`, body: b.resolution, link: i.booking_id ?? undefined }, db);
   await audit(user, 'update', 'issue', i.id, `Marked issue "${i.subject}" as ${b.status.replace('_', ' ')}`, undefined, db);
   return i;
 }));

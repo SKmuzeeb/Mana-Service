@@ -1,4 +1,5 @@
 // Booking rules shared by the admin console and the customer and provider apps.
+import { randomInt } from 'node:crypto';
 import { insert, one, rows, update, type Db, type Row } from '../db.ts';
 import { AppError, conflict, invalid, notFound } from '../errors.ts';
 import { notifyProfile, notifyTeam, tellCustomer } from './activity.ts';
@@ -132,11 +133,17 @@ export async function setBookingStatus(db: Db, id: string, to: BookingStatus, ac
   if (!TRANSITIONS[from].includes(to)) throw conflict(`A booking that is ${label(from)} cannot become ${label(to)}`);
   if (to === 'provider_assigned') throw conflict('Assign a provider to move this booking forward');
   if (to === 'completed' && b.price == null) throw conflict('Set the final price before completing this booking');
+  if (to === 'completed' && actor.type === 'provider' && (await unpaid(db, b)) > 0) throw conflict('The customer has not paid yet. You can finish the job once they have.');
   if (to === 'cancelled') return cancelBooking(db, b, actor, note);
   if (to === 'rejected' && !note) throw invalid('note', 'Give a reason. The customer will see it.');
-  await update('bookings', id, { status: to, providerId: to === 'confirmed' ? null : undefined, completedAt: to === 'completed' ? new Date() : undefined, cancelReason: to === 'rejected' ? note : undefined, ...(b.advance_waiting && { advanceWaiting: false, rings: true }) }, db); // staff may go ahead without the advance
+  await update('bookings', id, { status: to, providerId: to === 'confirmed' ? null : undefined, completedAt: to === 'completed' ? new Date() : undefined, cancelReason: to === 'rejected' ? note : undefined, ...(b.advance_waiting && { advanceWaiting: false, rings: true }), ...(to === 'completed' && { finishCode: null }) }, db); // staff may go ahead without the advance
   await history(db, id, actor, 'status_changed', from, to, note);
-  if (to === 'in_progress' || to === 'completed') await tellCustomer(b, to === 'completed' ? 'done' : 'started', {}, db);
+  if (to === 'completed') await tellCustomer(b, 'done', {}, db);
+  else if (to === 'in_progress') {
+    const left = await unpaid(db, b);
+    await tellCustomer(b, left > 0 ? 'started' : 'underway', { amount: `₹${left}` }, db);
+    await giveFinishCode(db, id);
+  }
   else await notifyProfile('customers', b.customer_id, { type: 'booking', title: `Booking ${b.code} is ${label(to)}`, body: note, link: id }, db);
   if (to === 'rejected') await askRefund(db, b, 0);
   if (from === 'provider_assigned' && to === 'confirmed') {
@@ -252,6 +259,7 @@ export async function setPrice(db: Db, id: string, price: number, actor: Actor, 
   await update('bookings', id, { price, discount }, db);
   await history(db, id, actor, 'price_updated', b.status, b.status, `${b.price == null ? 'Quoted' : `₹${b.price} →`} ₹${price}${note ? `. ${note}` : ''}`);
   await syncPayment(db, id);
+  await giveFinishCode(db, id);
   await notifyProfile('customers', b.customer_id, { type: 'booking', title: `Price for ${b.code}: ₹${price - discount}`, link: id }, db);
 }
 async function syncPayment(db: Db, id: string) {
@@ -259,9 +267,38 @@ async function syncPayment(db: Db, id: string) {
     FROM (SELECT coalesce(sum(CASE kind WHEN 'payment' THEN amount ELSE -amount END), 0) net, count(*) FILTER (WHERE kind = 'refund') refunds FROM payments WHERE booking_id = $1) p WHERE b.id = $1`, [id]);
 }
 export const paidSoFar = async (db: Db, id: string) => Number((await one(`SELECT coalesce(sum(CASE kind WHEN 'payment' THEN amount ELSE -amount END), 0) net FROM payments WHERE booking_id = $1`, [id], db))!.net);
-/** What the customer still owes: the advance first, then the rest once we have accepted the booking, or the late fee once it is cancelled. */
+/** What is missing from the full price. Zero while no price is set. */
+const unpaid = async (db: Db, b: Row) => Math.max(0, Math.round((Number(b.total ?? 0) - (await paidSoFar(db, b.id))) * 100) / 100);
+/**
+ * Work has started and everything is paid: the customer gets the code that lets the provider finish the job.
+ * If money goes back or the price goes up, the code stops working until the rest is paid.
+ */
+async function giveFinishCode(db: Db, id: string) {
+  const b = await lock(db, id);
+  if (b.status !== 'in_progress') return;
+  const due = b.price == null || (await unpaid(db, b)) > 0;
+  if (due === !b.finish_code) return;
+  const pin = due ? null : String(randomInt(0, 10_000)).padStart(4, '0');
+  await update('bookings', id, { finishCode: pin, finishTries: 0, finishLockedUntil: null }, db);
+  if (!pin) return;
+  await tellCustomer(b, 'code', { pin }, db);
+  await notifyProfile('providers', b.provider_id, { type: 'booking', title: `${b.code} is paid`, body: 'When the work is done, ask the customer for the 4-digit code in their app and finish the job.', link: id }, db);
+}
+/** Checks the code that the provider typed. The try is counted outside any transaction, so a refused request can never undo it. */
+export async function checkFinishCode(id: string, typed: string) {
+  const b = await one('SELECT status, price, finish_code FROM bookings WHERE id = $1', [id]);
+  if (b?.status !== 'in_progress') return; // setBookingStatus says why
+  if (b.price == null) throw conflict('Set the final price before completing this booking');
+  if (!b.finish_code) throw conflict('The customer has not paid yet. You can finish the job once they have.');
+  if (!/^\d{4}$/.test(typed)) throw invalid('code', 'Enter the 4-digit code from the customer');
+  const x = await one(`UPDATE bookings SET finish_tries = CASE WHEN finish_tries >= 4 THEN 0 ELSE finish_tries + 1 END, finish_locked_until = CASE WHEN finish_tries >= 4 THEN now() + interval '10 minutes' END
+    WHERE id = $1 AND (finish_locked_until IS NULL OR finish_locked_until <= now()) RETURNING finish_code, finish_locked_until`, [id]);
+  if (!x) throw new AppError(429, 'locked', 'Too many wrong codes. Please try again in 10 minutes.');
+  if (x.finish_code !== typed) throw invalid('code', x.finish_locked_until ? 'Too many wrong codes. Please try again in 10 minutes.' : 'That code is not right. Ask the customer to read it from their app.');
+}
+/** What the customer has to pay now: the advance to book, the rest once the work has started, or the late fee once it is cancelled. */
 export async function amountDue(db: Db, b: Row) {
-  const owed = b.advance_waiting ? b.advance : ['cancelled', 'rejected'].includes(b.status) ? b.cancellation_fee : ['confirmed', 'provider_assigned', 'in_progress', 'completed'].includes(b.status) ? b.total : null;
+  const owed = b.advance_waiting ? b.advance : ['cancelled', 'rejected'].includes(b.status) ? b.cancellation_fee : ['in_progress', 'completed'].includes(b.status) ? b.total : null;
   return Math.max(0, Math.round((Number(owed ?? 0) - (await paidSoFar(db, b.id))) * 100) / 100);
 }
 export async function recordPayment(db: Db, id: string, p: { kind: 'payment' | 'refund'; amount: number; method: string; reference: string }, actor: Actor) {
@@ -278,6 +315,7 @@ export async function recordPayment(db: Db, id: string, p: { kind: 'payment' | '
   await syncPayment(db, id);
   await history(db, id, actor, 'payment', b.status, b.status, `${p.kind === 'refund' ? 'Refunded' : 'Received'} ₹${p.amount} ${p.method === 'gateway' ? 'online' : `by ${label(p.method)}`}${p.reference ? ` (${p.reference})` : ''}`);
   if (b.advance_waiting && p.kind === 'payment' && net + p.amount >= b.advance) await advancePaid(db, b);
+  await giveFinishCode(db, id);
   return saved.id as string;
 }
 /** From here on it is a real booking: the office sees it and the phones of nearby providers start to ring. */

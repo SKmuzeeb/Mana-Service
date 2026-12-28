@@ -8,12 +8,11 @@ import { config } from '../src/config.ts';
 import { one, pool, rows } from '../src/db.ts';
 import { keys } from '../src/lib/google.ts';
 import { ringJobs } from '../src/lib/offers.ts';
-import { withoutSms } from '../src/lib/phone-codes.ts';
 import { pushed } from '../src/lib/push.ts';
 import { clearUnpaid } from '../src/modules/payments.ts';
 import { checkSpace } from '../src/lib/space.ts';
-import { outbox, ways } from '../src/lib/sms.ts';
-import { app_, client, codeFor, day, http, PASSWORD, resetDatabase, service, staff, stateId, type Client } from './helpers.ts';
+import { message, outbox } from '../src/lib/mail.ts';
+import { app_, client, codeFor, day, http, mailOf, PASSWORD, resetDatabase, service, staff, stateId, type Client } from './helpers.ts';
 
 let root: Client, manager: Client, support: Client, category: string, svc: any, village: any, otherVillage: any;
 beforeAll(async () => {
@@ -162,10 +161,10 @@ describe('roles', () => {
 });
 
 describe('customer website sessions', () => {
-  const pass = 'Test-password-1', who = { fullName: 'Site Customer', phone: '9000000401', password: pass };
+  const pass = 'Test-password-1', who = { fullName: 'Site Customer', phone: '9000000401', email: mailOf('9000000401'), password: pass };
   const jar = (r: any) => String(r.headers['set-cookie']?.[0] ?? '');
   it('keeps the refresh token in its own httpOnly cookie, never in the body', async () => {
-    const r = await http().post('/api/v1/auth/site/register').send({ ...who, code: await codeFor(who.phone) });
+    const r = await http().post('/api/v1/auth/site/register').send(who);
     expect(r.status).toBe(201);
     expect(r.body.data.refreshToken).toBeUndefined();
     expect(jar(r)).toMatch(/^mana_customer=.*HttpOnly.*SameSite=Strict/);
@@ -177,7 +176,9 @@ describe('customer website sessions', () => {
     expect((await http().post('/api/v1/auth/site/logout').set('Cookie', renewed)).status).toBe(204);
     expect((await http().post('/api/v1/auth/site/refresh').set('Cookie', renewed)).status).toBe(401);
   });
-  it('rejects a second account on the same phone', async () => { expect((await http().post('/api/v1/auth/site/register').send({ ...who, code: await codeFor(who.phone) })).status).toBe(409); });
+  it('rejects a second account on the same phone or email', async () => {
+    for (const [k, v] of [['phone', '9000000402'], ['email', 'other@people.test']] as const) expect((await http().post('/api/v1/auth/site/register').send({ ...who, [k]: v })).body.error.fields[k === 'phone' ? 'email' : 'phone']).toMatch(/already exists/);
+  });
   it('lets a customer change their password only with the current one', async () => {
     const login = (password: string) => http().post('/api/v1/auth/site/login').send({ phone: who.phone, password });
     const c = client((await login(pass)).body.data.accessToken);
@@ -188,69 +189,66 @@ describe('customer website sessions', () => {
   });
 });
 
-describe('phone codes and password reset', () => {
+describe('forgotten passwords', () => {
   const post = (path: string, body: object) => http().post(`/api/v1${path}`).send(body);
-  const form = (phone: string, code: string) => ({ fullName: 'Code Test', phone, password: PASSWORD, code });
   const wrong = (code: string) => (code === '000000' ? '111111' : '000000');
-  const forget = () => pool.query('DELETE FROM phone_codes');
-  const login = (phone: string, password: string) => post('/auth/site/login', { phone, password });
+  const forget = () => pool.query('DELETE FROM login_codes');
+  const login = (who: string, password: string) => post('/auth/site/login', { login: who, password });
+  const reset = (who: string, code: string, newPassword = 'Fresh-pass-22') => post('/auth/password/reset', { login: who, code, newPassword });
 
-  it('needs the code that was sent, and accepts it once', async () => {
-    expect((await post('/auth/site/register', { ...form('9000000501', ''), code: undefined })).status).toBe(422);
-    expect((await post('/auth/site/register', form('9000000501', '123456'))).body.error.fields.code).toBeTruthy(); // nothing was sent yet
-    const code = await codeFor('9000000501');
-    expect((await post('/auth/site/register', form('9000000502', code))).status).toBe(422); // another number
-    expect((await post('/auth/site/register', form('9000000501', wrong(code)))).status).toBe(422);
-    expect((await post('/auth/site/register', form('9000000501', code))).status).toBe(201);
-    expect((await one(`SELECT phone_verified_at FROM users WHERE phone = '9000000501'`))!.phone_verified_at).toBeTruthy();
-    expect((await post('/auth/site/register', form('9000000501', code))).status).toBe(422); // used
+  it('emails the code, whether they type their email address or their phone number, and accepts it once', async () => {
+    const c = await app_('customer', '9000000506'), mail = mailOf('9000000506'); await forget();
+    for (const who of [mail.toUpperCase(), '+91 90000 00506']) {
+      const n = outbox.length, code = await codeFor(who);
+      expect(outbox.slice(n)).toEqual([{ to: mail, code }]);
+      expect((await reset(who, wrong(code))).body.error.fields.code).toBeTruthy();
+      expect((await reset(who, code, `Fresh-pass-${n}1`)).status).toBe(204);
+      expect((await reset(who, code)).status).toBe(422);
+      expect((await login('9000000506', `Fresh-pass-${n}1`)).status).toBe(200); expect((await login(mail, `Fresh-pass-${n}1`)).status).toBe(200);
+    }
+    expect((await c.get('/customer/me')).status).toBe(401); // signed out everywhere
+    expect((await login(mail, PASSWORD)).status).toBe(401);
   });
-  it('never stores or returns the code, and stops after five wrong tries even with the right one', async () => {
-    const code = await codeFor('9000000503');
-    expect(JSON.stringify(await rows('SELECT * FROM phone_codes'))).not.toContain(`"${code}"`);
-    for (let i = 0; i < 5; i++) expect((await post('/auth/site/register', form('9000000503', wrong(code)))).status).toBe(422);
-    expect((await post('/auth/site/register', form('9000000503', code))).status).toBe(422);
+  it('still answers the apps from before, which send a phone number', async () => {
+    await forget(); expect((await post('/auth/code', { type: 'customer', phone: '9000000506', purpose: 'reset' })).status).toBe(200);
+    expect((await post('/auth/password/reset', { type: 'customer', phone: '9000000506', code: outbox.at(-1)!.code, newPassword: 'Fresh-pass-22' })).status).toBe(204);
+  });
+  it('does not reveal who has an account, and keeps customers and providers apart', async () => {
+    await forget(); const n = outbox.length;
+    const [unknown, known] = [await post('/auth/code', { login: '9000000599' }), await post('/auth/code', { login: '9000000506' })];
+    expect([unknown.status, unknown.body]).toEqual([known.status, known.body]); expect(outbox.length).toBe(n + 1);
+    expect((await post('/auth/code', { login: mailOf('9000000506'), type: 'provider' })).status).toBe(200); expect(outbox.length).toBe(n + 1);
+    expect((await post('/auth/password/reset', { login: '9000000506', type: 'provider', code: outbox.at(-1)!.code, newPassword: 'Fresh-pass-22' })).status).toBe(422);
+    for (const bad of ['', 'nonsense', '12345']) expect((await post('/auth/code', { login: bad })).body.error.fields.login).toBeTruthy();
+  });
+  it('never stores the code, and stops after five wrong tries even with the right one', async () => {
+    await forget(); const code = await codeFor('9000000506');
+    expect(JSON.stringify(await rows('SELECT * FROM login_codes'))).not.toContain(`"${code}"`);
+    for (let i = 0; i < 5; i++) expect((await reset('9000000506', wrong(code))).status).toBe(422);
+    expect((await reset('9000000506', code)).status).toBe(422);
   });
   it('rejects expired codes and codes replaced by a newer one', async () => {
-    const first = await codeFor('9000000504'); let second = await codeFor('9000000504');
-    while (second === first) second = await codeFor('9000000504');
-    expect((await post('/auth/site/register', form('9000000504', first))).status).toBe(422);
-    await pool.query("UPDATE phone_codes SET expires_at = now() - interval '1 second'");
-    expect((await post('/auth/site/register', form('9000000504', second))).status).toBe(422);
+    await forget(); const first = await codeFor('9000000506'); let second = await codeFor('9000000506');
+    while (second === first) second = await codeFor('9000000506');
+    expect((await reset('9000000506', first)).status).toBe(422);
+    await pool.query("UPDATE login_codes SET expires_at = now() - interval '1 second'");
+    expect((await reset('9000000506', second)).status).toBe(422);
   });
-  it('limits how often one number can be texted', async () => {
-    await forget();
-    const ask = () => post('/auth/code', { phone: '9000000505', purpose: 'register' });
-    const both = await Promise.all([ask(), ask()]);
-    expect(both.map((r) => r.status).sort()).toEqual([200, 429]);
+  it('limits how often one person can be emailed', async () => {
+    await forget(); const ask = () => post('/auth/code', { login: '9000000506' });
+    const both = await Promise.all([ask(), ask()]); expect(both.map((r) => r.status).sort()).toEqual([200, 429]);
     expect(JSON.stringify(both.map((r) => r.body))).not.toContain(outbox.at(-1)!.code);
-    for (let i = 0; i < 4; i++) await codeFor('9000000505');
-    await pool.query("UPDATE phone_codes SET created_at = created_at - interval '1 minute'");
-    expect((await ask()).status).toBe(429);
-    await forget();
+    for (let i = 0; i < 4; i++) await codeFor('9000000506');
+    await pool.query("UPDATE login_codes SET created_at = created_at - interval '1 minute'");
+    expect((await ask()).status).toBe(429); await forget();
   });
-  it('resets a password, signs out other devices, and does not reveal who has an account', async () => {
-    const c = await app_('customer', '9000000506'); await forget();
-    const n = outbox.length;
-    const [unknown, known] = [await post('/auth/code', { phone: '9000000599', purpose: 'reset' }), await post('/auth/code', { phone: '9000000506', purpose: 'reset' })];
-    expect([unknown.status, unknown.body]).toEqual([known.status, known.body]);
-    expect(outbox.slice(n).map((x) => x.phone)).toEqual(['9000000506']);
-    const body = { phone: '9000000506', newPassword: 'Fresh-pass-22' };
-    expect((await post('/auth/site/register', form('9000000506', outbox.at(-1)!.code))).status).toBe(422); // a reset code cannot register
-    expect((await post('/auth/password/reset', { ...body, code: wrong(outbox.at(-1)!.code) })).status).toBe(422);
-    expect((await post('/auth/password/reset', { ...body, code: outbox.at(-1)!.code })).status).toBe(204);
-    expect((await c.get('/customer/me')).status).toBe(401);
-    expect((await login('9000000506', PASSWORD)).status).toBe(401);
-    expect((await login('9000000506', 'Fresh-pass-22')).status).toBe(200);
-  });
-  it('gives a customer added by staff their existing profile once the number is proved', async () => {
-    const made = ok(await root.post('/admin/customers', { fullName: 'Phone Booking', phone: '9000000507', address: '5-1, Temple Street' }), 201);
-    const c = await app_('customer', '9000000507');
-    expect(ok(await c.get('/customer/me'))).toMatchObject({ id: made.id, address: '5-1, Temple Street' });
+  it('writes a clear email from Homiwell', () => {
+    const m = message('a@people.test', '012345', 10);
+    expect(m.from.name).toBe('Homiwell'); expect(m.subject).toContain('012345'); expect(m.text).toContain('012345'); expect(m.html).toContain('012345');
   });
   it('moves the login when staff change a phone number', async () => {
     const c = await app_('customer', '9000000508'); const { id } = ok(await c.get('/customer/me'));
-    ok(await root.put(`/admin/customers/${id}`, { fullName: 'Moved', phone: '9000000509' }));
+    ok(await root.put(`/admin/customers/${id}`, { fullName: 'Moved', phone: '9000000509', email: mailOf('9000000508') }));
     expect((await c.get('/customer/me')).status).toBe(401);
     expect((await login('9000000508', PASSWORD)).status).toBe(401);
     expect((await login('9000000509', PASSWORD)).status).toBe(200);
@@ -258,8 +256,7 @@ describe('phone codes and password reset', () => {
 });
 
 describe('provider website', () => {
-  const form = async (phone: string) => ({ fullName: 'Web Provider', phone, password: PASSWORD, code: await codeFor(phone, 'register', 'provider') });
-  const register = async (phone: string) => http().post('/api/v1/auth/partner/register').send(await form(phone));
+  const register = (phone: string) => http().post('/api/v1/auth/partner/register').send({ fullName: 'Web Provider', phone, email: mailOf(phone), password: PASSWORD });
   it('keeps its session apart from the customer site', async () => {
     const r = await register('9000000601');
     expect(r.status).toBe(201); expect(r.body.data.refreshToken).toBeUndefined();
@@ -269,14 +266,9 @@ describe('provider website', () => {
     expect((await http().post('/api/v1/auth/site/login').send({ phone: '9000000601', password: PASSWORD })).status).toBe(401); // not a customer
     expect(ok(await client(r.body.data.accessToken).get('/provider/me')).status).toBe('pending');
   });
-  it('lets a provider added by staff sign up, even while applications are closed', async () => {
-    const made = ok(await root.post('/admin/providers', { fullName: 'Added By Staff', phone: '9000000602' }), 201);
+  it('takes no applications while they are closed', async () => {
     await pool.query(`INSERT INTO settings (key, value) VALUES ('acceptNewProviders', 'false') ON CONFLICT (key) DO UPDATE SET value = 'false'`);
-    try {
-      expect((await register('9000000603')).status).toBe(403);
-      const r = await register('9000000602'); expect(r.status).toBe(201);
-      expect(ok(await client(r.body.data.accessToken).get('/provider/me'))).toMatchObject({ id: made.id, fullName: 'Added By Staff', status: made.status });
-    } finally { await pool.query(`DELETE FROM settings WHERE key = 'acceptNewProviders'`); }
+    try { expect((await register('9000000603')).status).toBe(403); } finally { await pool.query(`DELETE FROM settings WHERE key = 'acceptNewProviders'`); }
   });
 });
 
@@ -382,13 +374,15 @@ describe('booking lifecycle across both apps', () => {
       if (o.method === 'POST') { const b = JSON.parse(o.body), order = { ...b, order_status: 'ACTIVE', payment_session_id: `session_${b.order_id}` }; orders.set(b.order_id, order); return Response.json(order); }
       return Response.json(url.endsWith('/payments') ? [{ cf_payment_id: 77, payment_status: orders.get(id).order_status === 'PAID' ? 'SUCCESS' : 'FAILED' }] : orders.get(id));
     }) as typeof fetch;
+    const started = (id: string) => pool.query(`UPDATE bookings SET status = 'in_progress', provider_id = $2 WHERE id = $1`, [id, providerId]);
     const hook = (id: string, key = 'test-secret') => { const raw = JSON.stringify({ type: 'PAYMENT_SUCCESS_WEBHOOK', data: { order: { order_id: id } } }); return http().post('/api/v1/payments/cashfree').set({ 'Content-Type': 'application/json', 'x-webhook-timestamp': '1', 'x-webhook-signature': createHmac('sha256', key).update(`1${raw}`).digest('base64') }).send(raw); };
     try {
       ok(await manager.post('/admin/services/advance', { ids: [svc.id], amount: 0 }));
       const x = ok(await stranger.post('/customer/bookings', book({ scheduledDate: day(5) })), 201), at = `/customer/bookings/${x.id}`;
       expect((await stranger.post(`${at}/pay`)).status).toBe(409); // not accepted yet
       ok(await support.post(`/admin/bookings/${x.id}/status`, { status: 'confirmed' }));
-      expect(ok(await stranger.get(at)).payNow).toBe(500);
+      expect(ok(await stranger.get(at)).payNow).toBe(0); expect((await stranger.post(`${at}/pay`)).status).toBe(409); // not before the work starts
+      await started(x.id); expect(ok(await stranger.get(at))).toMatchObject({ payNow: 500, finishCode: null });
       expect((await customer.post(`${at}/pay`)).status).toBe(404);
       const s = ok(await stranger.post(`${at}/pay`));
       expect(s).toMatchObject({ mode: 'sandbox', amount: 500 });
@@ -401,7 +395,7 @@ describe('booking lifecycle across both apps', () => {
       await Promise.all([hook(id), hook(id), stranger.post(`${at}/pay/check`)]);
       expect(ok(await hook(id)).status).toBe('paid');
       expect(ok(await hook('unknown')).status).toBe('ignored');
-      expect(ok(await stranger.get(at))).toMatchObject({ paymentStatus: 'paid', payNow: 0 });
+      expect(ok(await stranger.get(at))).toMatchObject({ paymentStatus: 'paid', payNow: 0, finishCode: expect.stringMatching(/^\d{4}$/) });
       expect(ok(await support.get(`/admin/bookings/${x.id}`)).payments).toMatchObject([{ kind: 'payment', amount: 500, method: 'gateway', reference: '77' }]);
       expect((await stranger.post(`${at}/pay`)).status).toBe(409);
       expect(orders.size).toBe(1);
@@ -419,7 +413,7 @@ describe('booking lifecycle across both apps', () => {
       expect(await calling()).toEqual({ rings: true, advance_waiting: false });
       expect(ok(await stranger.get(its))).toMatchObject({ payNow: 0, paid: 30, advanceWaiting: false, paymentStatus: 'partially_paid' });
       ok(await support.post(`/admin/bookings/${y.id}/status`, { status: 'confirmed' }));
-      expect(ok(await stranger.get(its)).payNow).toBe(470);
+      expect(ok(await stranger.get(its)).payNow).toBe(0); // the rest waits until the work has started
       expect((await stranger.post(`${its}/cancel`, { reason: 'Changed my mind' })).status).toBe(204);
       expect(await rows(`SELECT DISTINCT title FROM notifications WHERE link = $1 AND title LIKE 'Return%'`, [`/bookings/${y.id}`])).toEqual([{ title: `Return ₹30 for ${y.code}` }]);
 
@@ -441,16 +435,50 @@ describe('booking lifecycle across both apps', () => {
     expect((await provider.post(`/provider/bookings/${booking.id}/start`)).status).toBe(204);
     expect(ok(await provider.get('/provider/bookings?sort=soonest'))[0]).toMatchObject({ address: '1-23, Main Road', customerName: 'Test customer' });
     expect((await provider.post('/provider/me/activity', { active: false })).status).toBe(204); // paused, but may finish this job
-    expect((await provider.post(`/provider/bookings/${booking.id}/complete`)).status).toBe(204);
-    expect(ok(await provider.get(`/provider/bookings/${booking.id}`))).toMatchObject({ address: '', customerNotes: '', customer: { phone: null } });
+    const at = `/provider/bookings/${booking.id}`, finish = (code?: string) => provider.post(`${at}/complete`, code === undefined ? undefined : { code });
+    const own = async () => ok(await customer.get(`/customer/bookings/${booking.id}`)), pay = { kind: 'payment', amount: 420, method: 'cash' };
+    expect(await own()).toMatchObject({ finishCode: null });
+    for (const code of [undefined, '1234']) expect((await finish(code)).body.error.message).toMatch(/has not paid yet/);
+    expect((await support.post(`/admin/bookings/${booking.id}/payments`, pay)).status).toBe(403);
+    expect((await root.post(`/admin/bookings/${booking.id}/payments`, { ...pay, amount: 421 })).status).toBe(422);
+    ok(await root.post(`/admin/bookings/${booking.id}/payments`, { ...pay, amount: 100 }), 201); expect((await own()).finishCode).toBeNull(); // a part is not enough
+    expect(ok(await root.post(`/admin/bookings/${booking.id}/payments`, { ...pay, amount: 320 }), 201).paymentStatus).toBe('paid');
+    let pin = (await own()).finishCode; expect(pin).toMatch(/^\d{4}$/);
+    expect(ok(await customer.get('/customer/notifications')).map((x: any) => x.title)).toContain(`Your finish code is ${pin}`);
+    // Only the customer sees it. The provider just learns that it is ready.
+    for (const seen of [await provider.get(at), await provider.get('/provider/bookings'), await provider.get('/provider/notifications'), await root.get(`/admin/bookings/${booking.id}`), await root.get('/admin/bookings')]) { expect(seen.status).toBe(200); expect(JSON.stringify(seen.body)).not.toMatch(new RegExp(`finishCode|code is ${pin}`)); }
+    expect(ok(await provider.get(at)).finishReady).toBe(true);
+    // Money back closes the job again, and paying gives a new code.
+    ok(await root.post(`/admin/bookings/${booking.id}/payments`, { ...pay, kind: 'refund', amount: 20 }), 201); expect((await own()).finishCode).toBeNull(); expect((await finish(pin)).status).toBe(409);
+    ok(await root.post(`/admin/bookings/${booking.id}/payments`, { ...pay, amount: 20 }), 201); pin = (await own()).finishCode; expect(pin).toMatch(/^\d{4}$/);
+    const wrong = pin === '0000' ? '1111' : '0000';
+    for (const code of [undefined, '', '12', wrong, wrong, wrong, wrong, wrong]) expect((await finish(code)).body.error.fields.code).toBeTruthy();
+    expect((await finish(pin)).status).toBe(429); // five wrong codes lock it for a while
+    await pool.query(`UPDATE bookings SET finish_locked_until = now() - interval '1 second' WHERE id = $1`, [booking.id]);
+    expect((await finish(pin)).status).toBe(204); expect((await finish(pin)).status).toBe(409);
+    expect(ok(await provider.get(at))).toMatchObject({ address: '', customerNotes: '', customer: { phone: null }, finishReady: false });
+    expect((await own()).finishCode).toBeNull();
     expect((await provider.post('/provider/me/activity', { active: true })).status).toBe(204);
-    expect((await support.post(`/admin/bookings/${booking.id}/payments`, { kind: 'payment', amount: 420, method: 'cash' })).status).toBe(403);
-    expect((await root.post(`/admin/bookings/${booking.id}/payments`, { kind: 'payment', amount: 421, method: 'cash' })).status).toBe(422);
-    expect(ok(await root.post(`/admin/bookings/${booking.id}/payments`, { kind: 'payment', amount: 420, method: 'cash' }), 201).paymentStatus).toBe('paid');
     ok(await customer.post(`/customer/bookings/${booking.id}/review`, { rating: 2, comment: 'Late' }), 201);
     expect((await customer.post(`/customer/bookings/${booking.id}/review`, { rating: 5 })).status).toBe(409);
+    // Both keep a history that says who did the work, for whom, and how it was rated.
+    expect(ok(await customer.get('/customer/bookings?status=completed,cancelled,rejected')).find((x: any) => x.id === booking.id)).toMatchObject({ providerName: 'Test provider', rating: 2, completedAt: expect.any(String) });
+    expect(ok(await provider.get('/provider/bookings?status=completed'))[0]).toMatchObject({ customerName: 'Test customer', rating: 2 });
+    expect(ok(await provider.get('/provider/reviews'))).toMatchObject([{ rating: 2, comment: 'Late', customerName: 'Test' }]);
     const events = ok(await root.get(`/admin/bookings/${booking.id}`)).history.map((h: any) => h.toStatus);
-    expect(events).toEqual(['requested', 'confirmed', 'provider_assigned', 'provider_assigned', 'in_progress', 'completed', 'completed']);
+    expect(events).toEqual(['requested', 'confirmed', 'provider_assigned', 'provider_assigned', ...Array(5).fill('in_progress'), 'completed']); // starting, and four payments
+  });
+  it('turns a complaint into a ticket that managers see and answer', async () => {
+    ok(await customer.post('/customer/issues', { kind: 'provider', subject: 'Came late and was rude', description: 'Two hours late', bookingId: booking.id }), 201);
+    expect((await stranger.post('/customer/issues', { subject: 'x', bookingId: booking.id })).status).toBe(404);
+    for (const who of [root, manager, support]) {
+      const [x] = ok(await who.get('/admin/issues?kind=provider')); expect(x).toMatchObject({ subject: 'Came late and was rude', status: 'open', customerName: 'Test customer', providerName: 'Test provider', bookingCode: booking.code, providerTickets: 1 });
+      expect(ok(await who.get('/admin/issues/summary'))).toMatchObject({ open: 1, aboutProviders: 1, providers: [{ id: providerId, tickets: 1, unresolved: 1 }] });
+      expect(JSON.stringify(ok(await who.get('/admin/notifications')))).toContain(`/tickets?ticket=${x.id}`);
+    }
+    const [t] = ok(await manager.get(`/admin/issues?providerId=${providerId}`)); ok(await manager.patch(`/admin/issues/${t.id}`, { status: 'resolved', resolution: 'We spoke to the provider.' }));
+    expect(ok(await customer.get('/customer/issues'))).toMatchObject([{ status: 'resolved', resolution: 'We spoke to the provider.', bookingCode: booking.code }]);
+    expect((await provider.get('/admin/issues')).status).toBe(403); expect((await customer.get('/admin/issues/summary')).status).toBe(403);
   });
   it('drops hidden reviews from ratings', async () => {
     const [r] = ok(await support.get('/admin/reviews'));
@@ -494,6 +522,22 @@ describe('every read endpoint answers', () => {
   });
 });
 
+describe('deleting an account', () => {
+  it('waits for open work, removes the person, and keeps the books', async () => {
+    const c = await app_('customer', '9000000901'), id = ok(await c.get('/customer/me')).id;
+    const b = ok(await c.post('/customer/bookings', { serviceId: svc.id, scheduledDate: day(9), startTime: '10:00', locationId: village.id, address: '9 Secret Street' }), 201);
+    expect((await c.post('/customer/me/delete', { password: 'wrong-pass-1' })).body.error.fields.password).toBeTruthy();
+    expect((await c.post('/customer/me/delete', { password: PASSWORD })).status).toBe(409);
+    expect((await c.post(`/customer/bookings/${b.id}/cancel`, { reason: 'Leaving' })).status).toBe(204);
+    expect((await c.post('/customer/me/delete', { password: PASSWORD })).status).toBe(204);
+    expect((await c.get('/customer/me')).status).toBe(401);
+    expect(await one('SELECT full_name, phone, email, user_id FROM customers WHERE id = $1', [id])).toEqual({ full_name: 'Deleted customer', phone: null, email: null, user_id: null });
+    expect(await one('SELECT address FROM bookings WHERE id = $1', [b.id])).toEqual({ address: '' });
+    await app_('customer', '9000000901'); // the number and email are free again
+    const p = await app_('provider', '9000000902'); expect((await p.post('/provider/me/delete', { password: PASSWORD })).status).toBe(204);
+    expect(await one(`SELECT 1 FROM users WHERE phone = '9000000902'`)).toBeUndefined(); await app_('provider', '9000000902');
+  });
+});
 describe('Google sign-in', () => {
   const pair = generateKeyPairSync('rsa', { modulusLength: 2048 });
   const token = (sub: string, mail: string, over: object = {}, o: object = {}) => jwt.sign({ sub, email: mail, email_verified: true, name: 'Asha', ...over }, pair.privateKey, { algorithm: 'RS256', keyid: 'test', audience: 'test-client', issuer: 'https://accounts.google.com', expiresIn: '1h', ...o } as any);
@@ -519,7 +563,7 @@ describe('Google sign-in', () => {
     expect((await again.post('/customer/me/password', { newPassword: 'Fresh-password-1' })).status).toBeLessThan(300);
     expect((await again.post('/customer/me/password', { newPassword: 'Other-password-1' })).status).toBe(422);
     ok(await post('site/login', { login: 'Asha@Gmail.test', password: 'Fresh-password-1' })); // the password now works with the email too
-    expect((await post('site/register', { fullName: 'X', email: 'asha@gmail.test', password: PASSWORD })).body.error.fields.email).toMatch(/already exists/);
+    expect((await post('site/register', { fullName: 'X', phone: '9876500099', email: 'asha@gmail.test', password: PASSWORD })).body.error.fields.email).toMatch(/already exists/);
   });
   it('never opens an existing account from a typed phone number or email', async () => {
     await app_('customer', '9876500002', { email: 'victim@gmail.test' });
@@ -551,33 +595,17 @@ describe('Google sign-in', () => {
   });
 });
 
-describe('phone and password without SMS', () => {
+describe('signing up with email, phone number and password', () => {
   const post = (path: string, body: object) => http().post(`/api/v1${path}`).send(body);
-  afterAll(() => { withoutSms.on = false; });
-  it('signs people up without a code, but never into an account or a profile the office made', async () => {
-    withoutSms.on = true;
-    expect(ok(await http().get('/api/v1/public/config'))).toMatchObject({ smsCodes: false, resetCodes: '' });
-    expect((await post('/auth/code', { phone: '9000000711', purpose: 'reset' })).status).toBe(503);
-    const join = { fullName: 'No Sms', phone: '9000000711', email: '', password: PASSWORD };
+  it('needs both, and never opens an account or a profile the office made', async () => {
+    const join = { fullName: 'New Person', phone: '9000000711', email: 'new@people.test', password: PASSWORD };
+    for (const p of ['site', 'partner']) for (const k of ['phone', 'email', 'password']) expect((await post(`/auth/${p}/register`, { ...join, [k]: '' })).body.error.fields[k]).toBeTruthy();
     ok(await post('/auth/site/register', join), 201); ok(await post('/auth/partner/register', { ...join, locationId: village.id }), 201);
-    ok(await post('/auth/site/login', { phone: join.phone, password: PASSWORD })); ok(await post('/auth/partner/login', { phone: join.phone, password: PASSWORD }));
-    expect((await one(`SELECT phone_verified_at FROM users WHERE phone = '9000000711' AND user_type = 'customer'`))!.phone_verified_at).toBeNull();
-    expect((await post('/auth/site/register', join)).body.error.fields.phone).toMatch(/already exists/);
-    ok(await root.post('/admin/customers', { fullName: 'Office made', phone: '9000000712' }), 201); ok(await root.post('/admin/providers', { fullName: 'Office made', phone: '9000000712' }), 201);
-    for (const p of ['site', 'partner']) expect((await post(`/auth/${p}/register`, { ...join, phone: '9000000712' })).body.error.fields.phone).toMatch(/give you a password/);
-    withoutSms.on = false;
-    expect((await post('/auth/site/register', { ...join, phone: '9000000713' })).body.error.fields.code).toBeTruthy();
-  });
-  it('sends a WhatsApp code in the form Meta asks for, and reports a refusal', async () => {
-    const real = globalThis.fetch, asked: any[] = []; let answer = new Response(JSON.stringify({ messages: [{ id: 'wamid.1' }] }));
-    globalThis.fetch = (async (_url: string, init: any) => { asked.push(JSON.parse(init.body)); return answer; }) as never;
-    try {
-      await ways.whatsapp('9000000711', '012345', 10);
-      expect(asked[0]).toMatchObject({ messaging_product: 'whatsapp', to: '+919000000711', type: 'template' });
-      expect(asked[0].template.components.map((x: any) => [x.type, x.parameters[0].text])).toEqual([['body', '012345'], ['button', '012345']]);
-      answer = new Response(JSON.stringify({ error: { code: 131026, message: 'Message undeliverable' } }), { status: 400 });
-      await expect(ways.whatsapp('9000000711', '012345', 10)).rejects.toThrow(/131026/);
-    } finally { globalThis.fetch = real; }
+    for (const p of ['site', 'partner']) for (const login of [join.phone, join.email]) ok(await post(`/auth/${p}/login`, { login, password: PASSWORD }));
+    const made = ok(await root.post('/admin/customers', { fullName: 'Office made', phone: '9000000712' }), 201); ok(await root.post('/admin/providers', { fullName: 'Office made', phone: '9000000712' }), 201);
+    const other = { ...join, phone: '9000000712', email: 'second@people.test' };
+    expect((await post('/auth/partner/register', other)).body.error.fields.phone).toMatch(/give you a password/);
+    const own = client(ok(await post('/auth/site/register', other), 201).accessToken); expect(ok(await own.get('/customer/me')).id).not.toBe(made.id); // a new profile, not the office's
   });
   it('lets the office give a password, which works once and replaces the old one', async () => {
     const p = ok(await root.post('/admin/providers', { fullName: 'Given one', phone: '9000000714', email: 'given@example.test' }), 201);
@@ -593,18 +621,19 @@ describe('phone and password without SMS', () => {
 
 describe('email and password, with the phone number later', () => {
   const post = (path: string, body: object) => http().post(`/api/v1/auth${path}`).send(body);
-  const join = async (email: string, extra = {}) => client(ok(await post('/site/register', { fullName: 'Mail Person', email, password: PASSWORD, ...extra }), 201).accessToken);
+  let n = 9000009000; const nextPhone = () => String(++n);
+  const join = async (email: string, extra = {}) => client(ok(await post('/site/register', { fullName: 'Mail Person', email, phone: nextPhone(), password: PASSWORD, ...extra }), 201).accessToken);
   const can = async (login: string, path = '/site/login') => (await post(path, { login, password: PASSWORD, type: 'customer' })).status;
   it('signs up and in with an email address, on the website and in the apps', async () => {
     const a = await join('First@Mail.test');
-    expect(ok(await a.get('/customer/me'))).toMatchObject({ email: 'first@mail.test', phone: null });
+    expect(ok(await a.get('/customer/me'))).toMatchObject({ email: 'first@mail.test', phone: '9000009001' });
     expect(await can(' FIRST@mail.test ')).toBe(200); expect(await can('first@mail.test', '/mobile/login')).toBe(201);
     expect((await post('/site/login', { login: 'first@mail.test', password: 'wrong-password-1' })).body.error.message).toMatch(/email and password/);
     for (const login of ['', 'nonsense', 'a@', '12345']) expect((await post('/site/login', { login, password: PASSWORD })).body.error.fields.login).toBeTruthy();
     expect((await post('/site/login', { phone: '123', password: PASSWORD })).body.error.fields.phone).toBeTruthy(); // apps from before
     expect((await post('/partner/login', { login: 'first@mail.test', password: PASSWORD })).status).toBe(401); // customers and providers stay apart
-    expect((await post('/site/register', { fullName: 'B', email: 'FIRST@mail.test', password: PASSWORD })).body.error.fields.email).toMatch(/already exists/);
-    expect((await post('/site/register', { fullName: 'B', password: PASSWORD })).body.error.fields.email).toBeTruthy();
+    expect((await post('/site/register', { fullName: 'B', phone: nextPhone(), email: 'FIRST@mail.test', password: PASSWORD })).body.error.fields.email).toMatch(/already exists/);
+    expect((await post('/site/register', { fullName: 'B', phone: nextPhone(), password: PASSWORD })).body.error.fields.email).toBeTruthy();
     expect((await post('/partner/register', { fullName: 'B', email: 'prov@mail.test', password: PASSWORD })).body.error.fields.phone).toBeTruthy(); // providers must be reachable
   });
   it('lets a customer add, change and share a number without ever opening another account', async () => {
@@ -619,15 +648,14 @@ describe('email and password, with the phone number later', () => {
     expect((await a.patch('/customer/me', { email: '' })).body.error.fields.email).toBeTruthy(); // the only way in
     expect((await a.patch('/customer/me', { email: 'phone-b@mail.test' })).body.error.fields.email).toMatch(/already exists/);
     ok(await a.patch('/customer/me', { email: 'phone-c@mail.test' })); expect(await can('phone-a@mail.test')).toBe(401); expect(await can('phone-c@mail.test')).toBe(200);
-    const old = await app_('customer', '9000000803'); // signed up with a phone number, as before
-    expect((await old.patch('/customer/me', { phone: '9000000802', email: '' })).status).toBe(200);
-    expect((await old.patch('/customer/me', { phone: '' })).body.error.fields.phone).toBeTruthy();
+    const old = await app_('customer', '9000000803');
+    expect((await old.patch('/customer/me', { email: '' })).body.error.fields.email).toMatch(/forget your password/);
     ok(await old.patch('/customer/me', { email: 'old@mail.test' })); expect(await can('old@mail.test')).toBe(200);
   });
   it('keeps an office profile closed to a number that was only typed', async () => {
     const made = ok(await root.post('/admin/customers', { fullName: 'Office Lady', phone: '9000000804' }), 201), c = await join('typed@mail.test');
     expect(ok(await c.patch('/customer/me', { phone: '9000000804' })).id).not.toBe(made.id);
-    expect(await one(`SELECT phone FROM users WHERE email = 'typed@mail.test'`)).toEqual({ phone: null });
+    expect(await one(`SELECT phone FROM users WHERE email = 'typed@mail.test'`)).toEqual({ phone: null }); // their email still signs them in
     const given = ok(await root.post(`/admin/customers/${made.id}/password`)); expect(given).toMatchObject({ phone: '9000000804', email: null });
     ok(await post('/site/login', { login: given.phone, password: given.password }));
   });
@@ -649,15 +677,15 @@ describe('email and password, with the phone number later', () => {
     try {
       const s = ok(await manager.post('/admin/services', service(category, { allLocations: true, translations: { en: { name: 'Phone rule', shortDescription: 'x', description: 'x' } } })), 201);
       const set = (n: number) => pool.query('UPDATE services SET advance_amount = $2 WHERE id = $1', [s.id, n]); await set(20);
-      const c = await join('payer@mail.test'), want = { serviceId: s.id, scheduledDate: day(3), startTime: '10:00', locationId: village.id, address: '2 Pay street' }, count = async () => (await one('SELECT count(*)::int n FROM bookings WHERE service_id = $1', [s.id]))!.n;
+      const c = await join('payer@mail.test'); await c.patch('/customer/me', { phone: '' }); const want = { serviceId: s.id, scheduledDate: day(3), startTime: '10:00', locationId: village.id, address: '2 Pay street' }, count = async () => (await one('SELECT count(*)::int n FROM bookings WHERE service_id = $1', [s.id]))!.n;
       const no = await c.post('/customer/bookings', want); expect(no.status).toBe(422); expect(no.body.error).toMatchObject({ code: 'phone_required', fields: { phone: expect.any(String) } }); expect(await count()).toBe(0);
       expect((await c.post('/customer/bookings', { ...want, phone: '123' })).status).toBe(422);
       const b = ok(await c.post('/customer/bookings', { ...want, phone: '9000000805' }), 201); expect(b.advance).toBe(20);
       ok(await c.post(`/customer/bookings/${b.id}/pay`)); expect(asked.at(-1).customer_details.customer_phone).toMatch(/9000000805$/);
       expect((await c.patch('/customer/me', { phone: '' })).body.error.fields.phone).toMatch(/open booking/);
-      await set(0); const d = await join('later@mail.test'); // no advance: they may book first, and pay online later
+      await set(0); const d = await join('later@mail.test'); await d.patch('/customer/me', { phone: '' }); // no advance: they may book first, and pay online later
       const x = ok(await d.post('/customer/bookings', { ...want, startTime: '12:00' }), 201), n = asked.length;
-      const provider = await one(`SELECT id FROM providers LIMIT 1`); await pool.query(`UPDATE bookings SET status = 'provider_assigned', provider_id = $2 WHERE id = $1`, [x.id, provider!.id]);
+      const provider = await one(`SELECT id FROM providers LIMIT 1`); await pool.query(`UPDATE bookings SET status = 'in_progress', provider_id = $2 WHERE id = $1`, [x.id, provider!.id]);
       const stop = await d.post(`/customer/bookings/${x.id}/pay`); expect(stop.status).toBe(422); expect(stop.body.error.code).toBe('phone_required'); expect(asked).toHaveLength(n);
       ok(await d.post(`/customer/bookings/${x.id}/pay`, { phone: '9000000805' })); expect(ok(await d.get('/customer/me')).phone).toBe('9000000805');
     } finally { globalThis.fetch = real; Object.assign(config, { CASHFREE_APP_ID: '', CASHFREE_SECRET_KEY: '' }); }

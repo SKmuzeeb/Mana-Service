@@ -23,7 +23,7 @@ export function settings(env: Env): Record<string, string> {
   if (!new URL(saved.DATABASE_URL).pathname.endsWith(`_${env}`)) throw new Error(`These settings point at the database of another environment, not ${env}`);
   const at = ADDRESSES[env], open = DOMAIN[env] ?? at;
   return {
-    SMS_PROVIDER: '', RESET_CODES: '', ...saved, // an empty value stops server/.env of this computer from filling it in
+    RESET_CODES: '', MAIL_USER: '', MAIL_PASSWORD: '', ...saved, // an empty value stops server/.env of this computer from filling it in
     NODE_ENV: 'production', APP_ENV: env, ONE_ADDRESS: 'true', TRUST_PROXY: '1',
     ...(at ? { WEB_ORIGIN: [...new Set([at, at.replace('.development.', '.'), open, BEFORE[env] ?? open])].join(','), /* the second is its promoted copy */ SITE_URL: open, PROVIDER_URL: `${open}/work` } : {}),
   };

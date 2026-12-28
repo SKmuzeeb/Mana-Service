@@ -37,7 +37,7 @@ if (!fcm) console.warn('deploy/private/firebase.json is missing, so these apps c
 const push = fcm ? [`-PfcmProject=${fcm.project}`, `-PfcmApiKey=${fcm.apiKey}`, `-PfcmSender=${fcm.sender}`, `-PfcmApp_customer=${fcm.customer}`, `-PfcmApp_provider=${fcm.provider}`] : [];
 await appCode(!!stage);
 const tasks = store ? ['bundleCustomerRelease', 'bundleProviderRelease'] : ['assembleCustomerRelease', 'assembleProviderRelease'];
-const r = spawnSync(win ? 'cmd.exe' : join(here, 'gradlew'), [...(win ? ['/c', join(here, 'gradlew.bat')] : []), ...tasks, `-PcustomerUrl=${urls.customer}`, `-PproviderUrl=${urls.provider}`, `-PbuildNumber=${buildNumber}`, ...(store ? ['-Pstore=yes'] : []), ...push, ...(process.argv.includes('--emulator') ? ['-PreactNativeArchitectures=x86_64,arm64-v8a'] : []), '--console=plain', '-q'], { cwd: here, stdio: 'inherit' });
+const r = spawnSync(win ? 'cmd.exe' : join(here, 'gradlew'), [...(win ? ['/c', join(here, 'gradlew.bat')] : []), ...tasks, `-PcustomerUrl=${urls.customer}`, `-PproviderUrl=${urls.provider}`, `-PbuildNumber=${buildNumber}`, `-Pstage=${stage === 'prod' ? '' : stage ?? 'dev'}`, ...(store ? ['-Pstore=yes'] : []), ...push, ...(process.argv.includes('--emulator') ? ['-PreactNativeArchitectures=x86_64,arm64-v8a'] : []), '--console=plain', '-q'], { cwd: here, stdio: 'inherit' });
 if (r.status) process.exit(r.status);
 if (store) { for (const app of APPS) console.log(`Upload to Google Play: mobile/android/app/build/outputs/bundle/${app}Release/app-${app}-release.aab`); process.exit(); }
 

@@ -7,11 +7,11 @@ const AUTH = { customer: '/auth/site', provider: '/auth/partner' };
 /** Only says that a session may exist, so visitors who never signed in do not trigger a failing request. The session itself is an httpOnly cookie. */
 const hint = (a: Audience) => `mana-signed-in-${a}`;
 export interface Person { id: string; fullName: string; phone: string | null; email: string | null; hasPassword?: boolean }
-export interface SignUp { fullName: string; phone?: string; email: string; password: string; code?: string; locationId?: string | null; language: string; experienceYears?: number }
+export interface SignUp { fullName: string; phone: string; email: string; password: string; locationId?: string | null; language: string; experienceYears?: number }
 /** What Google gave us: its token, or the pass an Android app got back from the phone's browser. */
 export type Proof = { credential: string } | { pass: string; secret: string };
 export interface Newcomer { needsPhone: true; name: string; email: string }
-interface Session<Me> { audience: Audience; user: Me | null; ready: boolean; /** With an email address, or the mobile number of an older account. */ signIn: (login: string, password: string) => Promise<void>; signUp: (s: SignUp) => Promise<void>; google: (proof: Proof, language: string) => Promise<Newcomer | null>; joinWithGoogle: (proof: Proof, s: Omit<SignUp, 'password' | 'code' | 'email'>) => Promise<void>; authPath: string; signOut: () => Promise<void>; setUser: (u: Me) => void }
+interface Session<Me> { audience: Audience; user: Me | null; ready: boolean; /** With the email address or the mobile number. */ signIn: (login: string, password: string) => Promise<void>; signUp: (s: SignUp) => Promise<void>; google: (proof: Proof, language: string) => Promise<Newcomer | null>; joinWithGoogle: (proof: Proof, s: Omit<SignUp, 'password' | 'email'>) => Promise<void>; authPath: string; signOut: () => Promise<void>; setUser: (u: Me) => void }
 const Ctx = createContext<Session<any>>(null!);
 
 export function SessionProvider({ audience, children }: { audience: Audience; children: ReactNode }) {

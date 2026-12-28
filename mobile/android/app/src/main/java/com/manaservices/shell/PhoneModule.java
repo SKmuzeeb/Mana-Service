@@ -36,6 +36,12 @@ import com.facebook.react.bridge.WritableMap;
 import com.facebook.react.modules.core.DeviceEventManagerModule;
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption;
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
+import com.google.android.play.core.appupdate.AppUpdateInfo;
+import com.google.android.play.core.appupdate.AppUpdateManager;
+import com.google.android.play.core.appupdate.AppUpdateManagerFactory;
+import com.google.android.play.core.appupdate.AppUpdateOptions;
+import com.google.android.play.core.install.model.AppUpdateType;
+import com.google.android.play.core.install.model.UpdateAvailability;
 import com.google.firebase.messaging.FirebaseMessaging;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
@@ -76,7 +82,7 @@ public class PhoneModule extends ReactContextBaseJavaModule {
         for (Map.Entry<String, ?> e : kept().getAll().entrySet()) if (e.getValue() instanceof String && !e.getKey().equals(SECRET) && !e.getKey().startsWith(Vault.PREFIX)) first.put(e.getKey(), e.getValue());
         all.put("kept", first);
         all.put("app", BuildConfig.FLAVOR); all.put("applicationId", BuildConfig.APPLICATION_ID); all.put("version", BuildConfig.VERSION_NAME); all.put("site", BuildConfig.START_URL); all.put("test", BuildConfig.TEST_BUILD);
-        all.put("build", BuildConfig.VERSION_CODE); all.put("store", BuildConfig.STORE);
+        all.put("build", BuildConfig.VERSION_CODE); all.put("store", BuildConfig.STORE); all.put("stage", BuildConfig.STAGE);
         return all;
     }
     @ReactMethod public void keep(String key, String value) {
@@ -158,11 +164,26 @@ public class PhoneModule extends ReactContextBaseJavaModule {
             } catch (java.io.IOException | RuntimeException e) { android.util.Log.w("Homiwell", "Update: " + e); done.resolve(false); }
         }, "update").start();
     }
+    /** Asks Google Play whether it has a newer version. With `start`, Play's own update screen opens and restarts the app when it is done. */
+    @ReactMethod public void playUpdate(boolean start, Promise done) {
+        Activity a = getReactApplicationContext().getCurrentActivity();
+        if (!BuildConfig.STORE || a == null) { done.resolve(false); return; }
+        AppUpdateManager m = AppUpdateManagerFactory.create(a);
+        m.getAppUpdateInfo().addOnCompleteListener(t -> {
+            if (!t.isSuccessful()) { done.resolve(false); return; }
+            AppUpdateInfo i = t.getResult(); int s = i.updateAvailability();
+            boolean ready = s == UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS || (s == UpdateAvailability.UPDATE_AVAILABLE && i.isUpdateTypeAllowed(AppUpdateType.IMMEDIATE));
+            if (ready && start) m.startUpdateFlow(i, a, AppUpdateOptions.newBuilder(AppUpdateType.IMMEDIATE).build());
+            done.resolve(ready);
+        });
+    }
+    /** Lets the payment page see and open the UPI apps on this phone. */
+    @ReactMethod public void payBridge(Promise done) { main.post(() -> done.resolve(PayBridge.attach(getReactApplicationContext().getCurrentActivity()))); }
     /** A UPI or bank app that the payment page asks for. Only pages to view, never a named part of another app. */
     @ReactMethod public void openPayApp(String url, Promise done) {
         try {
             Intent i = Intent.parseUri(url, Intent.URI_INTENT_SCHEME);
-            if (!Intent.ACTION_VIEW.equals(i.getAction()) || i.getData() == null || !String.valueOf(i.getData().getScheme()).matches("(?i)upi|tez|gpay|phonepe|paytmmp|paytm|credpay|bhim|mobikwik|amazonpay|https|[a-z]*upi[a-z]*")) { done.resolve(false); return; }
+            if (!Intent.ACTION_VIEW.equals(i.getAction()) || i.getData() == null || !String.valueOf(i.getData().getScheme()).matches(PayBridge.SCHEMES + "|https")) { done.resolve(false); return; }
             i.addCategory(Intent.CATEGORY_BROWSABLE).setComponent(null); i.setSelector(null);
             i.setFlags(0);
             done.resolve(start(i));

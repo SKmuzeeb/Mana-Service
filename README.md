@@ -30,7 +30,7 @@ Demo staff `manager@manaservices.test` (Service Manager) and `support@manaservic
 
 ## Codes for a forgotten password
 
-Signing up needs no code unless `SMS_PROVIDER` is set. A forgotten password is reset with a 6-digit code that `RESET_CODES` sends: `whatsapp`, or `console` for tests, which shows the code on the page. When both are empty, the sign-in page asks people to call the office. A code lasts 10 minutes, works once and allows 5 tries. One number can get 5 codes an hour, 45 seconds apart, and `SMS_DAILY_LIMIT` caps the total. The limits are in `server/src/lib/phone-codes.ts`.
+Signing up needs a name, email address, phone number and password, and no code. People sign in with the email address or the phone number. A forgotten password is reset with a 6-digit code sent by email (`MAIL_USER`, `MAIL_PASSWORD`; see [docs/DEPLOY.md](docs/DEPLOY.md)). With `RESET_CODES=console` nothing is sent and the code is shown on the page; production refuses that.
 
 If staff already added a customer with the same number, the new account takes over that profile and its bookings. The same is true for providers, who also keep their approval.
 
@@ -64,7 +64,7 @@ A provider sees a customer's phone number, address and notes only while the job 
 
 ## Before launch
 
-- **Set up SMS.** `SMS_PROVIDER=console` is test mode: the code is shown on the page and nothing is sent. The API refuses to start in production with it. For MSG91, create an account, register your sender and OTP template (Indian DLT rules require this), then set `SMS_PROVIDER=msg91`, `MSG91_AUTH_KEY` and `MSG91_TEMPLATE_ID`. Another provider is one function in `server/src/lib/sms.ts`. Sending through MSG91 has not been tried with a real account.
+- **Set up email.** `MAIL_USER`, `MAIL_PASSWORD` and `MAIL_FROM` send the codes for forgotten passwords.
 - **No payment gateway.** Staff record payments and refunds by hand; no money moves.
 - **Locations are a sample.** All states are loaded, with only a few districts. Import the rest from CSV on the Locations page.
 - **Telugu and Hindi** cover navigation, actions, statuses and the main labels. Have a fluent speaker review them, and finish the rest under Languages & Translations.
