@@ -131,7 +131,7 @@ public class PhoneModule extends ReactContextBaseJavaModule {
         String by = Build.VERSION.SDK_INT >= 31 && m.isProviderEnabled(LocationManager.FUSED_PROVIDER) ? LocationManager.FUSED_PROVIDER : m.isProviderEnabled(LocationManager.NETWORK_PROVIDER) ? LocationManager.NETWORK_PROVIDER : LocationManager.GPS_PROVIDER;
         CancellationSignal stop = new CancellationSignal();
         Runnable late = stop::cancel;
-        main.postDelayed(late, 20_000);
+        main.postDelayed(late, 12_000);
         try {
             LocationManagerCompat.getCurrentLocation(m, by, stop, ContextCompat.getMainExecutor(c), found -> {
                 main.removeCallbacks(late);

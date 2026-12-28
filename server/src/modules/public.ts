@@ -1,9 +1,10 @@
 // Read-only catalogue used by the customer and provider apps. No sign-in needed; only published data is exposed.
+import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import { config } from '../config.ts';
-import { one, rows, Where } from '../db.ts';
-import { notFound } from '../errors.ts';
-import { csvList, flag, isoDate, limit, listQuery, orderBy, Page, route, uuid } from '../http.ts';
+import { insert, one, rows, Where } from '../db.ts';
+import { conflict, notFound } from '../errors.ts';
+import { csvList, flag, isoDate, limit, listQuery, orderBy, Page, phone, route, text, uuid } from '../http.ts';
 import { openSlots } from '../lib/booking.ts';
 import { siteUrls } from '../lib/addresses.ts';
 import { requestLanguage, tr } from '../lib/i18n.ts';
@@ -65,12 +66,31 @@ route('get', '/public/locations', { tag, summary: 'Places where Homiwell operate
   const [data, total] = await Promise.all([rows(`SELECT l.id, l.parent_id, l.type, l.name, l.pincode, (SELECT string_agg(a.name, ', ' ORDER BY location_rank(a.type) DESC) FROM locations a WHERE a.id = ANY(l.path) AND a.id <> l.id AND a.type <> 'country') AS within FROM locations l ${w.sql} ORDER BY location_rank(l.type), l.name ${limit(q)}`, w.values), one(`SELECT count(*) n FROM locations l ${w.sql}`, w.values)]);
   return new Page(data, q, total!.n);
 });
+const KM = 15;
+const spot = { latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180) };
+/** Services that someone at this place can book: everywhere-services, and those chosen for the place or anything above it. */
+const servedAt = (l: string) => `(SELECT count(*) FROM services s WHERE ${published} AND s.category_id IN (SELECT id FROM live) AND (s.all_locations OR EXISTS (SELECT 1 FROM service_locations sl WHERE sl.service_id = s.id AND sl.location_id = ANY(${l}.path))))`;
+route('post', '/public/locations/near', { tag, summary: 'The place we serve nearest to a position, or the nearest one we know when we are not there yet. The position is not kept.', body: z.object(spot) }, async ({ body: b, res }) => {
+  res.locals.ok = true; // sent as a body so that nobody's position ends up in an address or a log
+  const near = await rows(`WITH RECURSIVE ${liveCategories} SELECT l.id, l.name, l.type, l.pincode, ${liveLocation('l')} open, d.km, CASE WHEN ${liveLocation('l')} THEN ${servedAt('l')} ELSE 0 END services FROM locations l
+    CROSS JOIN LATERAL (SELECT round((6371 * 2 * asin(least(1, sqrt(power(sin(radians(l.latitude::float8 - $1) / 2), 2) + cos(radians($1)) * cos(radians(l.latitude::float8)) * power(sin(radians(l.longitude::float8 - $2) / 2), 2)))))::numeric, 1) km) d
+    WHERE l.type IN ('city','town','village','locality') AND l.latitude IS NOT NULL AND l.longitude IS NOT NULL ORDER BY d.km LIMIT 300`, [b.latitude, b.longitude]);
+  // Without a single position to compare with, we cannot say that we are not there.
+  if (!near.length) throw conflict('We could not match your position to a place. Please choose your place.');
+  const served = near.filter((l) => l.open && l.services > 0), here = served.find((l) => l.km <= KM);
+  return { place: here ? { id: here.id, name: here.name } : null, services: here?.services ?? 0, near_name: here ? null : near.find((l) => l.km <= KM)?.name ?? null, nearest: here || !served[0] || served[0].km > 150 ? null : { id: served[0].id, name: served[0].name, km: Math.round(served[0].km) } };
+});
+const asking = rateLimit({ windowMs: 60 * 60_000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false, skip: () => config.isTest, message: { error: { code: 'rate_limited', message: 'Too many requests. Please try again later.' } } });
+route('post', '/public/area-requests', { tag, summary: 'Ask us to come to a place where we are not yet', use: [asking], body: z.object({ place: text(120, 'Place'), phone: z.union([z.literal('').transform(() => null), phone]).nullish(), latitude: spot.latitude.nullish(), longitude: spot.longitude.nullish() }) }, async ({ body: b }) => {
+  const same = b.phone && (await one('SELECT 1 FROM area_requests WHERE phone = $1 AND lower(place) = lower($2)', [b.phone, b.place]));
+  if (!same) await insert('area_requests', b);
+});
 route('get', '/public/home', { tag, summary: 'Home screen: banners, offers, featured, popular and homepage services' }, async ({ req }) => {
   const lang = await requestLanguage(req);
   const list = (cond: string) => rows(`WITH RECURSIVE ${liveCategories} SELECT ${card('$1')} ${from} WHERE ${published} AND ${cond} ORDER BY s.rating_avg DESC, s.published_at DESC LIMIT 12`, [lang]);
   const live = 'p.is_active AND current_date BETWEEN p.starts_at AND p.ends_at';
   const [promotions, featured, popular, homepage] = await Promise.all([
-    rows(`SELECT p.id, p.name, p.description, p.type, p.banner_url, p.discount_type, p.discount_value, p.max_discount, p.min_order, p.ends_at, p.all_services, (SELECT coalesce(array_agg(service_id), '{}') FROM promotion_services WHERE promotion_id = p.id) service_ids FROM promotions p WHERE ${live} AND p.type NOT IN ('featured','coupon') ORDER BY p.starts_at DESC LIMIT 10`),
+    rows(`SELECT p.id, p.name, p.description, p.type, p.banner_url, p.link_url, p.discount_type, p.discount_value, p.max_discount, p.min_order, p.ends_at, p.all_services, (SELECT coalesce(array_agg(service_id), '{}') FROM promotion_services WHERE promotion_id = p.id) service_ids FROM promotions p WHERE ${live} AND p.type NOT IN ('featured','coupon') ORDER BY p.starts_at DESC LIMIT 10`),
     list(`(s.is_featured OR EXISTS (SELECT 1 FROM promotion_services ps JOIN promotions p ON p.id = ps.promotion_id WHERE ps.service_id = s.id AND p.type = 'featured' AND ${live}))`),
     list('s.is_popular'), list('s.show_on_homepage'),
   ]);

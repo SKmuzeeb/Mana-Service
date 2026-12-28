@@ -4,6 +4,7 @@ import { insert, one, rows, update, type Db, type Row } from '../db.ts';
 import { AppError, conflict, invalid, notFound } from '../errors.ts';
 import { notifyProfile, notifyTeam, tellCustomer } from './activity.ts';
 import { nameOf } from './i18n.ts';
+import { settle } from './wallet.ts';
 
 export const BOOKING_STATUSES = ['requested', 'pending_confirmation', 'confirmed', 'provider_assigned', 'in_progress', 'completed', 'cancelled', 'rejected'] as const;
 export type BookingStatus = (typeof BOOKING_STATUSES)[number];
@@ -120,7 +121,7 @@ export async function createBooking(db: Db, n: NewBooking, actor: Actor) {
   const status: BookingStatus = actor.type === 'admin' || (s.confirmation_type === 'instant' && !advance) ? 'confirmed' : 'requested';
   const b = await insert('bookings', {
     customerId: c.id, serviceId: s.id, source: actor.type === 'admin' ? 'admin' : 'app', scheduledDate: n.scheduledDate, startTime: n.startTime, endTime: endTime(n.startTime, s, n.hours), hours: n.hours ?? null,
-    locationId: n.locationId ?? null, address: n.address ?? '', latitude: n.latitude ?? null, longitude: n.longitude ?? null, customerNotes: n.customerNotes ?? '', price, discount: offer?.discount ?? 0, promotionId: offer?.promotionId ?? null, couponId: offer?.couponId ?? null, status, advance, advanceWaiting: advance > 0, rings: !advance,
+    locationId: n.locationId ?? null, address: n.address ?? '', latitude: n.latitude ?? null, longitude: n.longitude ?? null, customerNotes: n.customerNotes ?? '', price, discount: offer?.discount ?? 0, promotionId: offer?.promotionId ?? null, couponId: offer?.couponId ?? null, status, advance, advanceWaiting: advance > 0, rings: !advance, commissionType: s.commission_type, commissionValue: s.commission_value,
   }, db);
   await history(db, b.id, actor, 'created', null, status, offer?.discount ? `${offer.name}: ₹${offer.discount} off` : '');
   if (!advance) await notifyTeam('bookings.manage', { type: 'booking', title: `New booking ${b.code}`, body: `${c.full_name} booked ${s.name}`, link: `/bookings/${b.id}` }, db, actor.type === 'admin' ? actor.id! : undefined);
@@ -136,9 +137,9 @@ export async function setBookingStatus(db: Db, id: string, to: BookingStatus, ac
   if (to === 'completed' && actor.type === 'provider' && (await unpaid(db, b)) > 0) throw conflict('The customer has not paid yet. You can finish the job once they have.');
   if (to === 'cancelled') return cancelBooking(db, b, actor, note);
   if (to === 'rejected' && !note) throw invalid('note', 'Give a reason. The customer will see it.');
-  await update('bookings', id, { status: to, providerId: to === 'confirmed' ? null : undefined, completedAt: to === 'completed' ? new Date() : undefined, cancelReason: to === 'rejected' ? note : undefined, ...(b.advance_waiting && { advanceWaiting: false, rings: true }), ...(to === 'completed' && { finishCode: null }) }, db); // staff may go ahead without the advance
+  await update('bookings', id, { status: to, providerId: to === 'confirmed' ? null : undefined, completedAt: to === 'completed' ? new Date() : undefined, cancelReason: to === 'rejected' ? note : undefined, ...(b.advance_waiting && { advanceWaiting: false, rings: true }), ...(to === 'completed' && { finishCode: null }), startCode: null }, db); // staff may go ahead without the advance
   await history(db, id, actor, 'status_changed', from, to, note);
-  if (to === 'completed') await tellCustomer(b, 'done', {}, db);
+  if (to === 'completed') { await tellCustomer(b, 'done', {}, db); await settle(db, id); }
   else if (to === 'in_progress') {
     const left = await unpaid(db, b);
     await tellCustomer(b, left > 0 ? 'started' : 'underway', { amount: `₹${left}` }, db);
@@ -173,7 +174,7 @@ async function cancelBooking(db: Db, b: Row, actor: Actor, reason: string) {
     if (!s.cancellation_allowed) throw conflict('This service cannot be cancelled in the app. Please contact support');
     if (['confirmed', 'provider_assigned'].includes(b.status) && hoursUntil(b.scheduled_date, b.start_time) < s.cancellation_window_hours) fee = Math.round((b.total ?? 0) * s.cancellation_fee_percent) / 100;
   }
-  await update('bookings', b.id, { status: 'cancelled', cancelReason: reason, cancelledBy: actor.type === 'system' ? 'admin' : actor.type, cancellationFee: fee, advanceWaiting: false }, db);
+  await update('bookings', b.id, { status: 'cancelled', cancelReason: reason, cancelledBy: actor.type === 'system' ? 'admin' : actor.type, cancellationFee: fee, advanceWaiting: false, startCode: null, finishCode: null }, db);
   await history(db, b.id, actor, 'status_changed', b.status, 'cancelled', reason + (fee ? ` (late cancellation fee ₹${fee})` : ''));
   await askRefund(db, b, fee);
   const n = { type: 'booking', title: `Booking ${b.code} was cancelled`, body: reason, link: b.id };
@@ -220,6 +221,7 @@ export async function assignProvider(db: Db, id: string, providerId: string, act
   if (actor.type !== 'provider') await notifyProfile('providers', providerId, { type: 'booking', title: `New job: ${b.code}`, body: `${b.scheduled_date} at ${b.start_time}`, link: id }, db);
   await notifyProfile('providers', b.provider_id, { type: 'booking', title: `You are no longer assigned to ${b.code}`, link: id }, db);
   await tellCustomer(b, 'accepted', { name: p.full_name }, db);
+  await giveStartCode(db, b, p.full_name);
 }
 
 export async function rescheduleBooking(db: Db, id: string, date: string, start: string, actor: Actor, note = '') {
@@ -284,24 +286,37 @@ async function giveFinishCode(db: Db, id: string) {
   await tellCustomer(b, 'code', { pin }, db);
   await notifyProfile('providers', b.provider_id, { type: 'booking', title: `${b.code} is paid`, body: 'When the work is done, ask the customer for the 4-digit code in their app and finish the job.', link: id }, db);
 }
-/** Checks the code that the provider typed. The try is counted outside any transaction, so a refused request can never undo it. */
+/** The customer reads this code to the provider at the door. Someone else's old code stops working. Customers without an account have nowhere to see it, so they get none. */
+async function giveStartCode(db: Db, b: Row, name: string) {
+  const pin = (await one('SELECT user_id FROM customers WHERE id = $1', [b.customer_id], db))?.user_id ? String(randomInt(0, 10_000)).padStart(4, '0') : null;
+  await update('bookings', b.id, { startCode: pin, startTries: 0, startLockedUntil: null }, db);
+  if (pin) await tellCustomer(b, 'startcode', { pin, name }, db);
+}
+/** Compares the code that the provider typed. The try is counted outside any transaction, so a refused request can never undo it. */
+async function checkCode(which: 'start' | 'finish', id: string, typed: string) {
+  if (!/^\d{4}$/.test(typed)) throw invalid('code', 'Enter the 4-digit code from the customer');
+  const x = await one(`UPDATE bookings SET ${which}_tries = CASE WHEN ${which}_tries >= 4 THEN 0 ELSE ${which}_tries + 1 END, ${which}_locked_until = CASE WHEN ${which}_tries >= 4 THEN now() + interval '10 minutes' END
+    WHERE id = $1 AND (${which}_locked_until IS NULL OR ${which}_locked_until <= now()) RETURNING ${which}_code code, ${which}_locked_until locked`, [id]);
+  if (!x) throw new AppError(429, 'locked', 'Too many wrong codes. Please try again in 10 minutes.');
+  if (x.code !== typed) throw invalid('code', x.locked ? 'Too many wrong codes. Please try again in 10 minutes.' : 'That code is not right. Ask the customer to read it from their app.');
+}
+export async function checkStartCode(id: string, typed: string) {
+  const b = await one('SELECT status, start_code FROM bookings WHERE id = $1', [id]);
+  if (b?.status === 'provider_assigned' && b.start_code) await checkCode('start', id, typed); // otherwise setBookingStatus says why it cannot start
+}
 export async function checkFinishCode(id: string, typed: string) {
   const b = await one('SELECT status, price, finish_code FROM bookings WHERE id = $1', [id]);
   if (b?.status !== 'in_progress') return; // setBookingStatus says why
   if (b.price == null) throw conflict('Set the final price before completing this booking');
   if (!b.finish_code) throw conflict('The customer has not paid yet. You can finish the job once they have.');
-  if (!/^\d{4}$/.test(typed)) throw invalid('code', 'Enter the 4-digit code from the customer');
-  const x = await one(`UPDATE bookings SET finish_tries = CASE WHEN finish_tries >= 4 THEN 0 ELSE finish_tries + 1 END, finish_locked_until = CASE WHEN finish_tries >= 4 THEN now() + interval '10 minutes' END
-    WHERE id = $1 AND (finish_locked_until IS NULL OR finish_locked_until <= now()) RETURNING finish_code, finish_locked_until`, [id]);
-  if (!x) throw new AppError(429, 'locked', 'Too many wrong codes. Please try again in 10 minutes.');
-  if (x.finish_code !== typed) throw invalid('code', x.finish_locked_until ? 'Too many wrong codes. Please try again in 10 minutes.' : 'That code is not right. Ask the customer to read it from their app.');
+  await checkCode('finish', id, typed);
 }
 /** What the customer has to pay now: the advance to book, the rest once the work has started, or the late fee once it is cancelled. */
 export async function amountDue(db: Db, b: Row) {
   const owed = b.advance_waiting ? b.advance : ['cancelled', 'rejected'].includes(b.status) ? b.cancellation_fee : ['in_progress', 'completed'].includes(b.status) ? b.total : null;
   return Math.max(0, Math.round((Number(owed ?? 0) - (await paidSoFar(db, b.id))) * 100) / 100);
 }
-export async function recordPayment(db: Db, id: string, p: { kind: 'payment' | 'refund'; amount: number; method: string; reference: string }, actor: Actor) {
+export async function recordPayment(db: Db, id: string, p: { kind: 'payment' | 'refund'; amount: number; method: string; reference: string; keptByProvider?: boolean }, actor: Actor) {
   const b = await lock(db, id);
   const net = await paidSoFar(db, id);
   if (p.kind === 'refund') {
@@ -316,6 +331,7 @@ export async function recordPayment(db: Db, id: string, p: { kind: 'payment' | '
   await history(db, id, actor, 'payment', b.status, b.status, `${p.kind === 'refund' ? 'Refunded' : 'Received'} ₹${p.amount} ${p.method === 'gateway' ? 'online' : `by ${label(p.method)}`}${p.reference ? ` (${p.reference})` : ''}`);
   if (b.advance_waiting && p.kind === 'payment' && net + p.amount >= b.advance) await advancePaid(db, b);
   await giveFinishCode(db, id);
+  await settle(db, id); // money that comes or goes after the job was finished
   return saved.id as string;
 }
 /** From here on it is a real booking: the office sees it and the phones of nearby providers start to ring. */

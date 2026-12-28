@@ -9,6 +9,7 @@ import { qs } from '@/lib/api';
 import { useDebounced, useList, useListState } from '@/lib/hooks';
 import { useI18n } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
+import { ComingSoon, DetectButton } from '~/components/place';
 import { Grid } from '~/components/service-card';
 import { useCategories, usePlace, useTitle, WHERE } from '~/lib/site';
 import type { Card, Category } from '~/lib/types';
@@ -21,7 +22,7 @@ function groups(cats: Category[], list: Card[], root?: string) {
   return cats.map((c) => ({ c, list: list.filter((s) => (root ? under(s.categoryId) : top(s.categoryId)) === c.id) })).filter((g) => g.list.length);
 }
 export default function Services() {
-  const { t, lang } = useI18n(), { place, setPlace } = usePlace(), cats = useCategories();
+  const { t, lang } = useI18n(), { place, setPlace, soon } = usePlace(), cats = useCategories();
   const { values: v, update } = useListState();
   const [term, setTerm] = useState(v.search ?? ''); const search = useDebounced(term);
   useEffect(() => { if (search !== (v.search ?? '')) update({ search: search || undefined }); }, [search]); // eslint-disable-line
@@ -32,6 +33,8 @@ export default function Services() {
   useEffect(() => { if (grouped && (list.data?.meta.total ?? 0) > ALL) setFlat(true); }, [grouped, list.data]);
   useTitle(current?.name ?? t('Services'));
   const total = list.data?.meta.total ?? 0, page = Number(v.page ?? 1), pages = grouped ? 1 : Math.ceil(total / SIZE);
+  // Nothing at all in their place, rather than nothing for this search.
+  const nowhere = soon ?? (place && list.data && !total && !v.search && !v.categoryId && !v.serviceType && !v.ids ? { name: place.name, nearest: null } : null);
   const clear = () => { setTerm(''); setPlace(null); update({ search: undefined, categoryId: undefined, serviceType: undefined, ids: undefined }); };
   const link = (id: string | undefined, name: string, icon?: string, child = false) => <button key={id ?? 'all'} type="button" aria-pressed={v.categoryId === id} onClick={() => update({ categoryId: id, ids: undefined })}
     className={cn('flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-control border px-3 py-2 text-left text-sm transition-colors lg:w-full lg:whitespace-normal lg:border-transparent', child && 'lg:pl-10', v.categoryId === id ? 'border-brand/40 bg-brand-soft font-medium text-brand-deep' : 'hover:bg-canvas')}>{icon && <CategoryIcon name={icon} className="size-4 shrink-0 text-brand" />}{name}</button>;
@@ -45,12 +48,13 @@ export default function Services() {
       <div>
         <div className="grid grid-cols-2 gap-2 md:grid-cols-[1fr_1fr_auto_auto]">
           <div className="col-span-2 md:col-span-1"><SearchInput value={term} onChange={setTerm} placeholder={t('Search services')} /></div>
-          <div className="col-span-2 md:col-span-1"><Picker source="place" value={place} onChange={(p) => { setPlace(p); update({}); }} placeholder={t('Your village, town or city')} /></div>
+          <div className="col-span-2 md:col-span-1"><Picker source="place" value={place} onChange={(p) => { setPlace(p); update({}); }} placeholder={t('Your village, town or city')} /><DetectButton /></div>
           <FilterSelect value={v.serviceType} onChange={(x) => update({ serviceType: x })} all={t('Anywhere')} options={Object.entries(WHERE).map(([value, l]) => ({ value, label: t(l) }))} />
           <Select value={v.sort ?? 'top'} onChange={(x) => update({ sort: x === 'top' ? undefined : x })} aria-label={t('Sort by')} className="min-w-36" options={[{ value: 'top', label: t('Most booked') }, { value: 'price', label: t('Lowest price') }, { value: '-rating', label: t('Best rated') }, { value: 'name', label: t('Name') }]} />
         </div>
         <p className="tnum mb-3 mt-5 h-5 text-sm text-muted" aria-live="polite">{list.data && t(total === 1 ? '{n} service' : '{n} services', { n: total })}{list.data && place && ` ${t('in {place}', { place: place.name })}`}</p>
-        {list.error ? <ErrorState error={list.error} retry={() => list.refetch()} /> : list.data && !total ? <div className="rounded-panel border"><Empty icon={<SearchX />} title={t('No services match')} action={<Button variant="outline" onClick={clear}>{t('Clear filters')}</Button>}>{t('Try a different word, or remove a filter.')}</Empty></div>
+        {nowhere && <ComingSoon key={nowhere.name} soon={nowhere} className="mb-8" />}
+        {list.error ? <ErrorState error={list.error} retry={() => list.refetch()} /> : nowhere && !total ? null : list.data && !total ? <div className="rounded-panel border"><Empty icon={<SearchX />} title={t('No services match')} action={<Button variant="outline" onClick={clear}>{t('Clear filters')}</Button>}>{t('Try a different word, or remove a filter.')}</Empty></div>
           : <div className={cn('transition-opacity', list.isPlaceholderData && 'opacity-60')}>{grouped && list.data && cats.data ? <div className="space-y-10">{groups(all, list.data.data, v.categoryId).map(({ c, list: some }) => <section key={c.id} aria-labelledby={`g-${c.id}`}>
               <div className="mb-4 flex items-end justify-between gap-4"><h2 id={`g-${c.id}`} className="text-lg font-semibold">{c.name}</h2>{!v.categoryId && some.length > FEW && <button type="button" onClick={() => { update({ categoryId: c.id }); scrollTo(0, 0); }} className="inline-flex shrink-0 items-center gap-1 text-sm font-medium text-brand hover:text-brand-deep">{t('See all {n}', { n: some.length })}<ArrowRight className="size-4" /></button>}</div>
               <Grid list={v.categoryId ? some : some.slice(0, FEW)} /></section>)}</div> : <Grid list={list.data?.data} />}</div>}

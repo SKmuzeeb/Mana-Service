@@ -35,7 +35,7 @@ export function LanguageMenu() {
     items={list.map((l) => ({ label: l.nativeName, checked: l.code === lang, onSelect: () => setLang(l.code) }))} />;
 }
 interface Note { id: string; title: string; body: string; link: string | null; type: string; readAt: string | null; createdAt: string }
-export function Notifications({ to, empty }: { to: string; empty: string }) {
+export function Notifications({ to, empty, pages }: { to: string; empty: string; /** Links that are a page of their own, not one of the list. */ pages?: Record<string, string> }) {
   const { audience } = useSession();
   const t = useT(), go = useNavigate(); const [open, set] = useState(false);
   const { data, refetch } = useGet<Note[]>(`/${audience}/notifications`, { staleTime: 15_000, refetchInterval: 30_000 });
@@ -44,7 +44,7 @@ export function Notifications({ to, empty }: { to: string; empty: string }) {
   return <Popover open={open} onOpenChange={toggle} className="w-[min(22rem,calc(100vw-2rem))]" trigger={
     <Button variant="ghost" size="icon" className="relative" aria-label={fresh ? t('{n} new notifications', { n: fresh }) : t('Notifications')}><Bell />{fresh > 0 && <span className="absolute right-2.5 top-2.5 size-2 rounded-full bg-gold ring-2 ring-brand" />}</Button>}>
     <p className="border-b px-4 py-3 text-sm font-semibold">{t('Notifications')}</p>
-    <ul className="max-h-96 overflow-y-auto">{data?.length ? data.map((n) => <li key={n.id} className="border-b last:border-0"><button type="button" disabled={!n.link} onClick={() => { toggle(false); go(`${to}/${n.link}`); }} className="flex w-full gap-3 px-4 py-3 text-left enabled:hover:bg-canvas">
+    <ul className="max-h-96 overflow-y-auto">{data?.length ? data.map((n) => <li key={n.id} className="border-b last:border-0"><button type="button" disabled={!n.link} onClick={() => { toggle(false); go(pages?.[n.link!] ?? `${to}/${n.link}`); }} className="flex w-full gap-3 px-4 py-3 text-left enabled:hover:bg-canvas">
       <span className={cn('mt-2 size-1.5 shrink-0 rounded-full', n.readAt ? 'bg-transparent' : 'bg-brand')} /><span className="min-w-0"><span className="block text-sm font-medium">{n.title}</span>{n.body && <span className="mt-0.5 line-clamp-2 block text-xs text-muted">{n.body}</span>}<span className="mt-1 block text-2xs text-muted">{ago(n.createdAt)}</span></span></button></li>)
       : <li className="px-4 py-10 text-center text-sm text-muted">{t(empty)}</li>}</ul>
   </Popover>;

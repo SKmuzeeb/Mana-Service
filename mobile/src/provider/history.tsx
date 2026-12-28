@@ -25,7 +25,7 @@ export function History() {
 function Past({ j }: { j: Job }) {
   const t = useT(), nav = useGo(), done = j.status === 'completed';
   return <Card label={`${j.serviceName}, ${j.customerName}`} onPress={() => nav.navigate('Job', { id: j.id })}>
-    <View style={[row, { gap: 12 }]}><Avatar name={j.customerName} size={46} /><View style={{ flex: 1, gap: 2 }}><T s="tiny" color={C.soft}>{t('Work done for')}</T><T s="lead" w="semi" numberOfLines={1}>{j.customerName}</T></View><View style={{ alignItems: 'flex-end', gap: 6 }}>{j.price != null && <T s="lead" w="bold" color={C.navy}>{inr(j.total)}</T>}<JobStatus value={j.status} /></View></View>
+    <View style={[row, { gap: 12 }]}><Avatar name={j.customerName} size={46} /><View style={{ flex: 1, gap: 2 }}><T s="tiny" color={C.soft}>{t('Work done for')}</T><T s="lead" w="semi" numberOfLines={1}>{j.customerName}</T></View><View style={{ alignItems: 'flex-end', gap: 6 }}>{j.price != null && <T s="lead" w="bold" color={C.navy}>{inr(j.providerEarning ?? j.total)}</T>}<JobStatus value={j.status} /></View></View>
     <Line style={{ marginVertical: 12 }} /><View style={[row, { gap: 10 }]}><View style={{ flex: 1, gap: 2 }}><T w="semi" numberOfLines={2}>{j.serviceName}</T><T s="small" color={C.soft}>{[date(j.completedAt ?? j.scheduledDate), j.place?.split(', ')[0]].filter(Boolean).join(' • ')}</T></View>{done && (j.rating ? <Stars value={j.rating} size={16} /> : <Badge tone="gray">{t('Not rated yet')}</Badge>)}</View>
   </Card>;
 }

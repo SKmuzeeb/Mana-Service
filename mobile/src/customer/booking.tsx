@@ -9,8 +9,9 @@ import { useT } from '../lib/i18n';
 import type { BookingDetail, Service } from '../lib/types';
 import { Messages } from '../shared/messages';
 import { useGo, type Pages } from '../shared/nav';
-import { BellRing, CircleCheck, CircleEmpty, PartyPopper, Phone, SearchX, ShieldCheck, type Icon } from '../ui/icons';
+import { BellRing, CircleCheck, CircleEmpty, PartyPopper, Phone, SearchX, type Icon } from '../ui/icons';
 import { Avatar, Button, Card, Confirm, Empty, Failed, H, Head, IconButton, Info, Input, Line, Loading, Notice, Pill, Screen, Sheet, Stars, Status, T } from '../ui/kit';
+import { CodeCard } from '../ui/code';
 import { C, R, row } from '../ui/theme';
 import { Problem } from './tickets';
 import { When } from './when';
@@ -37,7 +38,8 @@ export function BookingPage() {
       : b.status === 'provider_assigned' && b.provider ? <View accessibilityLiveRegion="polite" style={{ backgroundColor: C.slate, borderRadius: R.l, padding: 16, gap: 4 }}><View style={[row, { gap: 8 }]}><PartyPopper size={24} color={C.gold} /><T s="title" w="bold" color={C.white} style={{ flex: 1 }}>{t('Hurray! {name} accepted your booking', { name: b.provider.name })}</T></View><T color={C.onNavy}>{weekdayDate(b.scheduledDate)} • {clock(b.startTime)} – {clock(b.endTime)}</T></View>
       : b.calling ? <Calling /> : waiting ? <Notice tone="blue" icon={CircleCheck} title={t(fresh ? 'Your request is in.' : 'Request sent')}>{t('Nobody has accepted yet. Our office has your request and will find someone for you.')}</Notice>
       : <Notice tone={ended ? 'red' : 'blue'} title={t(SAYS[b.status] ?? b.status, { name: b.provider?.name ?? t('Our professional') })}>{[b.cancelReason, ended && b.cancellationFee > 0 && t('Late cancellation fee: {fee}', { fee: inr(b.cancellationFee) })].filter(Boolean).join('. ') || undefined}</Notice>}
-    {!!b.finishCode && <FinishCode code={b.finishCode} name={first} />}
+    {!!b.startCode && <CodeCard title={t('Your start code')} code={b.startCode}>{t('When {name} is at your door, tell them this code. The work can start only with it.', { name: first ?? t('Our professional') })}</CodeCard>}
+    {!!b.finishCode && <CodeCard title={t('Your finish code')} code={b.finishCode}>{t('Paid. When the work is done and you are happy, tell {name} this code. Not before.', { name: first ?? t('Our professional') })}</CodeCard>}
     {b.status === 'in_progress' && !b.finishCode && b.payNow > 0 && <Card style={{ gap: 10, borderColor: '#EADBCA', backgroundColor: C.sandLight }}><H>{t('Pay now, get your code')}</H><T color={C.soft}>{t('After you pay {amount}, a 4-digit code appears here and in your notifications. Give it to {name} only when you are happy with the work.', { amount: inr(b.payNow), name: first ?? t('Our professional') })}</T></Card>}
     {b.status !== 'in_progress' && !ended && b.status !== 'completed' && !b.advanceWaiting && b.price != null && left > 0 && <T s="small" color={C.soft} center>{t('You pay the rest after the work has started.')}</T>}
     {b.provider && !ended && <Card style={[row, { gap: 16 }]}><Avatar name={b.provider.name} src={b.provider.photoUrl} /><View style={{ flex: 1 }}><T s="lead" w="semi">{b.provider.name}</T><T s="small" color={C.soft}>{[b.provider.ratingAvg > 0 && `${Number(b.provider.ratingAvg).toFixed(1)} ★ (${b.provider.ratingCount})`, t(b.status === 'completed' ? 'Work done by' : 'Coming to you')].filter(Boolean).join(' • ')}</T></View>{b.provider.phone && <IconButton icon={Phone} bg={C.navy} color={C.white} label={`${t('Call')} ${b.provider.name}`} onPress={() => void Linking.openURL(`tel:+91${b.provider!.phone}`)} />}</Card>}
@@ -52,13 +54,6 @@ export function BookingPage() {
     <Confirm open={ask === 'cancel'} onClose={() => setAsk(null)} title={t('Cancel this booking?')} body={b.cancelFee > 0 ? t('It is close to the visit, so a late cancellation fee of {fee} applies.', { fee: inr(b.cancelFee) }) : t('There is no fee for cancelling now.')} reason="Why are you cancelling?" yes={t('Cancel booking')} no={t('Keep booking')} danger busy={cancel.isPending} onYes={(r) => cancel.mutate(r)} />
     {ask === 'move' && <Move b={b} close={() => setAsk(null)} />}{ask === 'problem' && <Problem id={id} close={() => setAsk(null)} />}
   </Screen>;
-}
-/** The code that closes the job. It comes only after paying. */
-function FinishCode({ code, name }: { code: string; name?: string }) {
-  const t = useT();
-  return <View accessible accessibilityLabel={`${t('Your finish code')}: ${code.split('').join(' ')}`} style={{ backgroundColor: C.navy, borderRadius: R.l, padding: 20, gap: 14, borderWidth: 1, borderColor: C.goldBright }}><View style={[row, { gap: 8 }]}><ShieldCheck size={22} color={C.goldBright} /><T s="lead" w="semi" color={C.gold}>{t('Your finish code')}</T></View>
-    <View style={{ flexDirection: 'row', gap: 10 }}>{code.split('').map((x, n) => <View key={n} style={{ flex: 1, height: 64, borderRadius: R.m, backgroundColor: C.glass, borderWidth: 1, borderColor: 'rgba(230,189,118,0.5)', alignItems: 'center', justifyContent: 'center' }}><T mono color={C.white} style={{ fontSize: 30, lineHeight: 38 }}>{x}</T></View>)}</View>
-    <T color={C.onNavy}>{t('Paid. When the work is done and you are happy, tell {name} this code. Not before.', { name: name ?? t('Our professional') })}</T></View>;
 }
 function Move({ b, close }: { b: BookingDetail; close: () => void }) {
   const t = useT(), [day, setDay] = useState(''), [time, setTime] = useState(''), { data: s, error, refetch } = useGet<Service>(`/public/services/${b.service.slug}`), save = useAction(() => api.post(`/customer/bookings/${b.id}/reschedule`, { scheduledDate: day, startTime: time }), { success: 'Visit moved', done: close });

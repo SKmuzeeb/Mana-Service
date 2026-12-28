@@ -15,6 +15,7 @@ import { Empty, Failed, Head, IconButton, Loading, T } from '../ui/kit';
 import { LogoSmall } from '../ui/logo';
 import { Slides } from '../ui/slides';
 import { C, R, row } from '../ui/theme';
+import { WalletStrip } from './wallet';
 import { AccountNotice, AlertSetup, JobCard, OfferCard, useOffers, usePosition, useProvider } from './bits';
 
 /** Started jobs first, then missed ones, then one group per day. */
@@ -38,7 +39,7 @@ export function Jobs() {
         <View style={[row, { gap: 12 }]}><LogoSmall /><View style={{ flex: 1 }}><T color={C.gold}>{t('Hello, {name}', { name: (me?.fullName ?? user!.fullName).split(' ')[0]! })}</T><T s="big" w="bold" color={C.white} accessibilityRole="header">{t('Your jobs')}</T></View><IconButton icon={Bell} label={t('Notifications')} bg={C.glass} color={C.white} dot={notices.data?.some((n) => !n.readAt)} onPress={() => nav.navigate('Notices')} /></View>
         {me && ['approved', 'active', 'inactive'].includes(me.status) && <Taking me={me} />}
         {me && <View style={{ flexDirection: 'row', gap: 8 }}>{([['To do', me.stats.upcoming], ['Done', me.stats.completed], ['Rating', me.ratingCount ? Number(me.ratingAvg).toFixed(1) : '–']] as const).map(([a, b]) => <View key={a} style={{ flex: 1, backgroundColor: C.glass, borderWidth: 1, borderColor: C.glassLine, borderRadius: R.m, paddingVertical: 8, alignItems: 'center' }}><T s="title" w="bold" color={C.white}>{b}</T><T s="tiny" w="semi" color={C.onNavy}>{t(a)}</T></View>)}</View>}</Head>
-      <View style={{ paddingHorizontal: 16, gap: 16 }}>{error && !me ? <Failed error={error} retry={refetch} /> : <>{offers.map((o) => <OfferCard key={o.id} o={o} />)}{me && <AccountNotice me={me} />}{can && <AlertSetup near={near} />}</>}</View></View>}
+      <View style={{ paddingHorizontal: 16, gap: 16 }}>{error && !me ? <Failed error={error} retry={refetch} /> : <>{offers.map((o) => <OfferCard key={o.id} o={o} />)}{me && ['approved', 'active', 'inactive'].includes(me.status) && <WalletStrip />}{me && <AccountNotice me={me} />}{can && <AlertSetup near={near} />}</>}</View></View>}
     ListFooterComponent={q.isFetchingNextPage ? <ActivityIndicator color={C.navy} /> : undefined}
     ListEmptyComponent={q.error && !q.list ? <Failed error={q.error} retry={q.refetch} /> : !ready ? <View style={{ paddingHorizontal: 16 }}><Loading rows={2} height={120} /></View> : <View style={{ paddingHorizontal: 16, gap: 8 }}><Slides items={story} height={230} style={{ borderRadius: R.l }} /><Empty icon={Briefcase} title={t('No jobs right now')}>{t('Jobs you accept, and jobs our office gives you, appear here.')}</Empty></View>} /><View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height: i.top, backgroundColor: C.navy }} /></View>;
 }

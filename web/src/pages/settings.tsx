@@ -6,7 +6,7 @@ import { FormField } from '@/components/form-field';
 import { NoMatches, useSearch } from '@/components/list-page';
 import { Button } from '@/components/ui/button';
 import { Avatar, Badge, Empty, ErrorState, PageHead, Panel, Skeleton, Status, Tabs } from '@/components/ui/display';
-import { Checkbox, FilterSelect, Input, PasswordInput, SearchInput, Select, SwitchRow, Textarea } from '@/components/ui/fields';
+import { Checkbox, FilterSelect, Input, NumberInput, PasswordInput, SearchInput, Select, SwitchRow, Textarea } from '@/components/ui/fields';
 import { Menu, Sheet, useConfirm } from '@/components/ui/overlays';
 import { api } from '@/lib/api';
 import { useAuth, useCan } from '@/lib/auth';
@@ -23,6 +23,7 @@ function General() { const { data, error, refetch } = useGet('/admin/settings');
 function GeneralForm({ data }: { data: any }) {
   const t = useT(); const { form, onSubmit, pending } = useApiForm<any>(null, data, (v) => api.put('/admin/settings', v), { success: 'Settings saved', onSuccess: (r) => form.reset(r) }); const v = form.watch(); const sw = (k: string) => ({ checked: !!v[k], onChange: (x: boolean) => form.setValue(k, x, { shouldDirty: true }) });
   return <FormProvider {...form}><form onSubmit={onSubmit} className="max-w-3xl space-y-5"><Panel className="grid gap-5 p-6 sm:grid-cols-2"><FormField name="businessName" label={t('Business name')} required>{(f, a) => <Input {...a} {...f} />}</FormField><FormField name="tagline" label={t('Tagline')}>{(f, a) => <Input {...a} {...f} />}</FormField><FormField name="supportPhone" label={t('Support phone')} hint={t('Shown to customers and providers in the apps.')}>{(f, a) => <Input {...a} {...f} type="tel" />}</FormField><FormField name="supportEmail" label={t('Support email')}>{(f, a) => <Input {...a} {...f} type="email" />}</FormField><FormField name="address" label={t('Address')} className="sm:col-span-2">{(f, a) => <Textarea {...a} {...f} rows={2} />}</FormField></Panel>
+    <Panel className="grid gap-5 p-6 sm:grid-cols-2"><FormField name="minWithdrawal" label={t('Smallest withdrawal')} hint={t('Providers cannot ask for less than this at once.')}>{(f, a) => <NumberInput {...a} value={f.value} onChange={f.onChange} prefix="₹" />}</FormField></Panel>
     <Panel className="divide-y px-6"><SwitchRow label={t('Show revenue on the overview')} hint={t('Uses payments that your team records.')} {...sw('paymentsEnabled')} /><SwitchRow label={t('Accept new provider applications')} hint={t('When off, the provider app does not allow registration.')} {...sw('acceptNewProviders')} /><SwitchRow label={t('Require verified identity before approval')} {...sw('requireIdentityForApproval')} /></Panel><Button type="submit" loading={pending} disabled={!form.formState.isDirty}>{t('Save changes')}</Button></form></FormProvider>;
 }
 function Team() {

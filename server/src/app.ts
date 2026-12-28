@@ -24,6 +24,7 @@ import './modules/providers.ts';
 import './modules/customers.ts';
 import './modules/bookings.ts';
 import './modules/payments.ts';
+import './modules/wallet.ts';
 import './modules/reviews.ts';
 import './modules/promotions.ts';
 import './modules/translations.ts';
@@ -91,7 +92,7 @@ const CONSTRAINTS: Record<string, string> = {
   customers_office_phone_uq: 'A customer with this phone number already exists', providers_phone_key: 'A provider with this phone number already exists',
   users_email_uq: 'An account with this email already exists', users_phone_uq: 'An account with this phone number already exists',
   coupons_code_key: 'That coupon code is already in use', locations_name_uq: 'A location with this name already exists here',
-  reviews_booking_id_key: 'This booking has already been reviewed',
+  withdrawals_one_open_uq: 'You already have a withdrawal waiting', reviews_booking_id_key: 'This booking has already been reviewed',
 };
 const onError: ErrorRequestHandler = (err, req, res, _next) => {
   let e = err;

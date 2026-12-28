@@ -6,12 +6,15 @@ import type { Category } from './types';
 
 const KEY = 'mana-place';
 const read = (): Ref | null => { try { return JSON.parse(localStorage.getItem(KEY) ?? 'null'); } catch { return null; } };
-const PlaceCtx = createContext<{ place: Ref | null; setPlace: (p: Ref | null) => void }>(null!);
+/** Where someone is, when we do not work there yet. */
+export interface Soon { name: string | null; latitude?: number; longitude?: number; nearest: { id: string; name: string; km: number } | null }
+const PlaceCtx = createContext<{ place: Ref | null; setPlace: (p: Ref | null) => void; soon: Soon | null; setSoon: (s: Soon | null) => void }>(null!);
 /** The village, town or city that the visitor is looking in. Kept on this device. */
 export function PlaceProvider({ children }: { children: ReactNode }) {
-  const [place, set] = useState(read);
-  const setPlace = useCallback((p: Ref | null) => { p ? localStorage.setItem(KEY, JSON.stringify(p)) : localStorage.removeItem(KEY); set(p); }, []);
-  return <PlaceCtx value={useMemo(() => ({ place, setPlace }), [place, setPlace])}>{children}</PlaceCtx>;
+  const [place, set] = useState(read), [soon, setSoonState] = useState<Soon | null>(null);
+  const setPlace = useCallback((p: Ref | null) => { p ? localStorage.setItem(KEY, JSON.stringify(p)) : localStorage.removeItem(KEY); set(p); setSoonState(null); }, []);
+  const setSoon = useCallback((s: Soon | null) => { if (s) { localStorage.removeItem(KEY); set(null); } setSoonState(s); }, []);
+  return <PlaceCtx value={useMemo(() => ({ place, setPlace, soon, setSoon }), [place, setPlace, soon, setSoon])}>{children}</PlaceCtx>;
 }
 export const usePlace = () => use(PlaceCtx);
 

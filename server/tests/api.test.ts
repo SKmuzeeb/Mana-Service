@@ -432,7 +432,18 @@ describe('booking lifecycle across both apps', () => {
   });
   it('completes, takes payment and accepts one review', async () => {
     expect((await customer.post(`/customer/bookings/${booking.id}/review`, { rating: 5 })).status).toBe(409);
-    expect((await provider.post(`/provider/bookings/${booking.id}/start`)).status).toBe(204);
+    // The customer reads a start code to the provider at the door. Nobody else sees it.
+    const go = (code?: string) => provider.post(`/provider/bookings/${booking.id}/start`, code === undefined ? undefined : { code });
+    const door = ok(await customer.get(`/customer/bookings/${booking.id}`)).startCode; expect(door).toMatch(/^\d{4}$/);
+    expect(ok(await customer.get('/customer/notifications')).map((x: any) => x.title)).toContain(`Your start code is ${door}`);
+    for (const seen of [await provider.get(`/provider/bookings/${booking.id}`), await provider.get('/provider/notifications'), await root.get(`/admin/bookings/${booking.id}`)]) { expect(seen.status).toBe(200); expect(JSON.stringify(seen.body)).not.toMatch(/startCode|start code is/); }
+    expect(ok(await provider.get(`/provider/bookings/${booking.id}`))).toMatchObject({ startNeedsCode: true, providerEarning: 336 }); // 80% of 420
+    const bad = door === '0000' ? '1111' : '0000';
+    for (const code of [undefined, '12', bad, bad, bad, bad, bad]) expect((await go(code)).body.error.fields.code).toBeTruthy();
+    expect((await go(door)).status).toBe(429);
+    await pool.query(`UPDATE bookings SET start_locked_until = now() - interval '1 second' WHERE id = $1`, [booking.id]);
+    expect((await go(door)).status).toBe(204); expect((await go(door)).status).toBe(409);
+    expect(ok(await customer.get(`/customer/bookings/${booking.id}`)).startCode).toBeNull();
     expect(ok(await provider.get('/provider/bookings?sort=soonest'))[0]).toMatchObject({ address: '1-23, Main Road', customerName: 'Test customer' });
     expect((await provider.post('/provider/me/activity', { active: false })).status).toBe(204); // paused, but may finish this job
     const at = `/provider/bookings/${booking.id}`, finish = (code?: string) => provider.post(`${at}/complete`, code === undefined ? undefined : { code });
@@ -467,6 +478,65 @@ describe('booking lifecycle across both apps', () => {
     expect(ok(await provider.get('/provider/reviews'))).toMatchObject([{ rating: 2, comment: 'Late', customerName: 'Test' }]);
     const events = ok(await root.get(`/admin/bookings/${booking.id}`)).history.map((h: any) => h.toStatus);
     expect(events).toEqual(['requested', 'confirmed', 'provider_assigned', 'provider_assigned', ...Array(5).fill('in_progress'), 'completed']); // starting, and four payments
+  });
+  it('credits the wallet, follows refunds and pays withdrawals once', async () => {
+    const wallet = async () => ok(await provider.get('/provider/wallet')), pay = (o: object) => root.post(`/admin/bookings/${booking.id}/payments`, { kind: 'payment', method: 'cash', ...o });
+    await pool.query('DELETE FROM provider_payment_details WHERE provider_id = $1', [providerId]);
+    expect(await wallet()).toMatchObject({ balance: 336, earned: 336, billed: 420, commission: 84, bank: null, waiting: null, jobs: 1 });
+    // Changing the service later does not touch a job already taken.
+    expect((await support.post('/admin/services/commission', { ids: [svc.id], type: 'percent', value: 10 })).status).toBe(403);
+    expect((await manager.post('/admin/services/commission', { ids: [svc.id], type: 'percent', value: 101 })).status).toBe(422);
+    ok(await manager.post('/admin/services/commission', { ids: [svc.id], type: 'flat', value: 50 })); expect((await wallet()).balance).toBe(336);
+    expect(ok(await manager.get(`/admin/services/${svc.id}`))).toMatchObject({ commissionType: 'flat', commissionValue: 50 });
+    expect(JSON.stringify(ok(await http().get(`/api/v1/public/services/${svc.slug}`)))).not.toMatch(/commission/i);
+    // Half back to the customer takes half back from the wallet. Paid again, by cash that the provider keeps: the share returns, the cash is counted.
+    ok(await pay({ kind: 'refund', amount: 210 }), 201); expect((await wallet()).balance).toBe(168);
+    expect((await pay({ amount: 210, method: 'card', keptByProvider: true })).status).toBe(422);
+    ok(await pay({ amount: 210, keptByProvider: true }), 201); expect((await wallet()).balance).toBe(126); // 336 - 210
+    // Withdrawals
+    const ask = (amount: number) => provider.post('/provider/wallet/withdrawals', { amount });
+    expect((await ask(120)).body.error.code).toBe('needs_bank');
+    const bank = { accountHolder: 'Test provider', bankName: 'Test Bank', ifsc: 'TEST0123456', accountNumber: '123456789012' };
+    expect((await provider.put('/provider/me/bank', bank)).status).toBe(204);
+    for (const n of [0, -5, 50, 126.01, 1.001]) expect((await ask(n)).status).toBe(422);
+    const both = await Promise.all([ask(100), ask(100)]); expect(both.map((r) => r.status).sort()).toEqual([201, 409]); // two taps, one withdrawal
+    const w = both.find((r) => r.status === 201)!.body.data; expect(await wallet()).toMatchObject({ balance: 26, waiting: { id: w.id, amount: 100, sentTo: 'Test Bank ••9012' } });
+    expect((await provider.put('/provider/me/bank', bank)).status).toBe(409); // not while money is on its way
+    expect((await provider.post('/provider/me/delete', { password: PASSWORD })).status).toBe(409);
+    expect((await support.get('/admin/withdrawals')).status).toBe(403); expect((await manager.post(`/admin/withdrawals/${w.id}/paid`, { reference: 'x' })).status).toBe(403);
+    ok(await root.post(`/admin/withdrawals/${w.id}/reject`, { reason: 'Wrong IFSC' })); expect((await wallet()).balance).toBe(126);
+    const again = ok(await ask(126), 201); expect((await provider.post(`/provider/wallet/withdrawals/${again.id}/cancel`)).status).toBe(204); expect((await wallet()).balance).toBe(126);
+    const last = ok(await ask(120), 201);
+    expect((await root.post(`/admin/withdrawals/${last.id}/paid`, {})).status).toBe(422);
+    const paid = await Promise.all([1, 2].map(() => root.post(`/admin/withdrawals/${last.id}/paid`, { reference: 'UTR1' }))); expect(paid.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect((await provider.post(`/provider/wallet/withdrawals/${last.id}/cancel`)).status).toBe(409);
+    expect(await wallet()).toMatchObject({ balance: 6, withdrawn: 120, waiting: null });
+    // A late refund can leave the provider owing us.
+    ok(await pay({ kind: 'refund', amount: 420 }), 201); expect((await wallet()).balance).toBe(-330);
+    ok(await root.post(`/admin/wallets/${providerId}/adjust`, { amount: 330, note: 'Cash handed in' }), 201); expect((await wallet()).balance).toBe(0);
+    expect(ok(await root.get('/admin/wallet/summary'))).toMatchObject({ waiting: 0, paidMonth: 120, owed: 0 });
+    const lines = ok(await provider.get('/provider/wallet/entries')); expect(lines.reduce((n: number, e: any) => n + e.amount, 0)).toBeCloseTo(0);
+    expect(ok(await root.get(`/admin/wallets/${providerId}`)).entries).toHaveLength(lines.length);
+    ok(await pay({ amount: 420, method: 'upi' }), 201); ok(await root.post(`/admin/wallets/${providerId}/adjust`, { amount: -336, note: 'Reset' }), 201);
+    ok(await manager.post('/admin/services/commission', { ids: [svc.id], type: 'percent', value: 20 }));
+  });
+  it('finds the place near someone, or says we are coming', async () => {
+    const near = async (latitude: number, longitude: number) => ok(await http().post('/api/v1/public/locations/near').send({ latitude, longitude }));
+    const home = ok(await http().get('/api/v1/public/locations?type=village,town,city&pageSize=100'))[0];
+    const before = await rows('SELECT id, latitude, longitude FROM locations WHERE latitude IS NOT NULL'), everywhere = (await one('SELECT all_locations a FROM services WHERE id = $1', [svc.id]))!.a;
+    await pool.query('UPDATE locations SET latitude = NULL, longitude = NULL'); await pool.query('UPDATE locations SET latitude = 16.4761, longitude = 79.4364 WHERE id = $1', [home.id]);
+    await pool.query('UPDATE services SET all_locations = true WHERE id = $1', [svc.id]);
+    expect(await near(16.48, 79.44)).toMatchObject({ place: { id: home.id, name: home.name }, nearest: null });
+    expect(await near(16.9, 79.4)).toMatchObject({ place: null, services: 0, nearName: null, nearest: { id: home.id, km: 47 } });
+    expect(await near(28.6, 77.2)).toMatchObject({ place: null, nearest: null }); // too far to be of use
+    await pool.query('UPDATE locations SET is_active = false WHERE id = $1', [home.id]);
+    expect(await near(16.48, 79.44)).toMatchObject({ place: null, nearName: home.name, nearest: null });
+    await pool.query('UPDATE locations SET is_active = true, latitude = NULL, longitude = NULL WHERE id = $1', [home.id]); await pool.query('UPDATE services SET all_locations = $2 WHERE id = $1', [svc.id, everywhere]);
+    expect((await http().post('/api/v1/public/locations/near').send({ latitude: 16.48, longitude: 79.44 })).status).toBe(409); // no position to compare with
+    for (const l of before) await pool.query('UPDATE locations SET latitude = $2, longitude = $3 WHERE id = $1', [l.id, l.latitude, l.longitude]);
+    const ask = (phone?: string) => http().post('/api/v1/public/area-requests').send({ place: 'Vijayawada', phone });
+    expect([(await ask('9876500001')).status, (await ask('9876500001')).status, (await ask()).status, (await ask('12')).status]).toEqual([204, 204, 204, 422]);
+    expect(ok(await root.get('/admin/locations/wanted'))).toMatchObject([{ place: 'Vijayawada', n: 2, phones: ['9876500001'] }]);
   });
   it('turns a complaint into a ticket that managers see and answer', async () => {
     ok(await customer.post('/customer/issues', { kind: 'provider', subject: 'Came late and was rude', description: 'Two hours late', bookingId: booking.id }), 201);
@@ -719,7 +789,7 @@ describe('ringing jobs', () => {
     const id = await book(0, soon()); pushed.length = 0;
     await ringJobs();
     expect(calls().map((p) => p.userId)).toEqual([people[0]!.user, people[1]!.user, people[2]!.user]);
-    expect(calls()[0]!.data).toMatchObject({ type: 'ring', service: 'ఫ్యాన్ మరమ్మతు', price: '₹500', distance: '0 km' });
+    expect(calls()[0]!.data).toMatchObject({ type: 'ring', service: 'ఫ్యాన్ మరమ్మతు', price: '₹400', distance: '0 km' });
     expect(JSON.stringify(calls())).not.toMatch(/Temple street|9800000001|Test customer/);
     await ringJobs(); expect(calls()).toHaveLength(3); // not yet time for the next ones
     await later(id); await ringJobs();
@@ -734,7 +804,7 @@ describe('ringing jobs', () => {
     expect(ok(await people[won]!.app.get(`/provider/bookings/${id}`)).address).toBe('1 Temple street');
     await ringJobs();
     expect(calls().map((p) => p.data.type)).toEqual(['stop', 'stop', 'stop', 'stop']);
-    expect(pushed.filter((p) => p.data.type === 'news').map((p) => p.data)).toMatchObject([{ title: 'Hurray! Your booking is accepted', body: expect.stringMatching(/^Test provider accepted your booking MS-\d+\. We are coming soon!$/), link: id }]);
+    expect(pushed.filter((p) => p.data.type === 'news').map((p) => p.data)).toMatchObject([{ title: 'Hurray! Your booking is accepted', body: expect.stringMatching(/^Test provider accepted your booking MS-\d+\. We are coming soon!$/), link: id }, { title: expect.stringMatching(/^Your start code is \d{4}$/), link: id }]);
     expect((await ringing((won + 1) % 5))).toHaveLength(0);
     // Handing it back calls the others again, but not the one who gave it up.
     pushed.length = 0;
@@ -780,7 +850,8 @@ describe('ringing jobs', () => {
     const id = await book(0, soon()); pushed.length = 0; await ringJobs();
     expect(calls()).toHaveLength(2);
     expect(calls()[0]!.data.distance).toBe(''); // a place without a map position has no distance
-    const [a, b] = calls().map((p) => p.data), post = (o: any, path: string, body: object) => http().post(`/api/v1/provider/ringing/${o.id}${path}`).send(body);
+    const mine = (await one('SELECT id FROM job_offers WHERE booking_id = $1 AND provider_id = $2', [id, people[0]!.id]))!.id; // pushes go out side by side, in any order
+    const [a, b] = calls().map((p) => p.data).sort((x) => (x.id === mine ? -1 : 1)), post = (o: any, path: string, body: object) => http().post(`/api/v1/provider/ringing/${o.id}${path}`).send(body);
     expect((await post(a, '', { key: b!.key })).status).toBe(404); expect((await post(a, '/answer', { key: 'x'.repeat(43), accept: true })).status).toBe(404);
     expect(ok(await post(a, '', { key: a!.key }))).toEqual({ ringing: true });
     expect((await people[1]!.app.post(`/provider/offers/${a!.id}/accept`)).status).toBe(404);

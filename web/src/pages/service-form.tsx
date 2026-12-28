@@ -5,6 +5,7 @@ import { Link, useBlocker, useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { FormField } from '@/components/form-field';
 import { categoryOptions, GalleryField, ImageField, Picker } from '@/components/pickers';
+import { SplitField } from '@/components/split';
 import { ScheduleField, workWeek } from '@/components/schedule';
 import { Button } from '@/components/ui/button';
 import { DetailSkeleton, ErrorState, PageHead, Panel } from '@/components/ui/display';
@@ -22,14 +23,14 @@ interface Text { name: string; shortDescription: string; description: string; bo
 interface Values {
   slug: string; categoryId: string; serviceType: string; offeringType: string; durationMinutes: number | null; thumbnailUrl: string | null; gallery: string[]; requiredCustomerInfo: string[]; translations: Record<string, Text>; pricing: Pricing;
   allLocations: boolean; locationIds: Ref[]; serviceRadiusKm: number | null; availability: Slot[]; allowProviders: boolean; providerApprovalRequired: boolean; minProviderRating: number | null; providerIds: Ref[];
-  onlineBooking: boolean; confirmationType: string; cancellationAllowed: boolean; cancellationWindowHours: number | null; cancellationFeePercent: number | null; rescheduleAllowed: boolean; rescheduleWindowHours: number | null; maxReschedules: number | null; minAdvanceHours: number | null; maxAdvanceDays: number | null; advanceAmount: number | null;
+  onlineBooking: boolean; confirmationType: string; cancellationAllowed: boolean; cancellationWindowHours: number | null; cancellationFeePercent: number | null; rescheduleAllowed: boolean; rescheduleWindowHours: number | null; maxReschedules: number | null; minAdvanceHours: number | null; maxAdvanceDays: number | null; advanceAmount: number | null; commissionType: string; commissionValue: number | null;
   isFeatured: boolean; isPopular: boolean; showOnHomepage: boolean;
 }
 const blank = (): Text => ({ name: '', shortDescription: '', description: '', bookingRequirements: '', inclusions: [], keywords: [], seoTitle: '', seoDescription: '' });
 const fresh = (): Values => ({
   slug: '', categoryId: '', serviceType: 'home', offeringType: 'individual', durationMinutes: 60, thumbnailUrl: null, gallery: [], requiredCustomerInfo: ['address'], translations: { en: blank(), te: blank(), hi: blank() }, pricing: { model: 'fixed', amount: null, maxAmount: null, minimumHours: 1 },
   allLocations: true, locationIds: [], serviceRadiusKm: 15, availability: workWeek, allowProviders: true, providerApprovalRequired: true, minProviderRating: null, providerIds: [],
-  onlineBooking: true, confirmationType: 'manual', cancellationAllowed: true, cancellationWindowHours: 2, cancellationFeePercent: 0, rescheduleAllowed: true, rescheduleWindowHours: 2, maxReschedules: 2, minAdvanceHours: 1, maxAdvanceDays: 30, advanceAmount: 20, isFeatured: false, isPopular: false, showOnHomepage: false,
+  onlineBooking: true, confirmationType: 'manual', cancellationAllowed: true, cancellationWindowHours: 2, cancellationFeePercent: 0, rescheduleAllowed: true, rescheduleWindowHours: 2, maxReschedules: 2, minAdvanceHours: 1, maxAdvanceDays: 30, advanceAmount: 20, commissionType: 'percent', commissionValue: 20, isFeatured: false, isPopular: false, showOnHomepage: false,
 });
 const fromApi = (s: any): Values => ({
   ...(Object.fromEntries(Object.keys(fresh()).map((k) => [k, s[k]])) as unknown as Values), translations: Object.fromEntries(LANGUAGES.map((l) => [l.code, { ...blank(), ...s.translations?.[l.code] }])), pricing: s.pricing ?? fresh().pricing,
@@ -39,11 +40,11 @@ const DEFAULTS = fresh();
 const toApi = (v: Values, status: string) => {
   const priced = ['quote', 'free'].includes(v.pricing.model) || v.pricing.amount != null;
   const n = (k: 'cancellationWindowHours' | 'cancellationFeePercent' | 'rescheduleWindowHours' | 'maxReschedules' | 'minAdvanceHours' | 'maxAdvanceDays') => v[k] ?? DEFAULTS[k];
-  return { ...v, status, pricing: priced || status === 'published' ? v.pricing : null, locationIds: v.locationIds.map((l) => l.id), providerIds: v.providerIds.map((p) => p.id), cancellationWindowHours: n('cancellationWindowHours'), cancellationFeePercent: n('cancellationFeePercent'), rescheduleWindowHours: n('rescheduleWindowHours'), maxReschedules: n('maxReschedules'), minAdvanceHours: n('minAdvanceHours'), maxAdvanceDays: n('maxAdvanceDays'), advanceAmount: v.advanceAmount ?? 0 };
+  return { ...v, status, pricing: priced || status === 'published' ? v.pricing : null, locationIds: v.locationIds.map((l) => l.id), providerIds: v.providerIds.map((p) => p.id), cancellationWindowHours: n('cancellationWindowHours'), cancellationFeePercent: n('cancellationFeePercent'), rescheduleWindowHours: n('rescheduleWindowHours'), maxReschedules: n('maxReschedules'), minAdvanceHours: n('minAdvanceHours'), maxAdvanceDays: n('maxAdvanceDays'), advanceAmount: v.advanceAmount ?? 0, commissionValue: v.commissionValue ?? undefined };
 };
 const SECTIONS = [
   { id: 'basics', label: 'Basic information', icon: FileText, fields: ['translations', 'categoryId', 'thumbnailUrl', 'gallery'] }, { id: 'setup', label: 'Service setup', icon: SlidersHorizontal, fields: ['serviceType', 'offeringType', 'durationMinutes', 'requiredCustomerInfo'] },
-  { id: 'pricing', label: 'Pricing', icon: CircleDollarSign, fields: ['pricing', 'advanceAmount'] }, { id: 'where', label: 'Location & availability', icon: MapPin, fields: ['locationIds', 'serviceRadiusKm', 'availability'] }, { id: 'providers', label: 'Providers', icon: HardHat, fields: ['minProviderRating', 'providerIds'] },
+  { id: 'pricing', label: 'Pricing', icon: CircleDollarSign, fields: ['pricing', 'advanceAmount', 'commissionValue'] }, { id: 'where', label: 'Location & availability', icon: MapPin, fields: ['locationIds', 'serviceRadiusKm', 'availability'] }, { id: 'providers', label: 'Providers', icon: HardHat, fields: ['minProviderRating', 'providerIds'] },
   { id: 'booking', label: 'Booking rules', icon: CalendarCheck, fields: ['cancellationWindowHours', 'cancellationFeePercent', 'rescheduleWindowHours', 'maxReschedules', 'minAdvanceHours', 'maxAdvanceDays'] }, { id: 'visibility', label: 'Search & visibility', icon: SearchCheck, fields: ['slug'] },
 ];
 const INFO = { address: 'Address', landmark: 'Landmark', alternate_phone: 'Alternate phone', problem_description: 'Description of the problem', photos: 'Photos', preferred_language: 'Preferred language' };
@@ -82,6 +83,7 @@ function Editor({ service }: { service?: any }) {
   const submit = (next: string) => {
     clearErrors(); const bad: [string, string][] = [];
     if (!v.translations.en!.name.trim()) bad.push(['translations.en.name', 'Service name is required']);
+    if (v.commissionValue == null) bad.push(['commissionValue', 'Enter what Homiwell keeps. It can be 0.']);
     if (!v.categoryId) bad.push(['categoryId', 'Choose a category']);
     for (const l of ['te', 'hi']) { const x = v.translations[l]!; if (!x.name.trim() && (x.shortDescription || x.description)) bad.push([`translations.${l}.name`, 'Add the name in this language too']); }
     if (v.availability.some((s) => s.endTime <= s.startTime)) bad.push(['availability', 'Each time slot must end after it starts']);
@@ -143,7 +145,7 @@ function Setup() {
   </Section>;
 }
 function PricingSection() {
-  const t = useT(); const { watch } = useFormContext<Values>(); const { model, amount, maxAmount, minimumHours } = watch('pricing'), advance = watch('advanceAmount');
+  const t = useT(); const { watch, setValue, clearErrors, formState: { errors } } = useFormContext<Values>(); const { model, amount, maxAmount, minimumHours } = watch('pricing'), advance = watch('advanceAmount');
   const hints: Record<string, string> = { fixed: 'One price for everyone', starting: 'Final price is agreed on site', range: 'A minimum and a maximum', hourly: 'Charged by time', quote: 'You send a price after looking at the job', free: 'No charge' };
   const names: Record<string, string> = { fixed: 'Price', starting: 'Starts from', range: 'Minimum price', hourly: 'Price per hour' };
   const preview = model === 'free' ? t('Free') : model === 'quote' ? t('On quotation') : amount == null ? null : model === 'starting' ? `${t('From')} ${inr(amount)}` : model === 'range' ? `${inr(amount)} – ${inr(maxAmount)}` : model === 'hourly' ? `${inr(amount)} / ${t('hr')}, ${t('minimum {n}', { n: inr(amount * (minimumHours ?? 1)) })}` : inr(amount);
@@ -154,6 +156,7 @@ function PricingSection() {
       {model === 'hourly' && <FormField name="pricing.minimumHours" label={t('Minimum hours')}>{(f, a) => <NumberInput {...a} value={f.value} onChange={f.onChange} suffix={t('hours')} step={0.5} />}</FormField>}</div>}
     {preview && <p className="rounded-control bg-canvas px-4 py-3 text-sm"><span className="text-muted">{t('Customers will see')}:</span> <b className="tnum font-semibold">{preview}</b></p>}
     {model !== 'free' && <div className="grid gap-5 sm:grid-cols-2"><FormField name="advanceAmount" label={t('Advance to book')} hint={advance ? t('Customers pay this online when they book. It is taken off their final bill.') : t('Customers book without paying first.')}>{(f, a) => <NumberInput {...a} value={f.value} onChange={f.onChange} prefix="₹" />}</FormField></div>}
+    {model !== 'free' && <div className="border-t pt-6"><h3 className="font-semibold">{t('Who gets what')}</h3><p className="mb-4 mt-0.5 text-sm text-muted">{t('Taken from what the customer pays after any discount. A change applies to new bookings only.')}</p><SplitField value={{ type: watch('commissionType'), value: watch('commissionValue') }} onChange={(x) => { setValue('commissionType', x.type, { shouldDirty: true }); setValue('commissionValue', x.value, { shouldDirty: true }); clearErrors('commissionValue'); }} price={amount} error={errors.commissionValue?.message as string | undefined} /></div>}
   </Section>;
 }
 function Where() {

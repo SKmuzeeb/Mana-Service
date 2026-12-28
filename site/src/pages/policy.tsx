@@ -23,6 +23,7 @@ const TEXT: Record<string, Record<Name, Text>> = {
       ['What we keep', 'Your name, email, phone number, address, and the bookings, messages and reviews you make.'],
       ['Why', 'To arrange your visits, answer you and keep a record of payments. We do not sell your details.'],
       ['Who sees it', 'The person who does your job sees your name, address and phone number only while the job is open. Cashfree receives your name, phone number and the amount when you pay online.'],
+      ['Where you are', 'Only if you tap "Detect my location", your position is sent to us once to find your place. We do not keep it. If you then ask us to come to a new area, we keep the place, its position and the phone number you give, so that we can tell you when we start there.'],
       ['Your choice', 'You can change your details in your account. You can also delete your account there. We may have to keep payment records as the law requires.'] ] },
   },
   te: {
@@ -43,6 +44,7 @@ const TEXT: Record<string, Record<Name, Text>> = {
       ['మేము ఉంచుకునేవి', 'మీ పేరు, ఈమెయిల్, ఫోన్ నంబర్, చిరునామా, మీ బుకింగ్‌లు, సందేశాలు, సమీక్షలు.'],
       ['ఎందుకు', 'మీ పనులు ఏర్పాటు చేయడానికి, మీకు జవాబు ఇవ్వడానికి, చెల్లింపుల రికార్డు ఉంచడానికి. మీ వివరాలను మేము అమ్మము.'],
       ['ఎవరు చూస్తారు', 'మీ పని చేసే వ్యక్తికి ఆ పని పూర్తయ్యే వరకే మీ పేరు, చిరునామా, ఫోన్ నంబర్ కనిపిస్తాయి. ఆన్‌లైన్‌లో చెల్లిస్తే మీ పేరు, ఫోన్ నంబర్, మొత్తం Cashfree కు వెళ్తాయి.'],
+      ['మీరు ఉన్న చోటు', '"నా ప్రదేశాన్ని గుర్తించు" నొక్కితేనే, మీ ప్రదేశాన్ని కనుగొనడానికి మీ స్థానం ఒక్కసారి మాకు వస్తుంది. దాన్ని మేము ఉంచుకోము. కొత్త ప్రాంతానికి రమ్మని మీరు అడిగితే, అక్కడ మొదలుపెట్టినప్పుడు చెప్పడానికి ఆ ఊరు, దాని స్థానం, మీరు ఇచ్చిన ఫోన్ నంబర్ ఉంచుకుంటాము.'],
       ['మీ ఎంపిక', 'మీ ఖాతాలో వివరాలు మార్చుకోవచ్చు. అక్కడే మీ ఖాతాను తొలగించుకోవచ్చు. చట్టం ప్రకారం చెల్లింపుల రికార్డులు ఉంచాల్సి రావచ్చు.'] ] },
   },
   hi: {
@@ -63,6 +65,7 @@ const TEXT: Record<string, Record<Name, Text>> = {
       ['हम क्या रखते हैं', 'आपका नाम, ईमेल, फ़ोन नंबर, पता, और आपकी बुकिंग, संदेश और समीक्षाएँ।'],
       ['क्यों', 'आपका काम तय करने, आपको जवाब देने और भुगतान का रिकॉर्ड रखने के लिए। हम आपकी जानकारी नहीं बेचते।'],
       ['कौन देखता है', 'काम करने वाले व्यक्ति को आपका नाम, पता और फ़ोन नंबर केवल काम चलने तक दिखता है। ऑनलाइन भुगतान पर आपका नाम, फ़ोन नंबर और रकम Cashfree को जाती है।'],
+      ['आप कहाँ हैं', 'केवल "मेरी जगह पता करें" दबाने पर, आपकी जगह ढूँढने के लिए आपका स्थान एक बार हमें मिलता है। हम उसे नहीं रखते। अगर आप हमें नए इलाके में आने को कहते हैं, तो वहाँ शुरू होने पर बताने के लिए हम वह जगह, उसका स्थान और आपका दिया फ़ोन नंबर रखते हैं।'],
       ['आपकी पसंद', 'आप अपने खाते में जानकारी बदल सकते हैं। वहीं आप अपना खाता हटा भी सकते हैं। कानून के अनुसार भुगतान के रिकॉर्ड रखने पड़ सकते हैं।'] ] },
   },
 };

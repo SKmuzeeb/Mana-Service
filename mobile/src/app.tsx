@@ -28,8 +28,9 @@ import { Account as WorkAccount, Details as WorkDetails, Hours } from './provide
 import { History as JobHistory, Reviews } from './provider/history';
 import { JobPage } from './provider/job';
 import { Jobs } from './provider/jobs';
+import { Wallet } from './provider/wallet';
 import { MyServices } from './provider/services';
-import { Briefcase, Receipt, CircleAlert, History as Clock, House, LayoutGrid, User, Wrench, type Icon } from './ui/icons';
+import { Briefcase, Receipt, CircleAlert, History as Clock, House, LayoutGrid, User, Wallet as WalletIcon, Wrench, type Icon } from './ui/icons';
 import { Button, Dot, T } from './ui/kit';
 import { LogoMark, StageTag } from './ui/logo';
 import { C } from './ui/theme';
@@ -37,22 +38,22 @@ import { Toaster } from './ui/toast';
 
 const cache = new QueryClient({ defaultOptions: { queries: { staleTime: 5000, gcTime: 30 * 60_000, retry: (n, e) => n < 2 && !(e instanceof ApiError && e.status >= 400 && e.status < 500) } } });
 const Stack = createNativeStackNavigator<Pages>(), Tab = createBottomTabNavigator();
-const TABS: Record<string, [Icon, string]> = { Home: [House, 'Home'], Explore: [LayoutGrid, 'Services'], Bookings: [Receipt, 'Bookings'], History: [Clock, 'History'], Account: [User, 'Account'], Jobs: [Briefcase, 'Jobs'], MyServices: [Wrench, 'Services'] };
+const TABS: Record<string, [Icon, string]> = { Home: [House, 'Home'], Explore: [LayoutGrid, 'Services'], Bookings: [Receipt, 'Bookings'], History: [Clock, 'History'], Account: [User, 'Account'], Jobs: [Briefcase, 'Jobs'], Wallet: [WalletIcon, 'Wallet'], MyServices: [Wrench, 'Services'] };
 function Bar({ state, navigation }: BottomTabBarProps) {
   const t = useT(), i = useSafeAreaInsets();
   return <View style={{ flexDirection: 'row', backgroundColor: C.white, borderTopWidth: 1, borderColor: C.line, paddingTop: 7, paddingBottom: Math.max(i.bottom, 7), paddingHorizontal: 4, boxShadow: '0px -6px 20px rgba(15, 30, 58, 0.08)' }}>{state.routes.map((r, n) => { const [I, name] = TABS[r.name]!, on = n === state.index; return <Pressable key={r.key} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => { const e = navigation.emit({ type: 'tabPress', target: r.key, canPreventDefault: true }); if (!on && !e.defaultPrevented) navigation.navigate(r.name); }} style={{ flex: 1, alignItems: 'center', gap: 3, paddingVertical: 1 }}><View key={on ? 'on' : 'off'} style={{ width: 54, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? C.navy : 'transparent' }}><I size={21} color={on ? C.goldBright : C.soft} /></View><T s="tiny" w="semi" color={on ? C.navy : C.soft} numberOfLines={1}>{t(name)}</T></Pressable>; })}</View>;
 }
 const Explore = () => <Services tab />;
 const bar = (p: BottomTabBarProps) => <Bar {...p} />;
-const Tabs = () => <Tab.Navigator tabBar={bar} screenOptions={{ headerShown: false }}>{isProvider ? <><Tab.Screen name="Jobs" component={Jobs} /><Tab.Screen name="History" component={JobHistory} /><Tab.Screen name="MyServices" component={MyServices} /><Tab.Screen name="Account" component={WorkAccount} /></> : <><Tab.Screen name="Home" component={Home} /><Tab.Screen name="Explore" component={Explore} /><Tab.Screen name="Bookings" component={Bookings} /><Tab.Screen name="History" component={History} /><Tab.Screen name="Account" component={MyAccount} /></>}</Tab.Navigator>;
+const Tabs = () => <Tab.Navigator tabBar={bar} screenOptions={{ headerShown: false }}>{isProvider ? <><Tab.Screen name="Jobs" component={Jobs} /><Tab.Screen name="Wallet" component={Wallet} /><Tab.Screen name="History" component={JobHistory} /><Tab.Screen name="MyServices" component={MyServices} /><Tab.Screen name="Account" component={WorkAccount} /></> : <><Tab.Screen name="Home" component={Home} /><Tab.Screen name="Explore" component={Explore} /><Tab.Screen name="Bookings" component={Bookings} /><Tab.Screen name="History" component={History} /><Tab.Screen name="Account" component={MyAccount} /></>}</Tab.Navigator>;
 
 /** A notification or an accepted job opens its page, also when the app was closed. */
 function useOpen(ready: boolean, signedIn: boolean) {
   const wanted = useRef<string | null>(null), on = useRef(false);
   on.current = ready && signedIn;
-  const open = () => { if (wanted.current && on.current && go.isReady()) { const id = wanted.current; wanted.current = null; go.navigate(isProvider ? 'Job' : 'Booking', { id }); } };
+  const open = () => { if (wanted.current && on.current && go.isReady()) { const id = wanted.current; wanted.current = null; if (id === 'wallet') { if (isProvider) go.navigate('Tabs', { screen: 'Wallet' }); } else go.navigate(isProvider ? 'Job' : 'Booking', { id }); } };
   useEffect(() => {
-    const take = (url: string | null | undefined) => { const id = url?.startsWith(`${about.applicationId}://open/`) ? /open\/([0-9a-fA-F-]{36})$/.exec(url)?.[1] : undefined; if (id) { wanted.current = id; open(); } };
+    const take = (url: string | null | undefined) => { const id = url?.startsWith(`${about.applicationId}://open/`) ? /open\/([0-9a-fA-F-]{36}|wallet)$/.exec(url)?.[1] : undefined; if (id) { wanted.current = id; open(); } };
     void Linking.getInitialURL().then(take); const s = Linking.addEventListener('url', (e) => take(e.url)); return () => s.remove();
   }, []); // eslint-disable-line
   useEffect(() => { const h = setTimeout(open, 300); return () => clearTimeout(h); }, [ready, signedIn]); // eslint-disable-line

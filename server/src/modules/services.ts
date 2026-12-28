@@ -43,11 +43,15 @@ const body = z.object({
   cancellationAllowed: z.boolean().default(true), cancellationWindowHours: z.number().int().min(0).max(720).default(2), cancellationFeePercent: z.number().min(0).max(100).default(0),
   rescheduleAllowed: z.boolean().default(true), rescheduleWindowHours: z.number().int().min(0).max(720).default(2), maxReschedules: z.number().int().min(0).max(20).default(2),
   minAdvanceHours: z.number().int().min(0).max(720).default(1), maxAdvanceDays: z.number().int().min(1).max(365).default(30), advanceAmount: z.number().min(0).max(5000).default(20),
+  commissionType: z.enum(['percent', 'flat']).optional(), commissionValue: z.number('Enter an amount').min(0, 'Cannot be negative').max(100_000).optional(), // left as they are when not sent
   isFeatured: z.boolean().default(false), isPopular: z.boolean().default(false), showOnHomepage: z.boolean().default(false),
+}).superRefine((s, c) => {
+  if ((s.commissionType === undefined) !== (s.commissionValue === undefined)) c.addIssue({ code: 'custom', path: ['commissionValue'], message: 'Enter an amount' });
+  if (s.commissionType === 'percent' && (s.commissionValue ?? 0) > 100) c.addIssue({ code: 'custom', path: ['commissionValue'], message: 'Cannot be more than 100%' });
 });
 type Body = z.infer<typeof body>;
 
-const listSelect = `SELECT s.id, s.slug, s.status, s.service_type, s.offering_type, s.thumbnail_url, s.online_booking, s.all_locations, s.advance_amount, s.is_featured, s.is_popular, s.rating_avg, s.rating_count,
+const listSelect = `SELECT s.id, s.slug, s.status, s.service_type, s.offering_type, s.thumbnail_url, s.online_booking, s.all_locations, s.advance_amount, s.commission_type, s.commission_value, s.is_featured, s.is_popular, s.rating_avg, s.rating_count,
   s.created_at, s.updated_at, s.published_at, s.category_id, ${nameOf('service', 's.id')} AS name, ${nameOf('category', 's.category_id')} category_name, c.icon category_icon, to_jsonb(p) - 'service_id' - 'updated_at' pricing,
   (SELECT count(DISTINCT weekday) FROM service_availability a WHERE a.service_id = s.id) available_days,
   (SELECT count(*) FROM service_locations l WHERE l.service_id = s.id) location_count,
@@ -147,7 +151,7 @@ async function save(id: string | null, b: Body, user: AuthUser) {
         if (Object.keys(fields).length) throw new AppError(422, 'validation_failed', 'A published service must stay complete', fields);
       }
     }
-    await audit(user, id ? 'update' : 'create', 'service', s.id, `${id ? 'Updated' : 'Created'} service "${name}"`, before && diff(before, s, ['slug', 'category_id', 'service_type', 'online_booking', 'all_locations', 'confirmation_type', 'advance_amount', 'is_featured', 'is_popular', 'show_on_homepage']), db);
+    await audit(user, id ? 'update' : 'create', 'service', s.id, `${id ? 'Updated' : 'Created'} service "${name}"`, before && diff(before, s, ['slug', 'category_id', 'service_type', 'online_booking', 'all_locations', 'confirmation_type', 'advance_amount', 'commission_type', 'commission_value', 'is_featured', 'is_popular', 'show_on_homepage']), db);
     return detail(s.id, db);
   });
 }

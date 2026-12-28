@@ -15,6 +15,8 @@ export const PERMISSIONS = [
   ['bookings.view', 'Bookings', 'View bookings'],
   ['bookings.manage', 'Bookings', 'Create, assign and update bookings'],
   ['payments.manage', 'Bookings', 'Record payments and refunds'],
+  ['wallet.view', 'Wallet', 'View provider wallets and withdrawals'],
+  ['wallet.manage', 'Wallet', 'Pay or refuse withdrawals and correct wallets'],
   ['locations.view', 'Locations', 'View locations'],
   ['locations.manage', 'Locations', 'Add, import and enable locations'],
   ['reviews.view', 'Reviews', 'View reviews'],

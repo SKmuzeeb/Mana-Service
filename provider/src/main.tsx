@@ -13,11 +13,11 @@ import { SignUpPage } from './pages/sign-up';
 import Welcome from './pages/welcome';
 import './index.css';
 
-const Job = lazy(() => import('./pages/job')), Profile = lazy(() => import('./pages/profile'));
+const Job = lazy(() => import('./pages/job')), Profile = lazy(() => import('./pages/profile')), Wallet = lazy(() => import('./pages/wallet'));
 function Home() { const { user, ready } = useSession(); return !ready ? <BrandLoader /> : user ? <Jobs /> : <Welcome />; }
 const router = createBrowserRouter([{ element: <Layout />, errorElement: <Crash />, children: [
   { index: true, element: <Home /> }, { path: 'sign-in', element: <SignInPage /> }, { path: 'sign-up', element: <SignUpPage /> }, { path: 'app', element: <GetAppPage /> }, { path: 'google', element: <GooglePage /> }, { path: 'reset-password', element: <ResetPage /> }, { path: 'delete-account', element: <DeleteAccountPage /> },
-  { element: <SignedIn />, children: [{ path: 'jobs/:id', element: <Job /> }, { path: 'profile', element: <Profile /> }] },
+  { element: <SignedIn />, children: [{ path: 'jobs/:id', element: <Job /> }, { path: 'wallet', element: <Wallet /> }, { path: 'profile', element: <Profile /> }] },
   { path: '*', element: <NotFound /> },
 ] }], { basename: import.meta.env.BASE_URL });
 

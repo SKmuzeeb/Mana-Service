@@ -27,6 +27,7 @@ route('get', '/admin/locations', { tag, summary: 'List or search locations', aut
   ]);
   return new Page(data, q, total!.n);
 });
+route('get', '/admin/locations/wanted', { tag, summary: 'Places where people asked us to come, most wanted first', auth: 'admin', perm: 'locations.view' }, () => rows(`SELECT min(place) place, count(*) n, max(created_at) last_at, coalesce(array_agg(phone ORDER BY created_at DESC) FILTER (WHERE phone IS NOT NULL), '{}') phones FROM area_requests GROUP BY lower(place) ORDER BY n DESC, last_at DESC LIMIT 100`));
 route('get', '/admin/locations/summary', { tag, summary: 'How many locations exist at each level', auth: 'admin', perm: 'locations.view' }, () => rows('SELECT type, count(*) total, count(*) FILTER (WHERE is_active) active FROM locations GROUP BY type ORDER BY location_rank(type)'));
 route('get', '/admin/locations/export', { tag, summary: 'Export every place below the state level as CSV, in the import format', auth: 'admin', perm: 'locations.view' }, async ({ res }) => {
   const data = await rows(`SELECT l.type, l.name, l.pincode, l.latitude, l.longitude, l.is_active, (SELECT jsonb_object_agg(CASE WHEN a.type IN ('city','town','village') THEN 'place' ELSE a.type END, a.name) FROM locations a WHERE a.id = ANY(l.path) AND a.id <> l.id) up FROM locations l WHERE l.type NOT IN ('country','state') ORDER BY l.path`);

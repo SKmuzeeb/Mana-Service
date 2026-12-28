@@ -13,11 +13,13 @@ export const settingsSchema = z.object({
   paymentsEnabled: z.boolean(),
   acceptNewProviders: z.boolean(),
   requireIdentityForApproval: z.boolean(),
+  /** Rupees. A provider cannot withdraw less at once. */
+  minWithdrawal: z.number('Enter an amount').min(1, 'Enter 1 or more').max(100_000).default(100),
 });
 export type Settings = z.infer<typeof settingsSchema>;
 export const defaultSettings: Settings = {
   businessName: 'Homiwell', tagline: 'Local Services. Made Easy.', supportPhone: '', supportEmail: '', address: '', customerStoreUrl: '', providerStoreUrl: '',
-  paymentsEnabled: true, acceptNewProviders: true, requireIdentityForApproval: false,
+  paymentsEnabled: true, acceptNewProviders: true, requireIdentityForApproval: false, minWithdrawal: 100,
 };
 export async function getSettings(): Promise<Settings> {
   const stored = await rows('SELECT key, value FROM settings');

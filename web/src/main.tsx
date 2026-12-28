@@ -48,6 +48,7 @@ const router = createBrowserRouter([{ element: <Gate />, errorElement: <Crash />
   { path: 'bookings', element: page(() => import('./pages/bookings'), 'bookings.view') },
   { path: 'bookings/new', element: page(() => import('./pages/booking-form'), 'bookings.manage') },
   { path: 'bookings/:id', element: page(() => import('./pages/booking-detail'), 'bookings.view') },
+  { path: 'wallet', element: page(() => import('./pages/wallet'), 'wallet.view', 'wallet.manage') },
   { path: 'locations', element: page(() => import('./pages/locations'), 'locations.view') },
   { path: 'tickets', element: page(() => import('./pages/tickets'), 'tickets.view', 'reviews.view') },
   { path: 'reviews', element: <Navigate to="/tickets?view=reviews" replace /> },

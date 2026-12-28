@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Command } from 'cmdk';
-import { BadgePercent, Bell, CalendarCheck, ChartNoAxesColumn, ChevronRight, CircleUser, HardHat, House, Languages, LayoutGrid, LogOut, MapPin, MessageSquareWarning, Menu as MenuIcon, PanelLeft, Search, Settings, Smartphone, Tags, Users, X, type LucideIcon } from 'lucide-react';
+import { BadgePercent, Bell, CalendarCheck, ChartNoAxesColumn, ChevronRight, CircleUser, HardHat, House, Languages, LayoutGrid, LogOut, MapPin, MessageSquareWarning, Menu as MenuIcon, PanelLeft, Search, Settings, Smartphone, Tags, Users, WalletCards, X, type LucideIcon } from 'lucide-react';
 import { Dialog as D } from 'radix-ui';
 import { Suspense, useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
@@ -16,7 +16,7 @@ import { Menu, Popover, Tip } from './ui/overlays';
 
 interface Item { to: string; label: string; icon: LucideIcon; perm?: string[] }
 const NAV: { title?: string; items: Item[] }[] = [
-  { items: [{ to: '/', label: 'Overview', icon: House }, { to: '/bookings', label: 'Bookings', icon: CalendarCheck, perm: ['bookings.view'] }] },
+  { items: [{ to: '/', label: 'Overview', icon: House }, { to: '/bookings', label: 'Bookings', icon: CalendarCheck, perm: ['bookings.view'] }, { to: '/wallet', label: 'Wallets & withdrawals', icon: WalletCards, perm: ['wallet.view', 'wallet.manage'] }] },
   { title: 'Catalogue', items: [{ to: '/services', label: 'Services', icon: LayoutGrid, perm: ['services.view'] }, { to: '/categories', label: 'Categories', icon: Tags, perm: ['categories.view'] }, { to: '/locations', label: 'Locations', icon: MapPin, perm: ['locations.view'] }, { to: '/translations', label: 'Languages & Translations', icon: Languages, perm: ['translations.view'] }] },
   { title: 'People', items: [{ to: '/providers', label: 'Service Providers', icon: HardHat, perm: ['providers.view'] }, { to: '/customers', label: 'Customers', icon: Users, perm: ['customers.view'] }, { to: '/tickets', label: 'Tickets & Reviews', icon: MessageSquareWarning, perm: ['tickets.view', 'reviews.view'] }] },
   { title: 'Growth', items: [{ to: '/promotions', label: 'Promotions', icon: BadgePercent, perm: ['promotions.view'] }, { to: '/apps', label: 'Mobile apps', icon: Smartphone, perm: ['settings.manage'] }, { to: '/reports', label: 'Reports & Analytics', icon: ChartNoAxesColumn, perm: ['reports.view'] }] },
