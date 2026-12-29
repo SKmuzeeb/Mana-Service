@@ -5,7 +5,7 @@ import { Linking, View } from 'react-native';
 import { api, ApiError } from '../lib/api';
 import { clock, dateTime, dayName, inr, qty, today, weekdayDate } from '../lib/format';
 import { useAction, useGet } from '../lib/hooks';
-import { useT } from '../lib/i18n';
+import { spoken, useT } from '../lib/i18n';
 import type { JobDetail } from '../lib/types';
 import { Messages } from '../shared/messages';
 import { useGo, type Pages } from '../shared/nav';
@@ -17,14 +17,15 @@ import { Items } from '../shared/items';
 import { Report } from './report';
 
 export function JobPage() {
-  const { id } = useRoute<RouteProp<Pages, 'Job'>>().params, t = useT(), nav = useGo(), { me } = useProvider(), [code, setCode] = useState(''), [wrong, setWrong] = useState(''), [ask, setAsk] = useState<'start' | 'code' | 'done' | 'over' | 'back' | null>(null), { data: j, error, refetch } = useGet<JobDetail>(`/provider/bookings/${id}`, {}, { every: 8000 }), close = () => setAsk(null);
+  const { id } = useRoute<RouteProp<Pages, 'Job'>>().params, say = useT(), nav = useGo(), { me } = useProvider(), [code, setCode] = useState(''), [wrong, setWrong] = useState(''), [ask, setAsk] = useState<'start' | 'code' | 'done' | 'over' | 'back' | null>(null), { data: j, error, refetch } = useGet<JobDetail>(`/provider/bookings/${id}`, {}, { every: 8000 }), close = () => setAsk(null);
   const start = useAction((c: string | undefined) => api.post(`/provider/bookings/${id}/start`, c ? { code: c } : {}), { success: 'Job started', done: close, failed: (e) => { if (ask !== 'code') return false; setWrong(e.fields.code ?? e.message); return true; } }), leave = useAction(() => api.post(`/provider/bookings/${id}/on-way`), { success: 'We told the customer that you are coming' }), finish = useAction(() => api.post(`/provider/bookings/${id}/complete`, { code }), { success: 'Job done. Thank you.', done: close, failed: (e) => { if (ask !== 'done') return false; setWrong(e.fields.code ?? e.message); return true; } }), decline = useAction((reason: string) => api.post(`/provider/bookings/${id}/decline`, { reason }), { success: 'Job given back to the office', done: () => { close(); nav.navigate('Tabs'); } });
+  const t = spoken(say, 'provider', j?.delivery);
   if (error instanceof ApiError && error.status === 404) return <Screen head={<Head title={t('Job')} />}><Empty icon={SearchX} title={t('This job is not on your list')} action={t('Your jobs')} onPress={() => nav.navigate('Tabs')}>{t('Our office may have given it to someone else.')}</Empty></Screen>;
   if (!j) return <Screen head={<Head title={t('Job')} />}>{error ? <Failed error={error} retry={refetch} /> : <Loading rows={3} height={160} />}</Screen>;
   const todo = j.status === 'provider_assigned', busy = j.status === 'in_progress', open = todo || busy, can = !me || ['approved', 'active', 'inactive'].includes(me.status), where = [j.address, j.place].filter(Boolean).join(', '), at = (s: string) => j.history.findLast((h) => h.to === s && h.event === 'status_changed')?.at, left = Math.max(0, (j.total ?? 0) - j.paid);
   const begin = () => { if (!j.startNeedsCode) return start.mutate(undefined); setCode(''); setWrong(''); setAsk('code'); };
   return <Screen head={<Head title={j.serviceName} sub={`#${j.code}`} mono right={busy ? <Pill>{t('Started')}</Pill> : undefined} />} refresh={refetch} footer={!open || !can ? undefined : todo ? <Button next busy={start.isPending} onPress={() => (j.scheduledDate === today() ? begin() : setAsk('start'))}>{t('Work started')}</Button> : j.finishReady ? <Button kind="gold" icon={CircleCheck} onPress={() => { setCode(''); setWrong(''); setAsk(j.finishNeedsCode ? 'done' : 'over'); }}>{t('Finish job')}</Button> : undefined}>
-    <View style={{ backgroundColor: C.slate, borderRadius: R.l, padding: 16, gap: 6 }}><JobStatus value={j.status} /><T s="title" w="bold" color={C.white}>{dayName(j.scheduledDate, t)}</T><T color={C.onNavy}>{dayName(j.scheduledDate, t) !== weekdayDate(j.scheduledDate) && `${weekdayDate(j.scheduledDate)} • `}{clock(j.startTime)} – {clock(j.endTime)}</T></View>
+    <View style={{ backgroundColor: C.slate, borderRadius: R.l, padding: 16, gap: 6 }}><JobStatus value={j.status} delivery={j.delivery} /><T s="title" w="bold" color={C.white}>{dayName(j.scheduledDate, t)}</T><T color={C.onNavy}>{dayName(j.scheduledDate, t) !== weekdayDate(j.scheduledDate) && `${weekdayDate(j.scheduledDate)} • `}{clock(j.startTime)} – {clock(j.endTime)}</T></View>
     {can && j.canLeave && <Button kind="gold" icon={MapPin} busy={leave.isPending} onPress={() => leave.mutate()}>{t('I am on the way')}</Button>}
     {todo && !!j.onWayAt && <Notice tone="blue" icon={CircleCheck} title={t('You are on the way')}>{t('The customer knows that you are coming.')}</Notice>}
     {open && <Steps j={j} />}
@@ -52,7 +53,7 @@ export function JobPage() {
 const mapOf = (j: JobDetail, where: string) => (j.latitude != null && j.longitude != null ? `https://www.google.com/maps/dir/?api=1&destination=${j.latitude},${j.longitude}` : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(where)}`);
 /** Where this job stands: started, paid, finished. */
 function Steps({ j }: { j: JobDetail }) {
-  const t = useT(), on = j.status === 'in_progress', at = !on ? 0 : j.finishReady ? 2 : 1;
+  const t = spoken(useT(), 'provider', j.delivery), on = j.status === 'in_progress', at = !on ? 0 : j.finishReady ? 2 : 1;
   const all: [string, string][] = [['Work started', j.startNeedsCode ? 'At the door, ask for the start code and tap the button below. The customer can then pay.' : 'Tap the button below when you begin. The customer can then pay.'], ['Customer pays', j.price == null ? 'Waiting for the final price.' : 'Waiting for the customer to pay in their app. This page updates by itself.'], ['Finish job', j.finishNeedsCode ? 'The customer has paid. When you are done, ask for their 4-digit code.' : 'The customer has paid. Tap the button below when you are done.']];
   return <Card style={{ gap: 0 }}>{all.map(([a, b], n) => { const done = n < at, now = n === at; return <View key={a} style={{ flexDirection: 'row', gap: 14 }}><View style={{ alignItems: 'center' }}><View style={{ width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: done ? C.navy : now ? C.goldBright : C.mid }}>{done ? <Check size={18} color={C.goldBright} /> : <T s="small" w="bold" color={now ? C.goldInk : C.soft}>{n + 1}</T>}</View>{n < 2 && <View style={{ width: 2, flex: 1, minHeight: 14, backgroundColor: done ? C.navy : C.mid }} />}</View><View style={{ flex: 1, paddingBottom: n < 2 ? 16 : 0, paddingTop: 4 }}><T w="semi" color={done || now ? C.ink : C.soft}>{t(a)}</T>{now && <T s="small" color={C.soft} style={{ marginTop: 2 }}>{t(b)}</T>}</View></View>; })}</Card>;
 }

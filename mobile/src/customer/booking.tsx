@@ -5,7 +5,7 @@ import { Animated, Linking, Pressable, Share, View } from 'react-native';
 import { api, ApiError } from '../lib/api';
 import { clock, dateTime, inr, phoneText, qty, weekdayDate } from '../lib/format';
 import { useAction, useConfig, useGet } from '../lib/hooks';
-import { useT } from '../lib/i18n';
+import { spoken, useT } from '../lib/i18n';
 import { origin } from '../lib/phone';
 import type { BookingDetail, InBasket, Service } from '../lib/types';
 import { Messages } from '../shared/messages';
@@ -16,6 +16,7 @@ import { CodeCard } from '../ui/code';
 import { C, R, row } from '../ui/theme';
 import { Items } from '../shared/items';
 import { basket } from './basket';
+import { useWaiting } from './mix';
 import { Problem } from './tickets';
 import { When } from './when';
 
@@ -28,10 +29,11 @@ function Calling() {
   return <View accessibilityLiveRegion="polite" style={[row, { backgroundColor: C.slate, borderRadius: R.l, padding: 16, gap: 14 }]}><View style={{ width: 52, height: 52, alignItems: 'center', justifyContent: 'center' }}><Animated.View style={{ position: 'absolute', width: 40, height: 40, borderRadius: 20, backgroundColor: C.gold, opacity: at.interpolate({ inputRange: [0, 1], outputRange: [0.5, 0] }), transform: [{ scale: at.interpolate({ inputRange: [0, 1], outputRange: [1, 1.6] }) }] }} /><View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: C.gold, alignItems: 'center', justifyContent: 'center' }}><BellRing size={22} color={C.goldInk} /></View></View><View style={{ flex: 1, gap: 2 }}><T s="title" w="bold" color={C.white}>{t('Calling people near you')}</T><T color={C.onNavy}>{t('We tell you as soon as someone accepts. You can close this page.')}</T></View></View>;
 }
 export function BookingPage() {
-  const { id, fresh } = useRoute<RouteProp<Pages, 'Booking'>>().params, t = useT(), nav = useGo(), c = useConfig(), [ask, setAsk] = useState<'cancel' | 'move' | 'problem' | null>(null), [every, setEvery] = useState(5000);
+  const { id, fresh } = useRoute<RouteProp<Pages, 'Booking'>>().params, say = useT(), held = useWaiting(), nav = useGo(), c = useConfig(), [ask, setAsk] = useState<'cancel' | 'move' | 'problem' | null>(null), [every, setEvery] = useState(5000);
   const { data: b, error, refetch } = useGet<BookingDetail>(`/customer/bookings/${id}`, {}, { every });
+  const t = spoken(say, 'customer', b?.delivery);
   useEffect(() => { setEvery(['requested', 'pending_confirmation', 'confirmed'].includes(b?.status ?? '') ? 5000 : b?.status === 'in_progress' ? 8000 : 20_000); }, [b?.status]);
-  const cancel = useAction((reason: string) => api.post(`/customer/bookings/${id}/cancel`, { reason }), { success: 'Booking cancelled', done: () => setAsk(null) });
+  const cancel = useAction((reason: string) => api.post(`/customer/bookings/${id}/cancel`, { reason }), { success: b?.delivery ? 'Order cancelled' : 'Booking cancelled', done: () => setAsk(null) });
   if (error && !b) return <Screen head={<Head title={t('Booking')} />}>{error instanceof ApiError && error.status === 404 ? <Empty icon={SearchX} title={t('We could not find this booking')} action={t('My bookings')} onPress={() => nav.navigate('Tabs', { screen: 'Bookings' })}>{t('It may belong to a different account.')}</Empty> : <Failed error={error} retry={refetch} />}</Screen>;
   if (!b) return <Screen head={<Head title={t('Booking')} />}><Loading rows={3} height={160} /></Screen>;
   const ended = ['cancelled', 'rejected'].includes(b.status), at = STEPS.findIndex(([s]) => s === (b.status === 'pending_confirmation' ? 'requested' : b.status)), waiting = !b.provider && !ended && !b.advanceWaiting, when = (s: string) => b.history.findLast((h) => h.to === s && h.event !== 'rescheduled')?.at, left = (b.total ?? 0) - b.paid;
@@ -46,6 +48,8 @@ export function BookingPage() {
     {!!b.finishCode && <CodeCard title={t('Your finish code')} code={b.finishCode}>{t('Paid. When the work is done and you are happy, tell {name} this code. Not before.', { name: first ?? t('Our professional') })}</CodeCard>}
     {b.status === 'in_progress' && b.needsCodes && !b.finishCode && b.payNow > 0 && <Card style={{ gap: 10, borderColor: '#EADBCA', backgroundColor: C.sandLight }}><H>{t('Pay now, get your code')}</H><T color={C.soft}>{t('After you pay {amount}, a 4-digit code appears here and in your notifications. Give it to {name} only when you are happy with the work.', { amount: inr(b.payNow), name: first ?? t('Our professional') })}</T></Card>}
     {b.status !== 'in_progress' && !ended && b.status !== 'completed' && !b.advanceWaiting && b.price != null && left > 0 && <T s="small" color={C.soft} center>{t('You pay the rest after the work has started.')}</T>}
+    {fresh && held[0] && <Notice tone="amber" title={t('Your basket still has {name}', { name: held.map((x) => x.name).join(', ') })}>{t('It was on hold. Order it when you are ready.')}</Notice>}
+    {fresh && held[0] && <Button small kind="gold" onPress={() => nav.navigate('Basket', { group: held[0]!.id })}>{t('See basket')}</Button>}
     {b.provider && !ended && <Card style={[row, { gap: 16 }]}><Avatar name={b.provider.name} src={b.provider.photoUrl} /><View style={{ flex: 1 }}><T s="lead" w="semi">{b.provider.name}</T><T s="small" color={C.soft}>{[b.provider.ratingAvg > 0 && `${Number(b.provider.ratingAvg).toFixed(1)} ★ (${b.provider.ratingCount})`, t(b.status === 'completed' ? 'Work done by' : 'Coming to you')].filter(Boolean).join(' • ')}</T></View>{b.provider.phone && <IconButton icon={Phone} bg={C.navy} color={C.white} label={`${t('Call')} ${b.provider.name}`} onPress={() => void Linking.openURL(`tel:+91${b.provider!.phone}`)} />}</Card>}
     {b.status === 'completed' && <Review b={b} />}
     {!ended && <Card style={{ gap: 8 }}><H>{t('Progress')}</H>{STEPS.map(([s, name], n) => { const done = n <= at && !b.advanceWaiting, I = done ? CircleCheck : CircleEmpty; return <View key={s} style={[row, { gap: 8 }]}><I size={20} color={done ? C.navy : C.soft} /><T s={done ? 'small' : 'body'} w={done ? 'semi' : 'regular'} color={done ? C.navy : C.soft} style={{ flex: 1 }}>{t(name)}</T>{done && !!when(s) && <T s="small" color={C.faint}>{dateTime(when(s))}</T>}</View>; })}</Card>}
@@ -68,8 +72,8 @@ function useSlugs(b: BookingDetail) {
   return many ? { ...all, data: all.data && { slug: slugs, rules: all.data.rules, availability: all.data.availability } } : one;
 }
 function Move({ b, close }: { b: BookingDetail; close: () => void }) {
-  const t = useT(), [day, setDay] = useState(''), [time, setTime] = useState(''), { data: s, error, refetch } = useSlugs(b), save = useAction(() => api.post(`/customer/bookings/${b.id}/reschedule`, { scheduledDate: day, startTime: time }), { success: 'Visit moved', done: close });
-  return <Sheet open onClose={close} title={t('Change time')} footer={<Button disabled={!time} busy={save.isPending} onPress={() => save.mutate()}>{t('Move visit')}</Button>}><View style={{ gap: 16 }}><T color={C.soft}>{t('Now: {when}', { when: `${weekdayDate(b.scheduledDate)}, ${clock(b.startTime)}` })}</T>{error && !s ? <Failed error={error} retry={refetch} /> : !s ? <Loading rows={2} /> : <When s={s} day={day} time={time} onChange={(d, x) => { setDay(d); setTime(x); }} />}</View></Sheet>;
+  const t = useT(), [day, setDay] = useState(''), [time, setTime] = useState(''), { data: s, error, refetch } = useSlugs(b), save = useAction(() => api.post(`/customer/bookings/${b.id}/reschedule`, { scheduledDate: day, startTime: time }), { success: b.delivery ? 'Time changed' : 'Visit moved', done: close });
+  return <Sheet open onClose={close} title={t('Change time')} footer={<Button disabled={!time} busy={save.isPending} onPress={() => save.mutate()}>{t(b.delivery ? 'Change time' : 'Move visit')}</Button>}><View style={{ gap: 16 }}><T color={C.soft}>{t('Now: {when}', { when: `${weekdayDate(b.scheduledDate)}, ${clock(b.startTime)}` })}</T>{error && !s ? <Failed error={error} retry={refetch} /> : !s ? <Loading rows={2} /> : <When s={s} day={day} time={time} onChange={(d, x) => { setDay(d); setTime(x); }} />}</View></Sheet>;
 }
 function Review({ b }: { b: BookingDetail }) {
   const t = useT(), [rating, setRating] = useState(0), [comment, setComment] = useState(''), save = useAction(() => api.post(`/customer/bookings/${b.id}/review`, { rating, comment: comment.trim() }), { success: 'Thank you for your review' });

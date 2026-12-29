@@ -9,23 +9,23 @@ import { cashfreeOn } from '../lib/cashfree.ts';
 import { onlineLeft, refundOnline } from '../lib/refunds.ts';
 import { ringSoon } from '../lib/offers.ts';
 import { sendCsv } from '../lib/csv.ts';
-import { answers, itemsIn } from '../lib/groups.ts';
+import { answers, DELIVERY, itemsIn } from '../lib/groups.ts';
 import { jobNameOf, nameOf, placeOf } from '../lib/i18n.ts';
 
 const tag = 'Bookings';
 const actorOf = (u: AuthUser): Actor => ({ id: u.id, name: u.name, type: u.type });
-const query = listQuery.extend({ status: csvList, paymentStatus: z.string().optional(), providerId: uuid.optional(), customerId: uuid.optional(), serviceId: uuid.optional(), locationId: uuid.optional(), from: isoDate.optional(), to: isoDate.optional(), unassigned: z.string().optional() });
+const query = listQuery.extend({ status: csvList, paymentStatus: z.string().optional(), providerId: uuid.optional(), customerId: uuid.optional(), serviceId: uuid.optional(), locationId: uuid.optional(), from: isoDate.optional(), to: isoDate.optional(), kind: z.enum(['visit', 'delivery']).optional(), unassigned: z.string().optional() });
 const from = 'FROM bookings b JOIN customers c ON c.id = b.customer_id LEFT JOIN providers p ON p.id = b.provider_id';
-const listSelect = `SELECT b.id, b.code, b.status, b.payment_status, b.scheduled_date, b.start_time, b.end_time, b.price, b.discount, b.total, b.created_at, b.source, b.customer_id, c.full_name customer_name, c.phone customer_phone, b.provider_id, p.full_name provider_name, p.photo_url provider_photo, b.service_id, ${jobNameOf()} service_name, (SELECT string_agg(${nameOf('service', 'i.service_id')} || ' ' || i.quantity::float8 || ' ' || i.unit, ', ' ORDER BY i.position) FROM booking_items i WHERE i.booking_id = b.id) items_text, b.quantity, b.unit, ${placeOf('b.location_id')} place`;
+const listSelect = `SELECT b.id, b.code, b.status, b.payment_status, b.scheduled_date, b.start_time, b.end_time, b.price, b.discount, b.total, b.created_at, b.source, b.customer_id, c.full_name customer_name, c.phone customer_phone, b.provider_id, p.full_name provider_name, p.photo_url provider_photo, b.service_id, ${jobNameOf()} service_name, (SELECT string_agg(${nameOf('service', 'i.service_id')} || ' ' || i.quantity::float8 || ' ' || i.unit, ', ' ORDER BY i.position) FROM booking_items i WHERE i.booking_id = b.id) items_text, b.quantity, b.unit, ${DELIVERY} delivery, ${placeOf('b.location_id')} place`;
 const filters = (q: z.infer<typeof query>) => new Where().search(q.search, 'b.code', 'c.full_name', 'c.phone', 'p.full_name', nameOf('service', 'b.service_id'))
   .when(q.status?.length, 'b.status = ANY(?)', q.status).when(q.paymentStatus, 'b.payment_status = ?', q.paymentStatus).when(q.providerId, 'b.provider_id = ?', q.providerId).when(q.customerId, 'b.customer_id = ?', q.customerId)
   .when(q.serviceId, 'EXISTS (SELECT 1 FROM booking_lines n WHERE n.booking_id = b.id AND n.service_id = ?)', q.serviceId).when(q.from, 'b.scheduled_date >= ?', q.from).when(q.to, 'b.scheduled_date <= ?', q.to)
-  .when(q.unassigned === 'true', `b.provider_id IS NULL AND b.status NOT IN ('cancelled','rejected')`)
+  .when(q.kind, `${DELIVERY} = ?`, q.kind === 'delivery').when(q.unassigned === 'true', `b.provider_id IS NULL AND b.status NOT IN ('cancelled','rejected')`)
   .when(q.locationId, 'EXISTS (SELECT 1 FROM locations l WHERE l.id = b.location_id AND l.path @> ARRAY[?::uuid])', q.locationId);
 const sorts = { code: 'b.code', scheduled: 'b.scheduled_date + b.start_time', createdAt: 'b.created_at', price: 'b.total', status: 'b.status', customer: 'c.full_name' };
 
 export async function bookingDetail(id: string, db?: Db) {
-  const b = await one(`SELECT b.*, ${placeOf('b.location_id')} place, pr.name promotion_name, cp.code coupon_code,
+  const b = await one(`SELECT b.*, ${DELIVERY} delivery, ${placeOf('b.location_id')} place, pr.name promotion_name, cp.code coupon_code,
     jsonb_build_object('id', c.id, 'full_name', c.full_name, 'phone', c.phone, 'email', c.email, 'status', c.status) customer,
     CASE WHEN p.id IS NOT NULL THEN jsonb_build_object('id', p.id, 'full_name', p.full_name, 'phone', p.phone, 'photo_url', p.photo_url, 'rating_avg', p.rating_avg, 'rating_count', p.rating_count) END provider,
     jsonb_build_object('id', s.id, 'name', ${nameOf('service', 's.id')}, 'thumbnail_url', s.thumbnail_url, 'service_type', s.service_type, 'icon', k.icon, 'category_name', ${nameOf('category', 's.category_id')}, 'pricing_model', pc.model) service, ${itemsIn(`'en'`)} items,
@@ -58,7 +58,7 @@ route('get', '/admin/bookings/export', { tag, summary: 'Export filtered bookings
   const w = filters(q);
   const data = await rows(`${listSelect} ${from} ${w.sql} ${orderBy(q.sort, sorts, 'b.created_at DESC, b.id')} LIMIT 50000`, w.values);
   await audit(user, 'export', 'booking', null, `Exported ${data.length} bookings`);
-  sendCsv(res, 'bookings', [['Booking', 'code'], ['Customer', 'customer_name'], ['Phone', 'customer_phone'], ['Service', 'service_name'], ['Quantity', 'quantity'], ['Unit', 'unit'], ['Items', 'items_text'], ['Provider', 'provider_name'], ['Date', 'scheduled_date'], ['Time', 'start_time'], ['Place', 'place'], ['Price', 'price'], ['Discount', 'discount'], ['Total', 'total'], ['Payment', 'payment_status'], ['Status', 'status'], ['Created', 'created_at']], data);
+  sendCsv(res, 'bookings', [['Booking', 'code'], ['Delivery', 'delivery'], ['Customer', 'customer_name'], ['Phone', 'customer_phone'], ['Service', 'service_name'], ['Quantity', 'quantity'], ['Unit', 'unit'], ['Items', 'items_text'], ['Provider', 'provider_name'], ['Date', 'scheduled_date'], ['Time', 'start_time'], ['Place', 'place'], ['Price', 'price'], ['Discount', 'discount'], ['Total', 'total'], ['Payment', 'payment_status'], ['Status', 'status'], ['Created', 'created_at']], data);
 });
 const create = z.object({ customerId: uuid, serviceId: uuid, scheduledDate: isoDate, startTime: time, hours: z.number().min(0.5).max(24).nullish(), quantity: z.number().positive().max(10_000).nullish(), answers, locationId: uuid.nullish(), address: optText(300), customerNotes: optText(1000), couponCode: z.string().trim().max(20).nullish(), price: z.number().min(0).max(10_000_000).nullish() });
 route('post', '/admin/bookings', { tag, summary: 'Create a booking for a customer, for example by phone', auth: 'admin', perm: 'bookings.manage', body: create }, ({ body: b, user }) => tx(async (db) => {

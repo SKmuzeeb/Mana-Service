@@ -8,13 +8,14 @@ import { Field, Input, Textarea } from '@/components/ui/fields';
 import { Dialog, useConfirm } from '@/components/ui/overlays';
 import { api, ApiError } from '@/lib/api';
 import { useAction, useGet } from '@/lib/hooks';
-import { useI18n, useT } from '@/lib/i18n';
+import { spoken, useI18n, useT } from '@/lib/i18n';
 import { clock, cn, dateTime, inr, label, phoneText, weekdayDate } from '@/lib/utils';
 import { Messages } from '@/public/messages';
 import { PayNow } from '~/components/pay';
 import { Items } from '@/components/items';
 import { quantity } from '@/lib/units';
 import { basket } from '~/lib/basket';
+import { useWaiting } from '~/components/mix';
 import { When } from '~/components/when';
 import { useConfig, useTitle } from '~/lib/site';
 import type { BookingDetail, Service } from '~/lib/types';
@@ -28,10 +29,11 @@ const STEPS = ['requested', 'confirmed', 'provider_assigned', 'in_progress', 'co
 /** A code that the customer reads out to the professional. */
 const Code = ({ title, code, children }: { title: string; code: string; children: string }) => <section className="on-navy relative overflow-hidden rounded-panel bg-gradient-to-br from-brand to-[#2b3d63] p-5 sm:p-6"><span aria-hidden className="absolute -right-12 -top-16 size-48 rounded-full border border-gold-bright/30" /><h2 className="flex items-center gap-2 text-lg font-semibold text-gold"><ShieldCheck className="size-5" />{title}</h2><p aria-label={code.split('').join(' ')} className="tnum mt-4 flex gap-2.5">{code.split('').map((x, i) => <span key={i} className="grid h-14 w-12 place-items-center rounded-xl border border-gold-bright/50 bg-white/10 text-[28px] font-semibold">{x}</span>)}</p><p className="mt-4 max-w-[52ch] text-sm text-white/80">{children}</p></section>;
 export default function BookingPage() {
-  const { id } = useParams(), go = useNavigate(), { t, lang } = useI18n(), ask = useConfirm(), c = useConfig(), [params, setParams] = useSearchParams();
+  const { id } = useParams(), go = useNavigate(), held = useWaiting(), { t: say, lang } = useI18n(), ask = useConfirm(), c = useConfig(), [params, setParams] = useSearchParams();
   const { data: b, error, refetch } = useQuery({ queryKey: ['/customer/bookings', id, lang], queryFn: () => api.get<BookingDetail>(`/customer/bookings/${id}?lang=${lang}`), refetchInterval: (q) => (['requested', 'pending_confirmation', 'confirmed'].includes(q.state.data?.status ?? '') ? 5000 : q.state.data?.status === 'in_progress' ? 10_000 : 30_000) });
+  const t = spoken(say, 'customer', b?.delivery);
   const [moving, setMoving] = useState(false), [problem, setProblem] = useState(false);
-  const cancel = useAction((reason: string) => api.post(`/customer/bookings/${id}/cancel`, { reason }), { success: 'Booking cancelled' });
+  const cancel = useAction((reason: string) => api.post(`/customer/bookings/${id}/cancel`, { reason }), { success: b?.delivery ? 'Order cancelled' : 'Booking cancelled' });
   useTitle(b?.code);
   if (error && !b) return <div className="wrap py-10">{error instanceof ApiError && error.status < 500 && error.status > 0 ? <Empty icon={<SearchX />} title={t('We could not find this booking')} action={<Button asChild variant="outline"><Link to="/bookings">{t('My bookings')}</Link></Button>}>{t('It may belong to a different account.')}</Empty> : <ErrorState error={error} retry={() => refetch()} />}</div>;
   if (!b) return <div className="wrap py-10"><DetailSkeleton /></div>;
@@ -43,10 +45,11 @@ export default function BookingPage() {
       : b.status === 'provider_assigned' && b.provider ? <div role="status" className="mt-4 flex items-start gap-3 rounded-panel bg-brand-soft p-5 text-brand-deep"><PartyPopper className="mt-0.5 size-6 shrink-0 text-brand" /><div><p className="text-lg font-semibold">{b.onWayAt ? t('{name} is on the way', { name: b.provider.name }) : t(b.needsCodes ? 'Hurray! {name} accepted your booking' : '{name} will do this job.', { name: b.provider.name })}</p><p className="mt-0.5 text-sm">{t('We are coming on {when}.', { when: `${weekdayDate(b.scheduledDate)}, ${clock(b.startTime)}` })}</p></div></div>
       : b.calling && <div role="status" className="mt-4 flex items-center gap-4 rounded-panel border border-brand/40 p-5"><span className="relative grid size-11 shrink-0 place-items-center"><span className="absolute inset-0 rounded-full bg-brand/20 motion-safe:animate-ping" /><span className="relative grid size-11 place-items-center rounded-full bg-brand text-white"><BellRing className="size-5" /></span></span><div><p className="text-lg font-semibold">{t('Calling people near you')}</p><p className="mt-0.5 text-sm text-muted">{t('We tell you as soon as someone accepts. You can close this page.')}</p></div></div>}
     {!b.advanceWaiting && params.get('new') && !b.calling && ['requested', 'confirmed'].includes(b.status) && <div role="status" className="mt-4 flex items-start gap-3 rounded-panel bg-brand-soft p-4 text-sm text-brand-deep"><CircleCheck className="mt-0.5 size-5 shrink-0 text-brand" /><p className="flex-1"><span className="font-semibold">{t(b.status === 'requested' ? 'Your request is in.' : 'You are booked.')}</span> {t('Your booking number is {code}. You can follow it on this page.', { code: b.code })}</p><button type="button" className="font-medium hover:underline" onClick={() => setParams({}, { replace: true })}>{t('Close')}</button></div>}
-    <div className="mt-4 flex flex-wrap items-start justify-between gap-4"><div><h1 className="text-[26px] font-semibold leading-tight tracking-tight md:text-[30px]">{b.serviceName}</h1><p className="mt-2 flex flex-wrap items-center gap-3 text-sm text-muted"><Status value={b.status} /><span className="tnum">{b.code}</span></p></div>
+    {(params.get('new') || params.get('pay')) && held[0] && <div className="mt-4 flex flex-wrap items-center gap-3 rounded-panel border border-sand-line bg-sand p-4 text-sm text-gold-ink"><p className="min-w-0 flex-1"><b className="block font-semibold">{t('Your basket still has {name}', { name: held.map((x) => x.name).join(', ') })}</b>{t('It was on hold. Order it when you are ready.')}</p><Button variant="outline" onClick={() => go('/basket')}>{t('See basket')}</Button></div>}
+    <div className="mt-4 flex flex-wrap items-start justify-between gap-4"><div><h1 className="text-[26px] font-semibold leading-tight tracking-tight md:text-[30px]">{b.serviceName}</h1><p className="mt-2 flex flex-wrap items-center gap-3 text-sm text-muted"><Status value={b.status} delivery={b.delivery && 'customer'} /><span className="tnum">{b.code}</span></p></div>
       <div className="flex flex-wrap gap-2">{b.canReschedule && b.service.published && <Button variant="outline" onClick={() => setMoving(true)}>{t('Change time')}</Button>}
         {b.canCancel && <Button variant="dangerOutline" onClick={() => ask({ title: t('Cancel this booking?'), body: b.cancelFee > 0 ? t('It is close to the visit, so a late cancellation fee of {fee} applies.', { fee: inr(b.cancelFee) }) : t('There is no fee for cancelling now.'), confirm: t('Cancel booking'), keep: t('Keep booking'), danger: true, reason: { label: t('Why are you cancelling?'), required: true }, run: (r) => cancel.mutateAsync(r) })}>{t('Cancel booking')}</Button>}
-        {b.service.published && ['completed', 'cancelled', 'rejected'].includes(b.status) && <Button asChild variant="outline"><Link to={`/book/${b.service.slug}`}>{t('Book again')}</Link></Button>}</div></div>
+        {!b.items?.length && b.service.published && ['completed', 'cancelled', 'rejected'].includes(b.status) && <Button asChild variant="outline"><Link to={`/book/${b.service.slug}`}>{t('Book again')}</Link></Button>}</div></div>
     <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]"><div className="min-w-0 space-y-6">
       {b.startCode && b.contactName && <p className="rounded-panel border border-sand-line bg-sand p-4 text-sm text-gold-ink">{t('Send this code to {name}, who will meet the person at the door.', { name: b.contactName })}</p>}
       {b.startCode && <Code title={t('Your start code')} code={b.startCode}>{t('When {name} is at your door, tell them this code. The work can start only with it.', { name: b.provider?.name ?? t('Our professional') })}</Code>}
@@ -68,8 +71,8 @@ export default function BookingPage() {
 function Move({ b, close }: { b: BookingDetail; close: () => void }) {
   const { t, lang } = useI18n(), [date, setDate] = useState(''), [time, setTime] = useState(''), [err, setErr] = useState('');
   const slugs = b.items && b.items.length > 1 ? b.items.map((x) => x.slug).join(',') : '', { data: s, error, refetch } = useGet<Pick<Service, 'rules' | 'availability'>>(slugs ? `/public/basket?slugs=${slugs}&lang=${lang}` : `/public/services/${b.service.slug}?lang=${lang}`);
-  const save = useAction(() => api.post(`/customer/bookings/${b.id}/reschedule`, { scheduledDate: date, startTime: time }), { success: 'Visit moved', onSuccess: close, onError: (e) => { const m = Object.values(e.fields)[0]; if (m) setErr(m); return !!m; } });
-  return <Dialog open onClose={close} title={t('Change time')} description={t('Now: {when}', { when: `${weekdayDate(b.scheduledDate)}, ${clock(b.startTime)}` })} className="max-w-2xl" footer={<><Button variant="outline" onClick={close}>{t('Keep current time')}</Button><Button disabled={!time} loading={save.isPending} onClick={() => save.mutate()}>{t('Move visit')}</Button></>}>
+  const save = useAction(() => api.post(`/customer/bookings/${b.id}/reschedule`, { scheduledDate: date, startTime: time }), { success: b.delivery ? 'Time changed' : 'Visit moved', onSuccess: close, onError: (e) => { const m = Object.values(e.fields)[0]; if (m) setErr(m); return !!m; } });
+  return <Dialog open onClose={close} title={t('Change time')} description={t('Now: {when}', { when: `${weekdayDate(b.scheduledDate)}, ${clock(b.startTime)}` })} className="max-w-2xl" footer={<><Button variant="outline" onClick={close}>{t('Keep current time')}</Button><Button disabled={!time} loading={save.isPending} onClick={() => save.mutate()}>{t(b.delivery ? 'Change time' : 'Move visit')}</Button></>}>
     {error ? <ErrorState error={error} retry={() => refetch()} /> : !s ? <DetailSkeleton /> : <When slug={slugs || b.service.slug} availability={s.availability} rules={s.rules} date={date} time={time} timeError={err} onChange={(d, x) => { setDate(d); setTime(x); setErr(''); }} />}</Dialog>;
 }
 const KINDS = [['provider', 'The professional'], ['quality', 'Quality of the work'], ['payment', 'Payment'], ['app', 'The app'], ['other', 'Something else']] as const;

@@ -944,7 +944,7 @@ describe('group services', () => {
     const offer = ok(await root.post('/admin/promotions', { name: 'Ghee days', type: 'service_offer', discountType: 'percent', discountValue: 10, startsAt: day(-1), endsAt: day(5), allServices: false, serviceIds: [ghee.id] }), 201);
     expect(ok(await buyer.post('/customer/quote', { items })).discount).toBe(60); expect(ok(await buyer.post('/customer/quote', { items: items.slice(0, 2) })).discount).toBe(0);
     const id = ok(await order(), 201).id; expect(ok(await order(), 201).id).toBe(id); // tapped twice
-    expect(ok(await buyer.get(`/customer/bookings/${id}`))).toMatchObject({ serviceName: 'Cow milk +2', quantity: null, price: 778, total: 718, items: [{ name: 'Cow milk', quantity: 2, unit: 'litre', price: 128, slug: cow.slug, groupId: milk.id }, { name: 'Curd', quantity: 0.5 }, { name: 'Ghee' }] });
+    expect(ok(await buyer.get(`/customer/bookings/${id}`))).toMatchObject({ serviceName: 'Cow milk +2', delivery: true, quantity: null, price: 778, total: 718, items: [{ name: 'Cow milk', quantity: 2, unit: 'litre', price: 128, slug: cow.slug, groupId: milk.id }, { name: 'Curd', quantity: 0.5 }, { name: 'Ghee' }] });
     expect(Number((await one('SELECT commission_value v FROM bookings WHERE id = $1', [id]))!.v)).toBe(12.29); // 20% of 178 and 10% of 600
     ok(await root.post(`/admin/bookings/${id}/price`, { price: 1556 })); expect(ok(await root.get(`/admin/bookings/${id}`))).toMatchObject({ discount: 120, items: [{ name: 'Cow milk' }, {}, {}] }); ok(await root.post(`/admin/bookings/${id}/price`, { price: 778 }));
     // Only someone who sells all of it can bring it.
@@ -956,6 +956,8 @@ describe('group services', () => {
     ok(await root.post(`/admin/bookings/${id}/status`, { status: 'in_progress' })); ok(await root.post(`/admin/bookings/${id}/payments`, { kind: 'payment', amount: 718, method: 'upi' }), 201); ok(await root.post(`/admin/bookings/${id}/status`, { status: 'completed' }));
     const bill = ok(await buyer.get(`/public/bills/${(await one('SELECT token FROM bills WHERE booking_id = $1', [id]))!.token}`));
     expect(bill).toMatchObject({ price: 778, discount: 60, service: 'Cow milk • 2 litre, Curd • 500 gram, Ghee • 1 kg', items: [{ name: 'Cow milk • 2 litre', price: 128 }, { name: 'Curd • 500 gram', price: 50 }, { name: 'Ghee • 1 kg', price: 600 }] });
+    const told = (ok(await buyer.get('/customer/notifications')) as any[]).map((n) => n.title); expect(told).toContain('Your order is delivered'); expect(told).not.toContain('Your job is done');
+    const some = async (kind: string) => (ok(await root.get(`/admin/bookings?kind=${kind}&pageSize=100`)) as any[]); expect((await some('delivery')).some((b) => b.id === id)).toBe(true); expect((await some('visit')).every((b) => !b.delivery)).toBe(true);
     ok(await root.get(`/admin/reports/services?from=${day(-5)}&to=${day(9)}`)); await one('DELETE FROM promotions WHERE id = $1 RETURNING 1', [offer.id]);
     ok(await root.put(`/admin/providers/${sellerId}/services`, { serviceIds: [cow.id] }));
   });

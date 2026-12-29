@@ -5,7 +5,7 @@ import { insert, one, rows, update, type Db, type Row } from '../db.ts';
 import { AppError, conflict, invalid, notFound } from '../errors.ts';
 import { notifyProfile, notifyTeam, tellCustomer } from './activity.ts';
 import { issueBill } from './bills.ts';
-import { checkAnswers, checkQuantity, type answers } from './groups.ts';
+import { checkAnswers, checkQuantity, isDelivery, type answers } from './groups.ts';
 import { jobNameOf, nameOf } from './i18n.ts';
 import { settle } from './wallet.ts';
 
@@ -179,7 +179,7 @@ export async function createBooking(db: Db, n: NewBooking, actor: Actor) {
   }, db);
   for (const [i, x] of list.entries()) if (x.quantity != null) await insert('booking_items', { bookingId: b.id, position: i + 1, serviceId: x.serviceId, quantity: x.quantity, unit: x.s.pricing.unit, price: many ? x.price : price, details: JSON.stringify(x.details) }, db);
   await history(db, b.id, actor, 'created', null, status, offer?.discount ? `${offer.name}: ₹${offer.discount} off` : '');
-  if (!advance) await notifyTeam('bookings.manage', { type: 'booking', title: `New booking ${b.code}`, body: `${c.full_name} booked ${first.s.name}${many ? ` +${list.length - 1}` : ''}`, link: `/bookings/${b.id}` }, db, actor.type === 'admin' ? actor.id! : undefined);
+  if (!advance) await notifyTeam('bookings.manage', { type: 'booking', title: `New ${isDelivery(b) ? 'order' : 'booking'} ${b.code}`, body: `${c.full_name} ${isDelivery(b) ? 'ordered' : 'booked'} ${first.s.name}${many ? ` +${list.length - 1}` : ''}`, link: `/bookings/${b.id}` }, db, actor.type === 'admin' ? actor.id! : undefined);
   return b;
 }
 
@@ -200,7 +200,7 @@ export async function setBookingStatus(db: Db, id: string, to: BookingStatus, ac
     await tellCustomer(b, left <= 0 ? 'underway' : b.needs_codes ? 'started' : 'startedpay', { amount: `₹${left}` }, db);
     await giveFinishCode(db, id);
   }
-  else await notifyProfile('customers', b.customer_id, { type: 'booking', title: `Booking ${b.code} is ${label(to)}`, body: note, link: id }, db);
+  else await notifyProfile('customers', b.customer_id, { type: 'booking', title: isDelivery(b) ? `Order ${b.code} is ${label(to)}` : `Booking ${b.code} is ${label(to)}`, body: note, link: id }, db);
   if (to === 'rejected') await askRefund(db, b, 0);
   if (from === 'provider_assigned' && to === 'confirmed') {
     await callOthers(db, id, b.provider_id);
@@ -225,14 +225,14 @@ async function cancelBooking(db: Db, b: Row, actor: Actor, reason: string) {
   const s = together(await servicesOf(b.id, db));
   let fee = 0;
   if (actor.type === 'customer') {
-    if (b.status === 'in_progress') throw conflict('Work has started, so this booking can no longer be cancelled in the app');
+    if (b.status === 'in_progress') throw conflict(isDelivery(b) ? 'Your order has reached you, so it can no longer be cancelled in the app' : 'Work has started, so this booking can no longer be cancelled in the app');
     if (!s.cancellation_allowed) throw conflict('This service cannot be cancelled in the app. Please contact support');
     if (['confirmed', 'provider_assigned'].includes(b.status) && hoursUntil(b.scheduled_date, b.start_time) < s.cancellation_window_hours) fee = Math.round((b.total ?? 0) * s.cancellation_fee_percent) / 100;
   }
   await update('bookings', b.id, { status: 'cancelled', cancelReason: reason, cancelledBy: actor.type === 'system' ? 'admin' : actor.type, cancellationFee: fee, advanceWaiting: false, startCode: null, finishCode: null }, db);
   await history(db, b.id, actor, 'status_changed', b.status, 'cancelled', reason + (fee ? ` (late cancellation fee ₹${fee})` : ''));
   await askRefund(db, b, fee);
-  const n = { type: 'booking', title: `Booking ${b.code} was cancelled`, body: reason, link: b.id };
+  const n = { type: 'booking', title: `${isDelivery(b) ? 'Order' : 'Booking'} ${b.code} was cancelled`, body: reason, link: b.id };
   if (actor.type !== 'customer') await notifyProfile('customers', b.customer_id, n, db);
   if (actor.type !== 'provider') await notifyProfile('providers', b.provider_id, n, db);
   if (actor.type !== 'admin') await notifyTeam('bookings.manage', { ...n, link: `/bookings/${b.id}` }, db);
@@ -279,7 +279,7 @@ export async function assignProvider(db: Db, id: string, providerId: string, act
   }
   await update('bookings', id, { providerId, status: 'provider_assigned', advanceWaiting: false, rings: true, needsCodes: actor.type === 'provider' }, db);
   await history(db, id, actor, 'provider_assigned', b.status, 'provider_assigned', `${p.full_name}${p.warnings.length ? ` (${p.warnings.join(', ').toLowerCase()})` : ''}`);
-  if (actor.type !== 'provider') await notifyProfile('providers', providerId, { type: 'booking', title: `New job: ${b.code}`, body: `${b.scheduled_date} at ${b.start_time}`, link: id }, db);
+  if (actor.type !== 'provider') await notifyProfile('providers', providerId, { type: 'booking', title: `New ${isDelivery(b) ? 'delivery' : 'job'}: ${b.code}`, body: `${b.scheduled_date} at ${b.start_time}`, link: id }, db);
   await notifyProfile('providers', b.provider_id, { type: 'booking', title: `You are no longer assigned to ${b.code}`, link: id }, db);
   await tellCustomer(b, 'accepted', { name: p.full_name }, db);
   if (actor.type === 'provider') await giveStartCode(db, b, p.full_name); else await update('bookings', id, { startCode: null }, db);
@@ -345,7 +345,7 @@ async function giveFinishCode(db: Db, id: string) {
   await update('bookings', id, { finishCode: pin, finishTries: 0, finishLockedUntil: null }, db);
   if (!pin) return;
   await tellCustomer(b, 'code', { pin }, db);
-  await notifyProfile('providers', b.provider_id, { type: 'booking', title: `${b.code} is paid`, body: 'When the work is done, ask the customer for the 4-digit code in their app and finish the job.', link: id }, db);
+  await notifyProfile('providers', b.provider_id, { type: 'booking', title: `${b.code} is paid`, body: isDelivery(b) ? 'Give them everything, then ask the customer for the 4-digit code in their app and mark it as delivered.' : 'When the work is done, ask the customer for the 4-digit code in their app and finish the job.', link: id }, db);
 }
 /** The customer reads this code to the provider at the door. Someone else's old code stops working. Customers without an account have nowhere to see it, so they get none. */
 async function giveStartCode(db: Db, b: Row, name: string) {
@@ -404,7 +404,7 @@ async function advancePaid(db: Db, b: Row) {
   const now = b.status === 'requested' && together(await servicesOf(b.id, db)).confirmation_type === 'instant';
   await update('bookings', b.id, { advanceWaiting: false, rings: true, ringNextAt: new Date(), status: now ? 'confirmed' : undefined }, db);
   if (now) await history(db, b.id, { id: null, name: 'Homiwell', type: 'system' }, 'status_changed', b.status, 'confirmed', 'Advance paid');
-  await notifyTeam('bookings.manage', { type: 'booking', title: `New booking ${b.code}`, body: `${x.full_name} booked ${x.name}`, link: `/bookings/${b.id}` }, db);
+  await notifyTeam('bookings.manage', { type: 'booking', title: `New ${isDelivery(b) ? 'order' : 'booking'} ${b.code}`, body: `${x.full_name} ${isDelivery(b) ? 'ordered' : 'booked'} ${x.name}`, link: `/bookings/${b.id}` }, db);
 }
 /** Nobody waits for a booking whose advance never came. */
 export async function dropUnpaid(db: Db, id: string) {

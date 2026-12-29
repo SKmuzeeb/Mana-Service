@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowUp, CircleAlert, Star } from 'lucide-react';
 import { useId, type ComponentProps, type ReactNode } from 'react';
-import { useT } from '@/lib/i18n';
+import { spoken, useT } from '@/lib/i18n';
 import { cn, label } from '@/lib/utils';
 import { Button } from './button';
 
@@ -13,7 +13,7 @@ const STATUS: Record<string, Tone> = {
   unpaid: 'amber', partially_paid: 'amber', paid: 'green', refunded: 'gray', verified: 'green', not_submitted: 'gray', flagged: 'amber', hidden: 'gray', open: 'amber', resolved: 'green', live: 'green', scheduled: 'blue', ended: 'gray',
 };
 export const Badge = ({ tone = 'gray', children, className }: { tone?: Tone; children: ReactNode; className?: string }) => <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-2xs font-medium', TONES[tone], className)}>{children}</span>;
-export function Status({ value }: { value: string }) { const t = useT(); const tone = STATUS[value] ?? 'gray'; return <Badge tone={tone}><span className={cn('size-1.5 rounded-full', DOTS[tone])} />{t(label(value))}</Badge>; }
+export function Status({ value, delivery }: { value: string; delivery?: 'customer' | 'provider' | false }) { const t = spoken(useT(), delivery || 'customer', !!delivery); const tone = STATUS[value] ?? 'gray'; return <Badge tone={tone}><span className={cn('size-1.5 rounded-full', DOTS[tone])} />{t(label(value))}</Badge>; }
 
 const initials = (n: string) => n.split(/\s+/).slice(0, 2).map((w) => [...w][0]).join('').toUpperCase();
 export function Avatar({ name, src, size = 32 }: { name: string; src?: string | null; size?: number }) {

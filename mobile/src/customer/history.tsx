@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { ActivityIndicator, FlatList, RefreshControl, View } from 'react-native';
 import { date, inr } from '../lib/format';
 import { useEndless, useGet } from '../lib/hooks';
-import { useT } from '../lib/i18n';
+import { spoken, useT } from '../lib/i18n';
 import { useSession } from '../lib/session';
 import type { Booking, Ticket } from '../lib/types';
 import { useGo } from '../shared/nav';
@@ -25,9 +25,9 @@ export function History() {
   </View>;
 }
 function Past({ b }: { b: Booking }) {
-  const t = useT(), nav = useGo(), done = b.status === 'completed';
+  const t = spoken(useT(), 'customer', b.delivery), nav = useGo(), done = b.status === 'completed';
   return <Card label={`${b.serviceName}, ${date(b.scheduledDate)}`} onPress={() => nav.navigate('Booking', { id: b.id })}>
-    <View style={[row, { gap: 14 }]}><Photo src={b.service.thumbnailUrl} icon={b.service.icon} style={{ width: 64, height: 64 }} /><View style={{ flex: 1, gap: 3 }}><T s="lead" w="semi" numberOfLines={2}>{b.serviceName}</T><T s="small" color={C.soft}>{date(b.completedAt ?? b.scheduledDate)}</T><View style={[row, { justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, marginTop: 3 }]}><Status value={b.status} />{b.price != null && <T s="lead" w="bold" color={C.navy}>{inr(b.total)}</T>}</View></View></View>
+    <View style={[row, { gap: 14 }]}><Photo src={b.service.thumbnailUrl} icon={b.service.icon} style={{ width: 64, height: 64 }} /><View style={{ flex: 1, gap: 3 }}><T s="lead" w="semi" numberOfLines={2}>{b.serviceName}</T><T s="small" color={C.soft}>{date(b.completedAt ?? b.scheduledDate)}</T><View style={[row, { justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, marginTop: 3 }]}><Status value={b.status} delivery={b.delivery} />{b.price != null && <T s="lead" w="bold" color={C.navy}>{inr(b.total)}</T>}</View></View></View>
     {(done || !!b.providerName) && <><Line style={{ marginVertical: 12 }} /><View style={[row, { flexWrap: 'wrap', gap: 10 }]}>{b.providerName ? <><Avatar name={b.providerName} size={34} /><View style={{ flexGrow: 1, flexBasis: 130 }}><T s="tiny" color={C.soft}>{t(done ? 'Work done by' : 'Was assigned to')}</T><T w="semi" numberOfLines={1}>{b.providerName}</T></View></> : <T s="small" color={C.soft} style={{ flex: 1 }}>{t('Done by our team')}</T>}
       {done && (b.rating ? <Stars value={b.rating} size={16} /> : <Badge tone="amber">{t('Rate this work')}</Badge>)}</View></>}
   </Card>;

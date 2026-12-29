@@ -1,6 +1,6 @@
 import { CalendarClock, Check, Clock, MapPin, Phone, RotateCcw, SearchX } from 'lucide-react';
 import { useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import { Thumb } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { DetailSkeleton, Empty, ErrorState, Rating, Stars } from '@/components/ui/display';
@@ -9,15 +9,16 @@ import { useGet } from '@/lib/hooks';
 import { useI18n } from '@/lib/i18n';
 import { clock, date, price } from '@/lib/utils';
 import { duration, useConfig, useTitle, useWhere } from '~/lib/site';
+import { VisitFirst } from '~/components/mix';
 import { Step } from '~/components/basket';
-import { inBasket } from '~/lib/basket';
+import { inBasket, useBaskets } from '~/lib/basket';
 import type { Service } from '~/lib/types';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 export default function ServicePage() {
   const { slug } = useParams(), { t, lang } = useI18n(), where = useWhere(), c = useConfig();
   const { data: s, error, refetch } = useGet<Service>(`/public/services/${slug}?lang=${lang}`);
-  const [shot, setShot] = useState(0);
+  const [shot, setShot] = useState(0), [hold, setHold] = useState(false), filled = useBaskets(), go = useNavigate();
   useTitle(s?.seoTitle || s?.name);
   if (error) return <div className="wrap py-10">{error instanceof ApiError && error.status === 404 ? <Empty icon={<SearchX />} title={t('This service is not available')} action={<Button asChild variant="outline"><Link to="/services">{t('See all services')}</Link></Button>}>{t('It may have been removed or renamed.')}</Empty> : <ErrorState error={error} retry={() => refetch()} />}</div>;
   if (!s) return <div className="wrap py-10"><DetailSkeleton /></div>;
@@ -28,9 +29,9 @@ export default function ServicePage() {
     !r.cancellationAllowed ? t('To cancel, please contact us.') : r.cancellationFeePercent > 0 ? t('Cancel free up to {h} hours before a confirmed visit. After that the fee is {p}% of the price.', { h: r.cancellationWindowHours, p: r.cancellationFeePercent }) : t('Cancel free at any time before work starts.'),
     s.confirmationType === 'instant' ? t('Confirmed as soon as you book.') : t('We confirm each booking ourselves, then assign someone.'),
   ];
-  const book = inBasket(s) ? <Step s={s} wide /> : s.onlineBooking ? <Button asChild size="lg" className="w-full"><Link to={`/book/${s.slug}`}>{t(s.kind === 'goods' ? 'Order now' : 'Book this service')}</Link></Button>
+  const book = inBasket(s) ? <Step s={s} wide /> : s.onlineBooking ? <Button size="lg" className="w-full" onClick={() => (Object.keys(filled).length ? setHold(true) : go(`/book/${s.slug}`))}>{t(s.kind === 'goods' ? 'Order now' : 'Book this service')}</Button>
     : c?.supportPhone ? <Button asChild size="lg" className="w-full"><a href={`tel:${c.supportPhone}`}><Phone />{t('Call to book')}</a></Button> : <p className="text-sm text-muted">{t('This service cannot be booked online yet.')}</p>;
-  return <div className="wrap pt-6">
+  return <div className="wrap pt-6">{hold && <VisitFirst onClose={() => setHold(false)} onBook={() => go(`/book/${s.slug}`)} />}
     <nav aria-label={t('You are here')} className="text-xs text-muted"><Link to="/services" className="hover:text-brand">{t('Services')}</Link> / <Link to={`/services?categoryId=${s.categoryId}`} className="hover:text-brand">{s.categoryName}</Link></nav>
     <div className="mt-5 grid gap-10 lg:grid-cols-[minmax(0,1fr)_340px]">
       <div>

@@ -1,5 +1,6 @@
 import type { AuthUser } from '../auth.ts';
 import { pool, type Db, type Row } from '../db.ts';
+import { isDelivery } from './groups.ts';
 
 export function audit(user: AuthUser | null, action: string, entityType: string, entityId: string | null, summary: string, changes?: Row, db: Db = pool, ip?: string) {
   return db.query('INSERT INTO audit_logs (actor_id, actor_name, action, entity_type, entity_id, summary, changes, ip) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
@@ -45,12 +46,25 @@ const NEWS = {
   done: { en: ['Your job is done', 'Thank you for choosing Homiwell. Tap to rate the work.'], te: ['మీ పని పూర్తయింది', 'హోమీవెల్‌లో బుక్ చేసినందుకు థ్యాంక్స్. రేటింగ్ ఇవ్వడానికి నొక్కండి.'], hi: ['आपका काम पूरा हो गया', 'होमीवेल चुनने के लिए धन्यवाद। रेटिंग देने के लिए टैप करें।'] },
   bill: { en: ['Your bill is ready', 'Bill {number} for {code}: {amount}, paid. Tap to see it.'], te: ['మీ బిల్లు రెడీ', '{code} కోసం బిల్లు {number}: {amount}, పేమెంట్ అయింది. చూడటానికి నొక్కండి.'], hi: ['आपका बिल तैयार है', '{code} का बिल {number}: {amount}, भुगतान हो गया। देखने के लिए टैप करें।'] },
 } as const;
+/** The same moments when something is brought to the door. */
+const DELIVERIES: Partial<Record<keyof typeof NEWS, Record<'en' | 'te' | 'hi', readonly [string, string]>>> = {
+  accepted: { en: ['Hurray! Your order is accepted', '{name} accepted your order {code} and will bring it.'], te: ['సూపర్! మీ ఆర్డర్ ఓకే అయింది', '{name} మీ ఆర్డర్ {code} తీసుకున్నారు, తెచ్చి ఇస్తారు.'], hi: ['हुर्रे! आपका ऑर्डर स्वीकार हो गया', '{name} ने आपका ऑर्डर {code} ले लिया है और लेकर आएंगे।'] },
+  startcode: { en: ['Your delivery code is {pin}', 'Tell {name} this code when they reach you with {code}.'], te: ['మీ డెలివరీ కోడ్ {pin}', '{code} ఆర్డర్‌తో {name} వచ్చాక ఈ కోడ్ చెప్పండి.'], hi: ['आपका डिलीवरी कोड {pin} है', '{code} लेकर {name} पहुंचें, तब यह कोड बताएं।'] },
+  unpaid: { en: ['Your order was not completed', 'We did not get the advance for {code}, so nobody was sent. You can order again any time.'], te: ['మీ ఆర్డర్ పూర్తి కాలేదు', '{code} అడ్వాన్స్ రాలేదు, అందుకే ఎవరినీ పంపలేదు. ఎప్పుడైనా మళ్లీ ఆర్డర్ చేయవచ్చు.'], hi: ['आपका ऑर्डर पूरा नहीं हुआ', '{code} का एडवांस नहीं मिला, इसलिए किसी को नहीं भेजा गया। आप कभी भी फिर ऑर्डर कर सकते हैं।'] },
+  started: { en: ['Your order is at your door', 'Please pay {amount} in the app. You then get a code to give when you have everything.'], te: ['మీ ఆర్డర్ వచ్చింది', 'యాప్‌లో {amount} పే చేయండి. తర్వాత ఒక కోడ్ వస్తుంది, అన్నీ చేతికి వచ్చాక అది చెప్పండి.'], hi: ['आपका ऑर्डर दरवाजे पर है', 'कृपया ऐप में {amount} का भुगतान करें। फिर एक कोड मिलेगा, जो सब कुछ मिलने पर देना है।'] },
+  startedpay: { en: ['Your order is at your door', 'Please pay {amount} in the app for {code}.'], te: ['మీ ఆర్డర్ వచ్చింది', '{code} కోసం యాప్‌లో {amount} పే చేయండి.'], hi: ['आपका ऑर्डर दरवाजे पर है', 'कृपया ऐप में {code} के लिए {amount} का भुगतान करें।'] },
+  underway: { en: ['Your order is at your door', '{code} has reached you.'], te: ['మీ ఆర్డర్ వచ్చింది', '{code} మీ దగ్గరికి వచ్చింది.'], hi: ['आपका ऑर्डर दरवाजे पर है', '{code} आप तक पहुंच गया है।'] },
+  code: { en: ['Your finish code is {pin}', 'Give it only when you have everything from {code}.'], te: ['మీ ఫినిష్ కోడ్ {pin}', '{code} ఆర్డర్‌లోని అన్నీ చేతికి వచ్చాకే ఈ కోడ్ చెప్పండి.'], hi: ['आपका समापन कोड {pin} है', '{code} का सब कुछ मिलने पर ही यह कोड दें।'] },
+  onway: { en: ['{name} is on the way with your order', '{code} comes at {time}. Keep your delivery code ready.'], te: ['{name} మీ ఆర్డర్‌తో బయలుదేరారు', '{code} {time}కి వస్తుంది. మీ డెలివరీ కోడ్ రెడీగా ఉంచండి.'], hi: ['{name} आपका ऑर्डर लेकर निकल गए हैं', '{code} {time} बजे आएगा। अपना डिलीवरी कोड तैयार रखें।'] },
+  soon: { en: ['Your delivery is at {time}', '{name} is bringing {code}.'], te: ['మీ డెలివరీ {time}కి ఉంది', '{name} {code} తెస్తున్నారు.'], hi: ['आपकी डिलीवरी {time} बजे है', '{name} {code} ला रहे हैं।'] },
+  done: { en: ['Your order is delivered', 'Thank you for choosing Homiwell. Tap to rate it.'], te: ['మీ ఆర్డర్ డెలివరీ అయింది', 'హోమీవెల్‌లో ఆర్డర్ చేసినందుకు థ్యాంక్స్. రేటింగ్ ఇవ్వడానికి నొక్కండి.'], hi: ['आपका ऑर्डर पहुंच गया', 'होमीवेल चुनने के लिए धन्यवाद। रेटिंग देने के लिए टैप करें।'] },
+};
 const JOBS = {
   soon: { en: ['Your job is at {time}', '{code} starts soon. Tap "I am on the way" when you leave.'], te: ['మీ పని {time}కి ఉంది', '{code} త్వరలో మొదలవుతుంది. బయలుదేరినప్పుడు "బయలుదేరాను" నొక్కండి.'], hi: ['आपका काम {time} बजे है', '{code} जल्द शुरू होगा। निकलते समय "मैं निकल गया" दबाएं।'] },
   late: { en: ['You have not started {code}', 'It was planned for {time}. Start the job, or call the customer if you are late.'], te: ['{code} పని ఇంకా మొదలుపెట్టలేదు', 'ఇది {time}కి ఉంది. పని మొదలుపెట్టండి, లేట్ అయితే కస్టమర్‌కి కాల్ చేయండి.'], hi: ['आपने {code} शुरू नहीं किया', 'यह {time} बजे था। काम शुरू करें, या देर हो तो ग्राहक को कॉल करें।'] },
 } as const;
 /** The moments a customer waits for, in their own language. */
-export const tellCustomer = (b: Row, what: keyof typeof NEWS, words: Record<string, string>, db: Db = pool) => tell('customers', b, b.customer_id, NEWS[what], words, db);
+export const tellCustomer = (b: Row, what: keyof typeof NEWS, words: Record<string, string>, db: Db = pool) => tell('customers', b, b.customer_id, (isDelivery(b) && DELIVERIES[what]) || NEWS[what], words, db);
 /** The same for the provider of a job. */
 export const tellProvider = (b: Row, what: keyof typeof JOBS, words: Record<string, string>, db: Db = pool) => tell('providers', b, b.provider_id, JOBS[what], words, db);
 async function tell(table: 'customers' | 'providers', b: Row, id: string | null, says: Record<'en' | 'te' | 'hi', readonly [string, string]>, words: Record<string, string>, db: Db) {

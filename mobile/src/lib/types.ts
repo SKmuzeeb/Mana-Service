@@ -12,7 +12,7 @@ export interface Ask { key: string; type: 'choice' | 'yesno' | 'number' | 'text'
 export interface Item { serviceId: string; slug: string; groupId: string; name: string; thumbnailUrl: string | null; icon: string; published: boolean; quantity: number; unit: string; price: number; details: { label: string; value: string }[] }
 /** Everything in a basket, with the rules and hours that all of it shares. */
 export interface InBasket extends Pick<Service, 'serviceType' | 'confirmationType' | 'requiredCustomerInfo' | 'rules' | 'availability'> { items: (Card & Pick<Service, 'fields'>)[] }
-interface Amount { items?: Item[]; quantity?: number | null; unit?: string | null; details?: { label: string; value: string }[] }
+interface Amount { /** Brought to the door. False for work that someone comes to do. */ delivery?: boolean; items?: Item[]; quantity?: number | null; unit?: string | null; details?: { label: string; value: string }[] }
 export interface Config { businessName: string; supportPhone: string; supportEmail: string; acceptNewProviders: boolean; googleClientId: string | null }
 export interface Message { id: string; senderType: string; senderName: string; body: string; createdAt: string }
 export interface Notice { id: string; type: string; title: string; body: string | null; link: string | null; readAt: string | null; createdAt: string }

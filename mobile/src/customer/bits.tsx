@@ -20,7 +20,7 @@ export function ServiceTile({ s, width }: { s: Service; width?: number }) {
 }
 /** `Sat, 28 Dec • 10:00 AM` */
 export const when = (b: { scheduledDate: string; startTime: string }) => `${weekdayDate(b.scheduledDate)} • ${clock(b.startTime)}`;
-export const State = ({ b }: { b: Booking }) => { const t = useT(); return b.advanceWaiting ? <Mark tone="orange">{t('Pay to book')}</Mark> : <Status value={b.status} />; };
+export const State = ({ b }: { b: Booking }) => { const t = useT(); return b.advanceWaiting ? <Mark tone="orange">{t('Pay to book')}</Mark> : <Status value={b.status} delivery={b.delivery} />; };
 export function BookingCard({ b }: { b: Booking }) {
   const nav = useGo(), t = useT();
   return <Card label={`${b.serviceName}, ${when(b)}`} onPress={() => nav.navigate('Booking', { id: b.id })} style={[row, { gap: 16 }]}><Photo src={b.service.thumbnailUrl} icon={b.service.icon} style={{ width: 80, height: 80 }} /><View style={{ flex: 1, gap: 4 }}><View style={[row, { justifyContent: 'space-between', gap: 4 }]}><State b={b} />{b.price != null && <T s="small" w="semi" color={C.navy}>{inr(b.total)}</T>}</View><T s="lead" w="semi" numberOfLines={2}>{b.serviceName}</T><T s="small" color={C.soft}>{[qty(b.quantity, b.unit, t), when(b)].filter(Boolean).join(' • ')}</T></View></Card>;

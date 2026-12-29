@@ -8,7 +8,7 @@ import { Field, Input } from '@/components/ui/fields';
 import { Dialog, useConfirm } from '@/components/ui/overlays';
 import { api, ApiError } from '@/lib/api';
 import { useAction } from '@/lib/hooks';
-import { useI18n } from '@/lib/i18n';
+import { spoken, useI18n } from '@/lib/i18n';
 import { clock, dateTime, inr, phoneText, today, weekdayDate } from '@/lib/utils';
 import { Messages } from '@/public/messages';
 import { useTitle } from '@/public/shell';
@@ -20,8 +20,9 @@ import { useMe } from '~/lib/me';
 import type { JobDetail } from '~/lib/types';
 
 export default function JobPage() {
-  const { id } = useParams(), { t, lang } = useI18n(), ask = useConfirm(), go = useNavigate(), me = useMe();
+  const { id } = useParams(), { t: say, lang } = useI18n(), ask = useConfirm(), go = useNavigate(), me = useMe();
   const { data: j, error, refetch } = useQuery({ queryKey: ['/provider/bookings', id, lang], queryFn: () => api.get<JobDetail>(`/provider/bookings/${id}?lang=${lang}`), refetchInterval: 10_000 });
+  const t = spoken(say, 'provider', j?.delivery);
   const [entry, setEntry] = useState<string | null>(null), start = useAction((c: string | undefined) => api.post(`/provider/bookings/${id}/start`, c ? { code: c } : {}), { success: 'Job started', onSuccess: () => setEntry(null), onError: (e) => { if (entry === null) return false; setWrong(e.fields.code ?? e.message); return true; } }), [code, setCode] = useState<string | null>(null), [wrong, setWrong] = useState('');
   const finish = useAction(() => api.post(`/provider/bookings/${id}/complete`, { code }), { success: 'Job done. Thank you.', onSuccess: () => setCode(null), onError: (e) => { if (code === null) return false; setWrong(e.fields.code ?? e.message); return true; } });
   const leave = useAction(() => api.post(`/provider/bookings/${id}/on-way`), { success: 'We told the customer that you are coming' });
@@ -39,7 +40,7 @@ export default function JobPage() {
     : j.price == null ? null : <p role="status" className="rounded-panel border border-sand-line bg-sand p-4 text-sm"><b className="block font-semibold">{t('Customer pays')}: {inr(Math.max(0, (j.total ?? 0) - j.paid))}</b>{t('Waiting for the customer to pay in their app. This page updates by itself.')}</p>;
   const noPrice = open && j.price == null && <p className="text-sm text-warn">{t('Our office must set the final price before the customer can pay. Send them a message below.')}</p>;
   return <div className="wrap max-w-[1000px] pt-6"><Link to="/" className="text-sm text-muted hover:text-brand">← {t('Your jobs')}</Link><AccountNotice me={me} />
-    <h1 className="mt-4 text-[26px] font-semibold leading-tight tracking-tight md:text-[30px]">{j.serviceName}</h1><p className="mt-2 flex flex-wrap items-center gap-3 text-sm text-muted"><JobStatus value={j.status} /><span className="tnum">{j.code}</span></p>
+    <h1 className="mt-4 text-[26px] font-semibold leading-tight tracking-tight md:text-[30px]">{j.serviceName}</h1><p className="mt-2 flex flex-wrap items-center gap-3 text-sm text-muted"><JobStatus value={j.status} delivery={j.delivery} /><span className="tnum">{j.code}</span></p>
     <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]"><div className="min-w-0 space-y-6">
       <section className="rounded-panel border p-5 sm:p-6"><p className="tnum text-lg font-semibold">{weekdayDate(j.scheduledDate)}</p><p className="tnum text-base">{clock(j.startTime)} – {clock(j.endTime)}</p>
         {can && j.canLeave && <Button className="mt-4 w-full" variant="soft" loading={leave.isPending} onClick={() => leave.mutate()}><MapPin />{t('I am on the way')}</Button>}{todo && j.onWayAt && <p role="status" className="mt-4 rounded-panel bg-brand-soft p-3 text-sm text-brand-deep"><b className="font-semibold">{t('You are on the way')}.</b> {t('The customer knows that you are coming.')}</p>}

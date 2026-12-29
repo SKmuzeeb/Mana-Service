@@ -6,7 +6,7 @@ import { AppError, conflict, notFound } from '../errors.ts';
 import { logger } from '../logger.ts';
 import { notifyTeam } from './activity.ts';
 import { assignProvider, candidates, lock, type Actor } from './booking.ts';
-import { amountText, itemsIn } from './groups.ts';
+import { amountText, DELIVERY, itemsIn } from './groups.ts';
 import { jobName, placeOf } from './i18n.ts';
 import { push, type Push } from './push.ts';
 
@@ -21,7 +21,7 @@ const keyOf = (id: string) => createHmac('sha256', config.JWT_SECRET).update(`jo
 const rightKey = (id: string, key: string) => { const a = Buffer.from(keyOf(id)), b = Buffer.from(key); return a.length === b.length && timingSafeEqual(a, b); };
 
 /** What a provider sees before accepting: the work, the time and the area, but not who the customer is or the exact address. */
-const card = (lang: string) => `o.id, o.distance_km, b.scheduled_date, b.start_time, b.end_time, b.total, b.provider_earning, b.quantity, b.unit, ${jobName(lang)} service_name, ${itemsIn(lang, 'false')} items, ${placeOf('b.location_id')} place`;
+const card = (lang: string) => `o.id, o.distance_km, b.scheduled_date, b.start_time, b.end_time, b.total, b.provider_earning, b.quantity, b.unit, ${jobName(lang)} service_name, ${itemsIn(lang, 'false')} items, ${DELIVERY} delivery, ${placeOf('b.location_id')} place`;
 export async function ringingFor(providerId: string, lang: string) {
   const list = await rows(`SELECT ${card('$2')} FROM job_offers o JOIN bookings b ON b.id = o.booking_id JOIN providers p ON p.id = o.provider_id WHERE o.provider_id = $1 AND o.status = 'ringing' AND p.status IN ('approved','active') AND ${WAITING} ORDER BY o.created_at`, [providerId, lang]);
   return list.map((o) => ({ ...o, key: keyOf(o.id) }));

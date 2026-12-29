@@ -22,7 +22,7 @@ export interface Service extends Card {
 }
 export interface Promotion { id: string; name: string; description: string; type: string; bannerUrl: string | null; /** An advert that opens another website. */ linkUrl: string | null; discountType: string | null; discountValue: number | null; maxDiscount: number | null; minOrder: number; endsAt: string; allServices: boolean; serviceIds: string[] }
 export interface Booking {
-  id: string; code: string; status: string; paymentStatus: string; scheduledDate: string; startTime: string; endTime: string; address: string; customerNotes: string; price: number | null; discount: number; total: number | null;
+  /** Brought to the door. False for work that someone comes to do. */ delivery?: boolean;  id: string; code: string; status: string; paymentStatus: string; scheduledDate: string; startTime: string; endTime: string; address: string; customerNotes: string; price: number | null; discount: number; total: number | null;
   cancelReason: string | null; cancellationFee: number; providerName: string | null; rating: number | null; completedAt: string | null; /** Asked online to book. Part of the total. */ advance: number; advanceWaiting: boolean; createdAt: string; serviceId: string; serviceName: string; place: string | null; service: { slug: string; thumbnailUrl: string | null; icon: string; published: boolean };
 }
 export interface Ticket { id: string; kind: string; subject: string; description: string; status: string; resolution: string | null; createdAt: string; bookingId: string | null; bookingCode: string | null; serviceName: string | null }

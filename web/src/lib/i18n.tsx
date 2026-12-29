@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { createContext, use, useCallback, useMemo, useState, type ReactNode } from 'react';
+import words from '../../../shared/delivery.json';
 import hi from '../../../shared/i18n/hi.json';
 import te from '../../../shared/i18n/te.json';
 import { api } from './api';
@@ -7,6 +8,8 @@ import { api } from './api';
 export const LANGUAGES = [{ code: 'en', name: 'English', native: 'English' }, { code: 'te', name: 'Telugu', native: 'తెలుగు' }, { code: 'hi', name: 'Hindi', native: 'हिन्दी' }];
 const bundled: Record<string, Record<string, string>> = { te, hi };
 export type T = (key: string, vars?: Record<string, string | number>) => string;
+/** Says it for a delivery when this is one: "Your delivery" in place of "Your visit". */
+export const spoken = (t: T, audience: 'customer' | 'provider', delivery?: boolean): T => (delivery ? (key, vars) => t((words[audience] as Record<string, string>)[key] ?? key, vars) : t);
 const Ctx = createContext<{ lang: string; setLang: (l: string) => void; t: T }>(null!);
 
 /**

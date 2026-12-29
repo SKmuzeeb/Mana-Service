@@ -4,7 +4,7 @@ import { ActivityIndicator, Animated, Dimensions, Image, KeyboardAvoidingView, M
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { pic } from '../lib/api';
 import { label } from '../lib/format';
-import { useI18n, useT } from '../lib/i18n';
+import { spoken, useI18n, useT } from '../lib/i18n';
 import { ArrowLeft, ArrowRight, Check, ChevronDown, Clock, Eye, EyeOff, Star, StarFull, WifiOff, X, type Icon } from './icons';
 import Svg, { Path } from 'react-native-svg';
 import { CATEGORY_ICONS } from './category-icons';
@@ -52,7 +52,7 @@ export const markInk = (tone: MarkTone) => MARK[tone][1];
 export const Mark = ({ tone, children }: { tone: MarkTone; children: string }) => <View style={[row, { alignSelf: 'flex-start', gap: 6, backgroundColor: MARK[tone][0], borderRadius: R.pill, paddingHorizontal: 10, paddingVertical: 5 }]}>{tone === 'orange' ? <Clock size={14} color={MARK.orange[2]} /> : <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: MARK[tone][2] }} />}<T s="tiny" w="semi" color={MARK[tone][1]} numberOfLines={1} style={{ flexShrink: 1 }}>{children}</T></View>;
 const STATUS: Record<string, [MarkTone, string?]> = { requested: ['orange', 'Request sent'], pending_confirmation: ['orange', 'Request sent'], confirmed: ['blue'], provider_assigned: ['blue', 'Accepted'], in_progress: ['blue', 'Work under way'], completed: ['green', 'Finished'], cancelled: ['red'], rejected: ['red'], paid: ['green'], partially_paid: ['orange'], unpaid: ['orange'], refunded: ['gray'], pending: ['orange', 'Waiting for approval'], approved: ['green'], open: ['orange'], looking: ['blue', 'We are on it'], resolved: ['green'] };
 /** States in the words of someone outside our office. */
-export const Status = ({ value }: { value: string }) => { const t = useT(), [tone, text] = STATUS[value] ?? ['gray']; return <Mark tone={tone}>{t(text ?? label(value))}</Mark>; };
+export const Status = ({ value, delivery }: { value: string; delivery?: boolean }) => { const t = spoken(useT(), 'customer', delivery), [tone, text] = STATUS[value] ?? ['gray']; return <Mark tone={tone}>{t(text ?? label(value))}</Mark>; };
 
 export const Stars = ({ value, size = 16, onChange }: { value: number; size?: number; onChange?: (n: number) => void }) => { const t = useT(); return <View style={[row, { gap: onChange ? 10 : 2 }]}>{[1, 2, 3, 4, 5].map((n) => { const S = n <= value ? StarFull : Star, s = <S size={size} color={n <= value ? C.star : C.strong} />; return onChange ? <Pressable key={n} accessibilityRole="button" accessibilityLabel={t('{n} out of 5', { n })} accessibilityState={{ selected: n === value }} hitSlop={6} onPress={() => onChange(n)}>{s}</Pressable> : <View key={n}>{s}</View>; })}</View>; };
 export const Rating = ({ value, count, light }: { value: number; count?: number; light?: boolean }) => <View style={[row, { gap: 4 }]}><StarFull size={16} color={light ? C.gold : C.star} /><T s="small" w="semi" color={light ? C.white : C.ink}>{Number(value).toFixed(1)}{count != null ? ` (${count})` : ''}</T></View>;

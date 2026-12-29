@@ -1,11 +1,11 @@
 import { Clock3, TriangleAlert } from 'lucide-react';
 import { Badge } from '@/components/ui/display';
-import { useT } from '@/lib/i18n';
+import { spoken, useT } from '@/lib/i18n';
 import type { Me } from '~/lib/types';
 
 const STATUS = { provider_assigned: ['blue', 'To do'], in_progress: ['blue', 'Started'], completed: ['green', 'Done'], cancelled: ['red', 'Cancelled'] } as const;
 /** Job states in the provider's words. "Provider assigned" means nothing to the provider. */
-export function JobStatus({ value }: { value: string }) { const t = useT(), [tone, text] = STATUS[value as keyof typeof STATUS] ?? (['gray', value] as const); return <Badge tone={tone}>{t(text)}</Badge>; }
+export function JobStatus({ value, delivery }: { value: string; delivery?: boolean }) { const t = spoken(useT(), 'provider', delivery), [tone, text] = STATUS[value as keyof typeof STATUS] ?? (['gray', value] as const); return <Badge tone={tone}>{t(text)}</Badge>; }
 
 /** Says why no jobs are coming, for anyone who cannot receive them now. */
 export function AccountNotice({ me }: { me: Me }) {
