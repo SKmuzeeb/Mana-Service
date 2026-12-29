@@ -122,20 +122,16 @@ export const weekday = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay
 /** Where the visit is, and a booking that is being moved, whose own time does not count as taken. */
 interface At { locationId?: string | null; booking?: string | null }
 const all = [{ start_time: '00:00', end_time: '24:00' }];
-/** The times when somebody who does this work there is working and free. Nothing when no provider covers it at all, because then the office finds someone. */
-async function staffed(list: Row[], date: string, lasts: number, at: At, db?: Db): Promise<Hours[] | undefined> {
+/** The times when somebody who does this work there is working. Other jobs do not matter: everyone decides for themselves what they take on. Nothing when no provider covers it at all, because then the office finds someone. */
+async function staffed(list: Row[], date: string, at: At, db?: Db): Promise<Hours[] | undefined> {
   const found = await rows(`SELECT p.id, p.status, p.any_time,
-      (SELECT coalesce(jsonb_agg(jsonb_build_object('start_time', to_char(a.start_time, 'HH24:MI'), 'end_time', to_char(a.end_time, 'HH24:MI')) ORDER BY a.start_time), '[]') FROM provider_availability a WHERE a.provider_id = p.id AND a.weekday = $2) hours,
-      (SELECT coalesce(jsonb_agg(jsonb_build_object('start_time', to_char(o.start_time, 'HH24:MI'), 'end_time', to_char(o.end_time, 'HH24:MI'))), '[]') FROM bookings o WHERE o.provider_id = p.id AND p.kind IS DISTINCT FROM 'goods' AND o.scheduled_date = $3 AND o.status IN ('provider_assigned','in_progress') AND o.id IS DISTINCT FROM $5::uuid) jobs
-    FROM providers p LEFT JOIN locations hl ON hl.id = p.location_id LEFT JOIN locations l ON l.id = $4::uuid
+      (SELECT coalesce(jsonb_agg(jsonb_build_object('start_time', to_char(a.start_time, 'HH24:MI'), 'end_time', to_char(a.end_time, 'HH24:MI')) ORDER BY a.start_time), '[]') FROM provider_availability a WHERE a.provider_id = p.id AND a.weekday = $2) hours
+    FROM providers p LEFT JOIN locations hl ON hl.id = p.location_id LEFT JOIN locations l ON l.id = $3::uuid
       CROSS JOIN LATERAL (SELECT least(km_between(hl.latitude::float8, hl.longitude::float8, l.latitude::float8, l.longitude::float8), CASE WHEN p.located_at > now() - interval '12 hours' THEN km_between(p.latitude::float8, p.longitude::float8, l.latitude::float8, l.longitude::float8) END) km) far
     WHERE p.status IN ('approved','active','inactive') AND CASE WHEN service_kind(($1::uuid[])[1]) = 'goods' THEN p.kind = 'goods' ELSE (SELECT count(*) FROM provider_services ps WHERE ps.provider_id = p.id AND ps.status = 'approved' AND ps.service_id = ANY($1)) = cardinality($1::uuid[]) END
-      AND (l.id IS NULL OR CASE WHEN far.km IS NOT NULL THEN far.km <= p.travel_km ELSE p.location_id = ANY(l.path) OR EXISTS (SELECT 1 FROM provider_areas pa WHERE pa.provider_id = p.id AND pa.location_id = ANY(l.path)) END)`, [list.map((s) => s.id), weekday(date), date, at.locationId ?? null, at.booking ?? null], db);
+      AND (l.id IS NULL OR CASE WHEN far.km IS NOT NULL THEN far.km <= p.travel_km ELSE p.location_id = ANY(l.path) OR EXISTS (SELECT 1 FROM provider_areas pa WHERE pa.provider_id = p.id AND pa.location_id = ANY(l.path)) END)`, [list.map((s) => s.id), weekday(date), at.locationId ?? null], db);
   if (!found.length) return undefined;
-  const open = found.filter((p) => p.status !== 'inactive').flatMap((p) => (p.jobs as Hours[]).reduce<Hours[]>((free, job) => {
-    const from = minutes(job.start_time) - lasts + 1, to = job.end_time; // a start inside this stretch would run into the job
-    return free.flatMap((x) => [{ start_time: x.start_time, end_time: from <= minutes(x.start_time) ? x.start_time : clock(Math.min(from, minutes(x.end_time))) }, { start_time: x.start_time > to ? x.start_time : to, end_time: x.end_time }]).filter((x) => x.start_time < x.end_time);
-  }, p.any_time ? all : p.hours));
+  const open = found.filter((p) => p.status !== 'inactive').flatMap((p) => (p.any_time ? all : p.hours) as Hours[]);
   const joined: Hours[] = [];
   for (const x of open.sort((a, b) => a.start_time.localeCompare(b.start_time))) { const last = joined.at(-1); if (last && x.start_time <= last.end_time) { if (x.end_time > last.end_time) last.end_time = x.end_time; } else joined.push({ ...x }); }
   return joined;
@@ -147,7 +143,7 @@ export async function openSlots(list: Row[], date: string, at: At = {}, db?: Db)
   if (days > service.max_advance_days || days < -1) return [];
   const open = (await rows('SELECT service_id, start_time, end_time FROM service_availability WHERE service_id = ANY($1) AND weekday = $2 ORDER BY start_time', [list.map((s) => s.id), weekday(date)], db)) as (Hours & Row)[];
   const hours = shared(list.map((s) => open.filter((x) => x.service_id === s.id).map(({ start_time, end_time }) => ({ start_time, end_time }))));
-  const people = hours.length ? await staffed(list, date, service.duration_minutes ?? 60, at, db) : undefined;
+  const people = hours.length ? await staffed(list, date, at, db) : undefined;
   return (people ? shared([hours, people]) : hours).filter((s) => hoursUntil(date, s.end_time) > service.min_advance_hours);
 }
 /** What the customer may still do themselves, using the same rules that cancelling and rescheduling enforce. */
@@ -228,6 +224,7 @@ export async function setBookingStatus(db: Db, id: string, to: BookingStatus, ac
     await giveFinishCode(db, id);
   }
   else await notifyProfile('customers', b.customer_id, { type: 'booking', title: isDelivery(b) ? `Order ${b.code} is ${label(to)}` : `Booking ${b.code} is ${label(to)}`, body: note, link: id }, db);
+  if (b.salaried) await nextOrder(db);
   if (to === 'rejected') await askRefund(db, b, 0);
   if (from === 'provider_assigned' && to === 'confirmed') {
     await callOthers(db, id, b.provider_id);
@@ -235,6 +232,8 @@ export async function setBookingStatus(db: Db, id: string, to: BookingStatus, ac
   }
 }
 
+/** Someone who delivers is free: orders that wait ring at once. */
+const nextOrder = (db: Db) => db.query(`UPDATE bookings SET ring_next_at = now() WHERE provider_id IS NULL AND rings AND stall_id IS NOT NULL AND status IN ('requested','pending_confirmation','confirmed') AND ring_next_at > now()`);
 /** The job is free again. Other providers are called, but not the one who just had it. */
 export async function callOthers(db: Db, id: string, providerId: string) {
   await db.query(`INSERT INTO job_offers (booking_id, provider_id, status, answered_at) VALUES ($1, $2, 'declined', now()) ON CONFLICT (booking_id, provider_id) DO UPDATE SET status = 'declined', answered_at = now()`, [id, providerId]);
@@ -259,12 +258,17 @@ async function cancelBooking(db: Db, b: Row, actor: Actor, reason: string) {
   await update('bookings', b.id, { status: 'cancelled', cancelReason: reason, cancelledBy: actor.type === 'system' ? 'admin' : actor.type, cancellationFee: fee, advanceWaiting: false, startCode: null, finishCode: null }, db);
   await history(db, b.id, actor, 'status_changed', b.status, 'cancelled', reason + (fee ? ` (late cancellation fee ₹${fee})` : ''));
   await askRefund(db, b, fee);
+  if (b.salaried) await nextOrder(db);
   const n = { type: 'booking', title: `${isDelivery(b) ? 'Order' : 'Booking'} ${b.code} was cancelled`, body: reason, link: b.id };
   if (actor.type !== 'customer') await notifyProfile('customers', b.customer_id, n, db);
   if (actor.type !== 'provider') await notifyProfile('providers', b.provider_id, n, db);
   if (actor.type !== 'admin') await notifyTeam('bookings.manage', { ...n, link: `/bookings/${b.id}` }, db);
 }
 
+/** Out with an order: on the way, or it is due within half an hour. The next one waits until this one is delivered. */
+export const DELIVERING = (provider: string, but = 'NULL') => `EXISTS (SELECT 1 FROM bookings o WHERE o.provider_id = ${provider} AND o.salaried AND o.id IS DISTINCT FROM ${but}::uuid AND (o.status = 'in_progress' OR o.status = 'provider_assigned' AND o.scheduled_date + o.start_time < localtimestamp + interval '30 minutes'))`;
+/** What stops a phone from ringing. Another job does not stop service work: they may take it or leave it. */
+export const keepsQuiet = (warnings: string[]) => warnings.some((w) => w !== BOOKED && w !== NO_TIME);
 /** Providers who could take a booking, nearest first, with the reasons any of them cannot. Where they are now matters only for a visit in the next hours; for later ones their home does. */
 export async function candidates(db: Db, b: Row, providerId?: string) {
   const list = await rows(`SELECT p.id, p.full_name, p.phone, p.photo_url, p.status, p.rating_avg, p.rating_count, p.experience_years, p.kind,
@@ -272,7 +276,7 @@ export async function candidates(db: Db, b: Row, providerId?: string) {
       p.rating_count = 0 OR NOT EXISTS (SELECT 1 FROM services s WHERE s.id = ANY(need.ids) AND s.min_provider_rating > p.rating_avg) AS rated,
       l.id IS NULL OR p.location_id = ANY(l.path) OR EXISTS (SELECT 1 FROM provider_areas pa WHERE pa.provider_id = p.id AND pa.location_id = ANY(l.path)) AS covers,
       p.any_time OR EXISTS (SELECT 1 FROM provider_availability a WHERE a.provider_id = p.id AND a.weekday = $2 AND $3::time >= a.start_time AND $3::time < a.end_time) AS works,
-      (SELECT count(*) FROM bookings o WHERE o.provider_id = p.id AND o.scheduled_date = $4 AND o.status IN ('provider_assigned','in_progress') AND o.start_time < $5 AND o.end_time > $3 AND o.id <> $1) < CASE WHEN need.goods THEN ${CARRIES} ELSE 1 END AS free,
+      CASE WHEN need.goods THEN NOT ${DELIVERING('p.id', '$1')} ELSE NOT EXISTS (SELECT 1 FROM bookings o WHERE o.provider_id = p.id AND o.scheduled_date = $4 AND o.status IN ('provider_assigned','in_progress') AND o.start_time < $5 AND o.end_time > $3 AND o.id <> $1) END AS free,
       need.goods OR NOT EXISTS (SELECT 1 FROM bookings o WHERE o.provider_id = p.id AND o.scheduled_date = $4 AND o.status IN ('provider_assigned','in_progress') AND o.id <> $1 AND too_close(o.start_time, o.end_time, $3, $5, travel_minutes(o.id, $1))) AS reaches, p.travel_km,
       (SELECT count(*) FROM bookings o WHERE o.provider_id = p.id AND o.status = 'completed') completed, p.user_id,
       round(km_between(here.lat, here.lng, spot.lat, spot.lng)::numeric, 1) distance_km
@@ -285,14 +289,12 @@ export async function candidates(db: Db, b: Row, providerId?: string) {
     ORDER BY distance_km NULLS LAST, p.rating_avg DESC, p.full_name`, [b.id, weekday(b.scheduled_date), b.start_time, b.scheduled_date, b.end_time, providerId ?? null], db);
   return list.map(({ offers, rated, covers, works, free, reaches, goods, ...p }) => ({
     ...p,
-    blockers: [!offers && (goods ? 'Does service work, not deliveries' : 'Not approved for this service'), !free && (goods ? `Already carries ${CARRIES} orders at this time` : 'Already booked at this time')].filter(Boolean) as string[],
+    blockers: [!offers && (goods ? 'Does service work, not deliveries' : 'Not approved for this service')].filter(Boolean) as string[],
     // The distance decides. Their chosen areas count only where the map position of the work or of the provider is not known.
-    warnings: [p.distance_km != null ? p.distance_km > p.travel_km && TOO_FAR : !covers && 'Outside their service area', free && !reaches && NO_TIME, !works && 'Outside their working hours', !rated && 'Below the minimum rating'].filter(Boolean) as string[],
+    warnings: [p.distance_km != null ? p.distance_km > p.travel_km && TOO_FAR : !covers && 'Outside their service area', !free && (goods ? DELIVERS_NOW : BOOKED), free && !reaches && NO_TIME, !works && 'Outside their working hours', !rated && 'Below the minimum rating'].filter(Boolean) as string[],
   } as Row & { blockers: string[]; warnings: string[] })).sort((a, b2) => a.blockers.length - b2.blockers.length || a.warnings.length - b2.warnings.length);
 }
-/** So many orders fit in one round of a delivery person. */
-const CARRIES = 8;
-const TOO_FAR = 'Too far away', NO_TIME = 'Not enough time to get there from another job';
+const TOO_FAR = 'Too far away', DELIVERS_NOW = 'Out with another order now', BOOKED = 'Already booked at this time', NO_TIME = 'Not enough time to get there from another job';
 export async function assignProvider(db: Db, id: string, providerId: string, actor: Actor, override: boolean) {
   const b = await lock(db, id);
   if (!['requested', 'pending_confirmation', 'confirmed', 'provider_assigned'].includes(b.status)) throw conflict(`A provider cannot be assigned while the booking is ${label(b.status)}`);
@@ -304,7 +306,7 @@ export async function assignProvider(db: Db, id: string, providerId: string, act
   if (p.warnings.length && !override) throw new AppError(409, 'needs_override', p.warnings.join('. '));
   if (actor.type === 'provider') { // since their phone rang they may have moved, or taken another job
     if (p.warnings.includes(TOO_FAR)) throw new AppError(409, 'too_far', 'You are too far away now, so this job goes to someone closer');
-    if (p.warnings.includes(NO_TIME)) throw new AppError(409, 'no_time', 'You could not get there in time from your other job');
+    if (p.warnings.includes(DELIVERS_NOW)) throw new AppError(409, 'no_time', 'Deliver the order you have first. The next one comes right after.');
   }
   await update('bookings', id, { providerId, salaried: p.kind === 'goods', status: 'provider_assigned', advanceWaiting: false, rings: true, needsCodes: actor.type === 'provider' }, db);
   await history(db, id, actor, 'provider_assigned', b.status, 'provider_assigned', `${p.full_name}${p.warnings.length ? ` (${p.warnings.join(', ').toLowerCase()})` : ''}`);

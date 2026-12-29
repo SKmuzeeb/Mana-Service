@@ -5,7 +5,7 @@ import { insert, one, rows, tx, update, type Db, type Row } from '../db.ts';
 import { AppError, conflict, notFound } from '../errors.ts';
 import { logger } from '../logger.ts';
 import { notifyTeam } from './activity.ts';
-import { assignProvider, candidates, lock, type Actor } from './booking.ts';
+import { DELIVERING, keepsQuiet, assignProvider, candidates, lock, type Actor } from './booking.ts';
 import { amountText, DELIVERY, itemsIn } from './groups.ts';
 import { jobName, placeOf } from './i18n.ts';
 import { push, type Push } from './push.ts';
@@ -20,7 +20,7 @@ const keyOf = (id: string) => createHmac('sha256', config.JWT_SECRET).update(`jo
 const rightKey = (id: string, key: string) => { const a = Buffer.from(keyOf(id)), b = Buffer.from(key); return a.length === b.length && timingSafeEqual(a, b); };
 
 /** What a provider sees before accepting: the work, the time and the area, but not who the customer is or the exact address. */
-const card = (lang: string) => `o.id, o.distance_km, b.scheduled_date, b.start_time, b.end_time, b.total, CASE WHEN b.stall_id IS NULL AND p.kind IS DISTINCT FROM 'goods' THEN b.provider_earning END provider_earning, (SELECT name FROM stalls WHERE id = b.stall_id) stall_name, b.quantity, b.unit, ${jobName(lang)} service_name, ${itemsIn(lang, 'false')} items, ${DELIVERY} delivery, ${placeOf('b.location_id')} place`;
+const card = (lang: string) => `o.id, o.distance_km, b.scheduled_date, b.start_time, b.end_time, b.total, CASE WHEN b.stall_id IS NULL AND p.kind IS DISTINCT FROM 'goods' THEN b.provider_earning END provider_earning, (SELECT name FROM stalls WHERE id = b.stall_id) stall_name, EXISTS (SELECT 1 FROM bookings x WHERE x.provider_id = o.provider_id AND p.kind IS DISTINCT FROM 'goods' AND x.scheduled_date = b.scheduled_date AND x.status IN ('provider_assigned','in_progress') AND too_close(x.start_time, x.end_time, b.start_time, b.end_time, travel_minutes(x.id, b.id))) clash, b.quantity, b.unit, ${jobName(lang)} service_name, ${itemsIn(lang, 'false')} items, ${DELIVERY} delivery, ${placeOf('b.location_id')} place`;
 export async function ringingFor(providerId: string, lang: string) {
   const list = await rows(`SELECT ${card('$2')} FROM job_offers o JOIN bookings b ON b.id = o.booking_id JOIN providers p ON p.id = o.provider_id WHERE o.provider_id = $1 AND o.status = 'ringing' AND p.status IN ('approved','active') AND ${WAITING} ORDER BY o.created_at`, [providerId, lang]);
   return list.map((o) => ({ ...o, key: keyOf(o.id) }));
@@ -42,7 +42,7 @@ async function call(id: string): Promise<Push[]> {
     const b = await one(`SELECT b.*, b.created_at < now() - interval '${TELL_OFFICE} minutes' waited FROM bookings b WHERE b.id = $1 AND ${WAITING} AND b.ring_next_at <= now() FOR UPDATE SKIP LOCKED`, [id], db);
     if (!b) return [];
     const asked = new Map((await rows('SELECT provider_id, status FROM job_offers WHERE booking_id = $1', [id], db)).map((o) => [o.provider_id, o.status]));
-    const next = (await candidates(db, b)).filter((p) => p.user_id && !p.blockers.length && !p.warnings.length && !asked.has(p.id)).slice(0, AT_ONCE);
+    const next = (await candidates(db, b)).filter((p) => p.user_id && !p.blockers.length && !keepsQuiet(p.warnings) && !asked.has(p.id)).slice(0, AT_ONCE);
     const out: Push[] = [];
     const offers: { offer: string; user: string }[] = [];
     for (const p of next) offers.push({ offer: (await insert('job_offers', { bookingId: id, providerId: p.id, distanceKm: p.distance_km }, db)).id, user: p.user_id });
@@ -52,7 +52,7 @@ async function call(id: string): Promise<Push[]> {
       const o = (await one(`SELECT ${card('u.language')}, u.language FROM job_offers o JOIN bookings b ON b.id = o.booking_id JOIN providers p ON p.id = o.provider_id JOIN users u ON u.id = p.user_id WHERE o.id = $1`, [offer], db))!;
       out.push({ userId: user, data: { type: 'ring', id: offer, key: keyOf(offer), service: [o.stall_name, o.service_name, await amountText(o.quantity, o.unit, o.language, db)].filter(Boolean).join(' • '), when: when(o, o.language), place: o.place ?? '', price: o.delivery || (o.provider_earning ?? o.total) == null ? '' : `₹${Number(o.provider_earning ?? o.total).toLocaleString('en-IN')}`, distance: o.distance_km == null ? '' : `${o.distance_km} km` } });
     }
-    const quiet = ![...asked.values()].includes('ringing'), tell = !b.office_told_at && !next.length && (quiet || b.waited);
+    const quiet = ![...asked.values()].includes('ringing'), tell = !b.office_told_at && !next.length && (quiet && b.stall_id == null || b.waited);
     if (tell) await notifyTeam('bookings.manage', { type: 'booking', title: `No provider has taken ${b.code}`, body: asked.size ? 'Nobody we called has accepted yet. Please choose someone.' : 'No free provider covers this service, place and time. Please choose someone.', link: `/bookings/${id}` }, db);
     await update('bookings', id, { ringNextAt: new Date(Date.now() + (next.length ? NEXT_AFTER : LOOK_AGAIN) * 1000), officeToldAt: tell ? new Date() : undefined }, db);
     return out;
@@ -68,7 +68,9 @@ export async function ringJobs() {
     do {
       again = false;
       const gone = await rows(`UPDATE job_offers o SET status = 'closed', answered_at = now() FROM bookings b, providers p WHERE b.id = o.booking_id AND p.id = o.provider_id AND o.status = 'ringing' AND (NOT (${WAITING}) OR p.status NOT IN ('approved','active')
-        OR p.kind IS DISTINCT FROM 'goods' AND EXISTS (SELECT 1 FROM bookings x WHERE x.provider_id = p.id AND x.scheduled_date = b.scheduled_date AND x.status IN ('provider_assigned','in_progress') AND too_close(x.start_time, x.end_time, b.start_time, b.end_time, travel_minutes(x.id, b.id)))) RETURNING o.id, p.user_id`);
+        ) RETURNING o.id, p.user_id`);
+      // Out with an order now: this one stops ringing, is forgotten, and rings again as soon as they have delivered.
+      gone.push(...(await rows(`DELETE FROM job_offers o USING providers p WHERE p.id = o.provider_id AND o.status = 'ringing' AND p.kind = 'goods' AND ${DELIVERING('p.id')} RETURNING o.id, p.user_id`)));
       const out: Push[] = gone.map((o) => ({ userId: o.user_id, data: { type: 'stop', id: o.id } }));
       for (const b of await rows(`SELECT b.id FROM bookings b WHERE ${WAITING} AND b.ring_next_at <= now() ORDER BY b.scheduled_date, b.start_time LIMIT 25`)) out.push(...(await call(b.id)));
       // Whoever marks a notification sends it, so two copies of the program never send it twice. Old ones are only kept in the list.
