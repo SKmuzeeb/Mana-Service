@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { ChevronRight, ClipboardList, MapPin } from 'lucide-react';
+import { ChevronRight, ClipboardList, MapPin, Store } from 'lucide-react';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Empty, ErrorState, Skeleton, Stars, Tabs } from '@/components/ui/display';
@@ -30,7 +30,7 @@ export default function Jobs() {
   const list = useQuery({ queryKey: ['/provider/bookings', query], queryFn: () => api.page<Job>('/provider/bookings' + query), refetchInterval: 60_000 });
   useTitle(t('Jobs'));
   const total = list.data?.meta.total ?? 0, pages = Math.ceil(total / SIZE);
-  return <div className="wrap max-w-[840px] pt-8 md:pt-10"><h1 className="text-[28px] font-semibold tracking-tight">{t('Your jobs')}</h1>
+  return <div className="wrap max-w-[840px] pt-8 md:pt-10"><h1 className="text-[28px] font-semibold tracking-tight">{t(me.kind === 'goods' ? 'Your deliveries' : 'Your jobs')}</h1>
     <AccountNotice me={me} /><AlertSetup me={me} />
     <Tabs className="mt-5" value={done ? 'done' : 'todo'} onChange={(x) => update({ tab: x === 'done' ? x : undefined })} items={[{ value: 'todo', label: t('To do'), count: me.stats.upcoming }, { value: 'done', label: t('History') }]} />
     {list.error && !list.data ? <ErrorState error={list.error} retry={() => list.refetch()} /> : !list.data ? <div className="mt-6 space-y-3">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-28 rounded-panel" />)}</div>
@@ -44,5 +44,5 @@ function Row({ j, when }: { j: Job; when: string }) {
   const t = useT();
   const where = [j.address, j.place].filter(Boolean).join(', ');
   return <li><Link to={`/jobs/${j.id}`} className={cn('group flex items-center gap-4 rounded-panel border p-4 transition-colors hover:border-brand/50', j.status === 'in_progress' && 'border-brand')}><div className="min-w-0 flex-1"><p className="tnum text-base font-semibold">{when}</p>
-    <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm"><span className="font-medium group-hover:text-brand">{[j.serviceName, quantity(j.quantity, j.unit, t)].filter(Boolean).join(' • ')}</span><JobStatus value={j.status} delivery={j.delivery} /></p><p className="mt-1 text-sm text-muted">{j.customerName}{j.price != null && <b className="tnum font-semibold text-ink"> · {j.providerEarning != null ? t('You earn {amount}', { amount: inr(j.providerEarning) }) : inr(j.total)}</b>}</p>{j.rating != null && <div className="mt-1"><Stars value={j.rating} /></div>}{where && <p className="mt-1 flex items-start gap-1.5 text-sm text-muted"><MapPin className="mt-0.5 size-4 shrink-0" /><span className="min-w-0">{where}</span></p>}</div><ChevronRight className="size-5 shrink-0 text-muted" /></Link></li>;
+    <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm"><span className="font-medium group-hover:text-brand">{[j.serviceName, quantity(j.quantity, j.unit, t)].filter(Boolean).join(' • ')}</span><JobStatus value={j.status} delivery={j.delivery} /></p><p className="mt-1 text-sm text-muted">{j.customerName}{j.price != null && <b className="tnum font-semibold text-ink"> · {j.providerEarning != null ? t('You earn {amount}', { amount: inr(j.providerEarning) }) : j.salaried && j.paymentStatus === 'paid' ? t('Paid') : inr(j.total)}</b>}</p>{j.stallName && <p className="mt-1 flex items-start gap-1.5 text-sm text-muted"><Store className="mt-0.5 size-4 shrink-0" />{j.stallName}</p>}{j.rating != null && <div className="mt-1"><Stars value={j.rating} /></div>}{where && <p className="mt-1 flex items-start gap-1.5 text-sm text-muted"><MapPin className="mt-0.5 size-4 shrink-0" /><span className="min-w-0">{where}</span></p>}</div><ChevronRight className="size-5 shrink-0 text-muted" /></Link></li>;
 }

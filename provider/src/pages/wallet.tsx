@@ -14,6 +14,7 @@ import { useI18n, useT } from '@/lib/i18n';
 import { ago, cn, dateTime, inr } from '@/lib/utils';
 import { goldButton } from '@/public/brand';
 import { useTitle } from '@/public/shell';
+import { useMe } from '~/lib/me';
 
 interface Money { balance: number; earned: number; earnedMonth: number; earnedToday: number; jobs: number; billed: number; commission: number; coming: number; withdrawn: number; waiting: { id: string; amount: number; sentTo: string; createdAt: string } | null; bank: { bankName: string; accountLast4: string } | null; minWithdrawal: number }
 interface Entry { id: string; kind: string; amount: number; note: string | null; createdAt: string; bookingId: string | null; serviceName: string | null; total: number | null; providerEarning: number | null; withdrawalStatus: string | null; sentTo: string | null }
@@ -21,7 +22,18 @@ interface Split { id: string; name: string; commissionType: string; commissionVa
 export const KIND: Record<string, string> = { earning: 'Job finished', cash_kept: 'Cash you kept', withdrawal: 'Withdrawal', withdrawal_returned: 'Withdrawal returned', adjustment: 'Changed by our office' };
 const box = 'rounded-panel border p-5 sm:p-6', SIZE = 20;
 
-export default function Wallet() {
+/** Service work earns into a wallet. Deliveries are paid with a salary. */
+export default function Page() { return useMe().kind === 'goods' ? <Salary /> : <Wallet />; }
+function Salary() {
+  const t = useT(), { lang } = useI18n(), { data: p, error, refetch } = useGet<{ today: number; month: number; total: number; cash: number; salary: { id: string; month: string; amount: number }[] }>('/provider/delivery', { refetchInterval: 30_000 });
+  useTitle(t('Salary'));
+  if (!p) return <div className="wrap py-10">{error ? <ErrorState error={error} retry={() => refetch()} /> : <DetailSkeleton />}</div>;
+  return <div className="wrap max-w-[840px] pt-6 md:pt-10"><h1 className="text-[28px] font-semibold tracking-tight">{t('Salary')}</h1>
+    <section className="on-navy mt-5 rounded-[24px] bg-gradient-to-br from-brand-deep to-[#2b3d63] p-6 shadow-lift sm:p-8"><p className="text-sm text-white/75">{t('Cash to give our office')}</p><p className="tnum mt-1 text-[44px] font-semibold leading-none tracking-tight text-gold">{inr(p.cash)}</p><p className="mt-3 max-w-md text-sm text-white/80">{t(p.cash ? 'You collected this from customers. It goes down when our office receives it.' : 'You have no cash to hand in.')}</p>
+      <p className="mt-7 border-t border-white/15 pt-5 text-xs text-white/70">{t('Orders delivered')}</p><dl className="mt-2 grid grid-cols-3 divide-x divide-white/15">{([['Today', p.today], ['This month', p.month], ['Total', p.total]] as const).map(([l, n], i) => <div key={l} className={i ? 'pl-4' : ''}><dt className="text-xs text-white/70">{t(l)}</dt><dd className="tnum mt-0.5 text-lg font-semibold">{n}</dd></div>)}</dl></section>
+    <section className={cn(box, 'mt-6')}><h2 className="text-lg font-semibold">{t('Salary received')}</h2>{p.salary.length ? <ul className="mt-2 divide-y">{p.salary.map((x) => <li key={x.id} className="flex justify-between gap-4 py-3"><span>{new Intl.DateTimeFormat(`${lang}-IN`, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${x.month}T00:00:00Z`))}</span><b className="tnum font-semibold">{inr(x.amount)}</b></li>)}</ul> : <Empty compact icon={<WalletIcon />} title={t('Nothing here yet')}>{t('When our office pays your salary, it appears here.')}</Empty>}</section></div>;
+}
+function Wallet() {
   const { t, lang } = useI18n(), ask = useConfirm(), { data: w, error, refetch } = useGet<Money>('/provider/wallet', { refetchInterval: 30_000 }), [open, setOpen] = useState<'take' | 'bank' | null>(null), [size, setSize] = useState(SIZE);
   const list = useQuery({ queryKey: ['/provider/wallet/entries', lang, size], queryFn: () => api.page<Entry>(`/provider/wallet/entries${qs({ lang, pageSize: size })}`), placeholderData: (x) => x }), split = useGet<Split[]>(`/provider/services/split?lang=${lang}`).data;
   const back = useAction((id: string) => api.post(`/provider/wallet/withdrawals/${id}/cancel`), { success: 'Withdrawal cancelled. The money is back in your wallet.' });

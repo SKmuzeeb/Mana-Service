@@ -7,7 +7,7 @@ const AUTH = { customer: '/auth/site', provider: '/auth/partner' };
 /** Only says that a session may exist, so visitors who never signed in do not trigger a failing request. The session itself is an httpOnly cookie. */
 const hint = (a: Audience) => `mana-signed-in-${a}`;
 export interface Person { id: string; fullName: string; phone: string | null; email: string | null; hasPassword?: boolean }
-export interface SignUp { fullName: string; phone: string; email: string; password: string; locationId?: string | null; language: string; experienceYears?: number }
+export interface SignUp { /** Providers only. */ kind?: 'visit' | 'goods' | null; fullName: string; phone: string; email: string; password: string; locationId?: string | null; language: string; experienceYears?: number }
 /** What Google gave us: its token, or the pass an Android app got back from the phone's browser. */
 export type Proof = { credential: string } | { pass: string; secret: string };
 export interface Newcomer { needsPhone: true; name: string; email: string }

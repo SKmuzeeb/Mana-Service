@@ -19,7 +19,7 @@ import { email } from '@/public/sign-in';
 import { useSession } from '@/public/session';
 import { useTitle } from '@/public/shell';
 import { AccountNotice } from '~/components/job-bits';
-import { Offers } from '~/components/offer';
+import { MyWork } from '~/components/work';
 import { MyReports } from '~/components/report';
 import type { Me, MyReview } from '~/lib/types';
 
@@ -29,7 +29,7 @@ export default function Profile() {
   if (error && !me) return <div className="wrap py-10"><ErrorState error={error} retry={() => refetch()} /></div>;
   if (!me) return <div className="wrap py-10"><DetailSkeleton /></div>;
   return <div className="wrap max-w-[720px] pt-8 md:pt-10"><div className="flex items-end justify-between gap-4"><div className="min-w-0"><h1 className="text-[28px] font-semibold leading-tight tracking-tight">{me.fullName}</h1><p className="mt-1 flex flex-wrap items-center gap-x-3 text-sm text-muted"><span className="tnum">{phoneText(me.phone)}</span>{me.ratingCount > 0 && <Rating value={me.ratingAvg} count={me.ratingCount} />}<span>{t('{n} jobs done', { n: me.stats.completed })}</span></p></div><Button variant="outline" onClick={() => signOut().then(() => go('/'))}><LogOut />{t('Sign out')}</Button></div>
-    <AccountNotice me={me} /><div className="mt-6 space-y-6">{['approved', 'active', 'inactive'].includes(me.status) && <Taking me={me} />}<Reviews /><Offers me={me} className={box} /><MyReports className={box} /><Work me={me} /><Details me={me} /></div><PasswordForm /><p className="mt-8 text-center text-sm"><Link to="/delete-account" className="text-muted hover:text-danger">{t('Delete account')}</Link></p></div>;
+    <AccountNotice me={me} /><div className="mt-6 space-y-6">{['approved', 'active', 'inactive'].includes(me.status) && <Taking me={me} />}<Reviews /><MyWork me={me} className={box} /><MyReports className={box} /><Work me={me} /><Details me={me} /></div><PasswordForm /><p className="mt-8 text-center text-sm"><Link to="/delete-account" className="text-muted hover:text-danger">{t('Delete account')}</Link></p></div>;
 }
 function Taking({ me }: { me: Me }) {
   const t = useT(), save = useAction((active: boolean) => api.post('/provider/me/activity', { active }), { success: (_r, on) => (on ? 'You are taking new jobs' : 'New jobs are paused') });

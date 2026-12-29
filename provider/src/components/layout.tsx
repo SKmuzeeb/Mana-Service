@@ -1,4 +1,4 @@
-import { ClipboardList, LogOut, Mail, Phone, UserRound, Wallet } from 'lucide-react';
+import { Banknote, ClipboardList, LogOut, Mail, Phone, UserRound, Wallet } from 'lucide-react';
 import { Suspense, useEffect } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { BrandLoader } from '@/components/logo';
@@ -12,11 +12,14 @@ import { Brand, goldButton } from '@/public/brand';
 import { inApp } from '@/public/get-app';
 import { PhoneLink } from '@/public/phone';
 import { LanguageMenu, Notifications, useConfig } from '@/public/shell';
+import { useGet } from '@/lib/hooks';
+import type { Me } from '~/lib/types';
 import { Calls } from './calls';
 
-const NAV = [['/', ClipboardList, 'Jobs'], ['/wallet', Wallet, 'Wallet'], ['/profile', UserRound, 'Profile']] as const;
+/** People on a salary have no wallet. */
+const nav = (goods: boolean) => [['/', ClipboardList, goods ? 'Orders' : 'Jobs'], ['/wallet', goods ? Banknote : Wallet, goods ? 'Salary' : 'Wallet'], ['/profile', UserRound, 'Profile']] as const;
 export function Layout() {
-  const t = useT(), { pathname } = useLocation(), { user, ready, signOut } = useSession(), go = useNavigate(), c = useConfig();
+  const t = useT(), { pathname } = useLocation(), { user, ready, signOut } = useSession<Me>(), go = useNavigate(), c = useConfig(), NAV = nav((useGet<Me>(user ? '/provider/me' : null, { staleTime: 60_000 }).data ?? user)?.kind === 'goods');
   useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
   // The job page has its own bottom action, so the phone navigation makes room for it.
   const job = pathname.startsWith('/jobs/'), here = (to: string) => (to === '/' ? pathname === '/' || job : pathname === to);

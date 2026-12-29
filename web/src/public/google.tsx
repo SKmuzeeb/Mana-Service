@@ -13,6 +13,7 @@ import { useApiForm } from '@/lib/hooks';
 import { useI18n, useT } from '@/lib/i18n';
 import type { Ref } from '@/lib/types';
 import { useSession, type Newcomer, type Proof } from './session';
+import { KindPick, type Kind } from './kind';
 import { useConfig, useTitle } from './shell';
 import { Frame, phone, PhoneField, useNext, type useStep } from './sign-in';
 
@@ -60,12 +61,13 @@ const G = () => <svg viewBox="0 0 48 48" className="size-5" aria-hidden><path fi
 /** First visit of a provider with Google: we still need a phone number, because the office and customers call them. */
 export function NewcomerForm({ google, step }: { google: Google; step: Step }) {
   const { t, lang } = useI18n(), { audience, joinWithGoogle } = useSession(), next = useNext(), provider = audience === 'provider';
-  const schema = z.object({ fullName: z.string().trim().min(1, 'Enter your name').max(100), phone, place: provider ? z.any().refine(Boolean, 'Choose your village, town or city') : z.any(), experienceYears: z.number().int('Enter whole years').min(0).max(70, 'Enter 70 or less').nullable() });
-  const { form, onSubmit, pending } = useApiForm<{ fullName: string; phone: string; place: Ref | null; experienceYears: number | null }>(schema, { fullName: google.newcomer!.name, phone: '', place: null, experienceYears: null }, (v) => step.run(async () => {
-    await joinWithGoogle(google.proof!, { fullName: v.fullName, phone: v.phone, locationId: v.place?.id ?? null, language: lang, ...(provider ? { experienceYears: v.experienceYears ?? 0 } : {}) }); next();
+  const schema = z.object({ kind: provider ? z.any().refine(Boolean, 'Choose service work or deliveries') : z.any(), fullName: z.string().trim().min(1, 'Enter your name').max(100), phone, place: provider ? z.any().refine(Boolean, 'Choose your village, town or city') : z.any(), experienceYears: z.number().int('Enter whole years').min(0).max(70, 'Enter 70 or less').nullable() });
+  const { form, onSubmit, pending } = useApiForm<{ kind: Kind | null; fullName: string; phone: string; place: Ref | null; experienceYears: number | null }>(schema, { kind: null, fullName: google.newcomer!.name, phone: '', place: null, experienceYears: null }, (v) => step.run(async () => {
+    await joinWithGoogle(google.proof!, { fullName: v.fullName, phone: v.phone, locationId: v.place?.id ?? null, language: lang, ...(provider ? { kind: v.kind, experienceYears: v.experienceYears ?? 0 } : {}) }); next();
   }), { success: undefined });
   return <Frame title={t('One more step')} intro={t('Signed in as {email}. Add your mobile number so we can reach you about bookings.', { email: google.newcomer!.email })} error={step.error} foot={<>{t('Already have an account?')} <button type="button" className="font-medium text-brand hover:underline" onClick={() => location.assign(`${import.meta.env.BASE_URL}sign-in`)}>{t('Sign in')}</button></>}>
     <FormProvider {...form}><form onSubmit={onSubmit} noValidate className="space-y-4">
+      {provider && <FormField name="kind" label={t('What work will you do?')} hint={t('After you are approved, only our Admin can change this.')} required>{(f) => <KindPick value={f.value} onChange={f.onChange} />}</FormField>}
       <FormField name="fullName" label={t('Your name')} required>{(f, a) => <Input {...a} {...f} autoComplete="name" />}</FormField><PhoneField />
       <FormField name="place" label={t('Your village, town or city')} required={provider}>{(f, a) => <Picker {...a} source="place" value={f.value} onChange={f.onChange} placeholder={t('Search by name or PIN code')} />}</FormField>
       {provider && <FormField name="experienceYears" label={t('Years of experience')}>{(f, a) => <NumberInput {...a} value={f.value} onChange={f.onChange} min={0} max={70} />}</FormField>}

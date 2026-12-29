@@ -7,6 +7,7 @@ const fmt = (d: string | null | undefined, o: Intl.DateTimeFormatOptions) => (d 
 export const date = (d?: string | null) => fmt(d, { day: 'numeric', month: 'short', year: 'numeric' });
 export const dayNumber = (d: string) => String(Number(d.slice(8)));
 export const monthShort = (d: string) => fmt(d, { month: 'short' });
+export const monthYear = (d: string) => fmt(d, { month: 'long', year: 'numeric' });
 export const weekdayShort = (d: string) => fmt(d, { weekday: 'short' });
 export const weekdayDate = (d?: string | null) => fmt(d, { weekday: 'short', day: 'numeric', month: 'short' });
 export const dateTime = (d?: string | null) => fmt(d, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });

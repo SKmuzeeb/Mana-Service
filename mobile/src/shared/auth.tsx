@@ -7,13 +7,14 @@ import { useI18n, useT } from '../lib/i18n';
 import { isProvider } from '../lib/phone';
 import { api, audience } from '../lib/api';
 import { useSession } from '../lib/session';
-import type { Ref } from '../lib/types';
+import type { Kind, Ref } from '../lib/types';
 import { Verified } from '../ui/icons';
 import { Button, Card, Head, Input, Notice, Screen, T } from '../ui/kit';
 import { Brand } from '../ui/logo';
 import { PlacePick } from '../ui/place';
 import { Shade, Slides } from '../ui/slides';
 import { C, R, row } from '../ui/theme';
+import { KindPick } from './kind';
 import { LanguageButton } from './language';
 import { useGo } from './nav';
 import { useStory } from './story';
@@ -98,10 +99,11 @@ export function SignIn() {
 }
 export function SignUp() {
   const { t, lang } = useI18n(), nav = useGo(), s = useSession(); useLeave();
-  const f = useForm({ fullName: '', email: '', phone: '', password: '', locationId: null as Ref | null, experienceYears: '' }, (v) => ({ fullName: need(v.fullName, 'Enter your name'), email: need(v.email, 'Enter your email address') ?? emailError(v.email), phone: phoneError(v.phone), password: passwordError(v.password), locationId: isProvider && !v.locationId ? 'Choose your village, town or city' : undefined, experienceYears: /^\d{0,2}$/.test(v.experienceYears) && Number(v.experienceYears) <= 70 ? undefined : 'Enter 70 or less' }),
-    (v) => s.signUp({ fullName: v.fullName.trim(), email: v.email.trim(), password: v.password, locationId: v.locationId?.id ?? null, phone: cleanPhone(v.phone), language: lang, ...(isProvider ? { experienceYears: Number(v.experienceYears || 0) } : {}) }));
+  const f = useForm({ kind: null as Kind | null, fullName: '', email: '', phone: '', password: '', locationId: null as Ref | null, experienceYears: '' }, (v) => ({ kind: isProvider && !v.kind ? 'Choose service work or deliveries' : undefined, fullName: need(v.fullName, 'Enter your name'), email: need(v.email, 'Enter your email address') ?? emailError(v.email), phone: phoneError(v.phone), password: passwordError(v.password), locationId: isProvider && !v.locationId ? 'Choose your village, town or city' : undefined, experienceYears: /^\d{0,2}$/.test(v.experienceYears) && Number(v.experienceYears) <= 70 ? undefined : 'Enter 70 or less' }),
+    (v) => s.signUp({ fullName: v.fullName.trim(), email: v.email.trim(), password: v.password, locationId: v.locationId?.id ?? null, phone: cleanPhone(v.phone), language: lang, ...(isProvider ? { kind: v.kind, experienceYears: Number(v.experienceYears || 0) } : {}) }));
   if (s.newcomer) return <Newcomer />;
   return <Frame over={t(isProvider ? 'Work with Homiwell' : 'Join Homiwell')} title={t(isProvider ? 'Apply to work with us' : 'Create account')} sub={t(isProvider ? 'Our office checks your details and calls you.' : 'You need your email, mobile number and a password')} below={<><Google note={isProvider} /><Other ask={t('Already have an account?')} act={t('Sign in')} onPress={() => nav.navigate('SignIn')} /></>}>
+    {isProvider && <KindPick value={f.v.kind} onChange={f.put('kind')} error={f.errors.kind} />}
     <Input name="Full name" placeholder="Ananya Reddy" autoComplete="name" autoCapitalize="words" maxLength={100} value={f.v.fullName} onChangeText={f.put('fullName')} error={f.errors.fullName} />
     <Input name="Email" placeholder="name@example.com" hint="If you forget your password, the code comes here." keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email" maxLength={254} value={f.v.email} onChangeText={f.put('email')} error={f.errors.email} />
     <Input name="Mobile number" placeholder="98480 12345" hint={isProvider ? undefined : 'The person who comes can call you.'} before="+91" keyboardType="phone-pad" autoComplete="tel" maxLength={14} value={f.v.phone} onChangeText={f.put('phone')} error={f.errors.phone} />
@@ -115,9 +117,10 @@ export function SignUp() {
 /** First visit of a provider with Google. The phone number is still needed, because the office and customers call them. */
 function Newcomer() {
   const { t, lang } = useI18n(), s = useSession(), n = s.newcomer!;
-  const f = useForm({ fullName: n.name, phone: '', locationId: null as Ref | null, experienceYears: '' }, (v) => ({ fullName: need(v.fullName, 'Enter your name'), phone: phoneError(v.phone), locationId: isProvider && !v.locationId ? 'Choose your village, town or city' : undefined }),
-    (v) => s.join({ fullName: v.fullName.trim(), phone: cleanPhone(v.phone), locationId: v.locationId?.id ?? null, language: lang, ...(isProvider ? { experienceYears: Math.min(70, Number(v.experienceYears || 0)) } : {}) }));
+  const f = useForm({ kind: null as Kind | null, fullName: n.name, phone: '', locationId: null as Ref | null, experienceYears: '' }, (v) => ({ kind: isProvider && !v.kind ? 'Choose service work or deliveries' : undefined, fullName: need(v.fullName, 'Enter your name'), phone: phoneError(v.phone), locationId: isProvider && !v.locationId ? 'Choose your village, town or city' : undefined }),
+    (v) => s.join({ fullName: v.fullName.trim(), phone: cleanPhone(v.phone), locationId: v.locationId?.id ?? null, language: lang, ...(isProvider ? { kind: v.kind, experienceYears: Math.min(70, Number(v.experienceYears || 0)) } : {}) }));
   return <Frame over={t(isProvider ? 'Work with Homiwell' : 'Join Homiwell')} title={t('One more step')} sub={t('Signed in as {email}. Add your mobile number so we can reach you about bookings.', { email: n.email })}>
+    {isProvider && <KindPick value={f.v.kind} onChange={f.put('kind')} error={f.errors.kind} />}
     <Input name="Full name" value={f.v.fullName} onChangeText={f.put('fullName')} error={f.errors.fullName} />
     <Input name="Mobile number" placeholder="98480 12345" before="+91" keyboardType="phone-pad" autoComplete="tel" maxLength={14} value={f.v.phone} onChangeText={f.put('phone')} error={f.errors.phone} />
     <PlacePick boxes value={f.v.locationId} onChange={f.put('locationId')} error={f.errors.locationId} />
