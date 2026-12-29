@@ -14,7 +14,7 @@ const inMonth = `b.completed_at >= ($1::date::timestamp AT TIME ZONE 'Asia/Kolka
 const money = ['wallet.view', 'wallet.manage'] as const;
 route('get', '/admin/delivery-team', { tag, summary: 'Delivery people with their orders, salary and the cash they hold, for one month', auth: 'admin', perm: 'providers.view', query: z.object({ month: month.optional() }) }, async ({ query: q, user }) => {
   const first = `${q.month ?? new Date(Date.now() + 5.5 * 36e5).toISOString().slice(0, 7)}-01`, seesMoney = money.some((p) => user.permissions.has(p));
-  const team = await rows(`SELECT p.id, p.full_name, p.phone, p.photo_url, p.status, ${placeOf('p.location_id')} place, p.monthly_salary,
+  const team = await rows(`SELECT p.id, p.full_name, p.phone, p.photo_url, p.status, ${placeOf('p.location_id')} place, p.monthly_salary, EXISTS (SELECT 1 FROM provider_areas a WHERE a.provider_id = p.id) has_area,
     (SELECT count(*) FROM bookings b WHERE b.provider_id = p.id AND b.salaried AND b.status = 'completed' AND ${inMonth}) delivered, (SELECT count(*) FROM bookings b WHERE b.provider_id = p.id AND b.status IN ('provider_assigned','in_progress')) open,
     -coalesce((SELECT sum(amount) FROM wallet_entries WHERE provider_id = p.id), 0) cash, coalesce((SELECT sum(amount) FROM salary_payments WHERE provider_id = p.id AND month = $1::date), 0) paid
     FROM providers p WHERE p.kind = 'goods' AND p.status <> 'rejected' AND p.phone NOT LIKE 'deleted-%' ORDER BY p.status = 'suspended', p.full_name, p.id`, [first]);

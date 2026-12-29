@@ -32,7 +32,7 @@ export function StallCard({ x }: { x: Stall }) {
 const Shelf = memo(function Shelf({ s, open }: { s: Service; open: boolean }) {
   const t = useT(), nav = useGo(), sold = s.inStock === false;
   return <View style={[row, { gap: 14, marginHorizontal: 16, backgroundColor: C.white, borderRadius: R.l, padding: 12, alignItems: 'flex-start' }, edge]}>
-    <Pressable accessibilityRole="button" accessibilityLabel={`${s.name}, ${price(s.pricing, t)}`} onPress={() => nav.navigate('Service', { slug: s.slug, name: s.name })} style={({ pressed }) => ({ flex: 1, gap: 4, paddingTop: 2, opacity: pressed ? 0.7 : 1 })}><T s="lead" w="semi" numberOfLines={3}>{s.name}</T><T w="bold" color={C.navy}>{price(s.pricing, t)}</T>{!!s.shortDescription && <T s="small" color={C.soft} numberOfLines={2}>{s.shortDescription}</T>}</Pressable>
+    <Pressable accessibilityRole="button" accessibilityLabel={`${s.name}, ${price(s.pricing, t)}`} onPress={() => nav.navigate('Service', { slug: s.slug, name: s.name })} style={({ pressed }) => ({ flex: 1, gap: 4, paddingTop: 2, opacity: pressed ? 0.7 : 1 })}><T s="lead" w="semi" numberOfLines={3}>{s.name}</T><T w="bold" color={C.navy}>{price(s.pricing, t)}</T>{!!s.shortDescription && s.shortDescription !== s.name && <T s="small" color={C.soft} numberOfLines={2}>{s.shortDescription}</T>}</Pressable>
     <View style={{ width: 118, gap: 8 }}><Photo src={s.thumbnailUrl} icon={s.categoryIcon} style={{ width: 118, height: 88, opacity: sold ? 0.5 : 1 }} />{open && inBasket(s) && <Step s={s} />}</View></View>;
 });
 export function StallPage() {

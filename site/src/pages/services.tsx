@@ -52,8 +52,8 @@ export default function Services() {
         <div className="grid grid-cols-2 gap-2 md:grid-cols-[1fr_1fr_auto_auto]">
           <div className="col-span-2 md:col-span-1"><SearchInput value={term} onChange={setTerm} placeholder={t('Search services')} /></div>
           <div className="col-span-2 md:col-span-1"><Picker source="place" value={place} onChange={(p) => { setPlace(p); update({}); }} placeholder={t('Your village, town or city')} /><DetectButton /></div>
-          <FilterSelect value={v.serviceType} onChange={(x) => update({ serviceType: x })} all={t('Anywhere')} options={Object.entries(WHERE).map(([value, l]) => ({ value, label: t(l) }))} />
-          <Select value={v.sort ?? 'top'} onChange={(x) => update({ sort: x === 'top' ? undefined : x })} aria-label={t('Sort by')} className="min-w-36" options={[{ value: 'top', label: t('Most booked') }, { value: 'price', label: t('Lowest price') }, { value: '-rating', label: t('Best rated') }, { value: 'name', label: t('Name') }]} />
+          {!shops && <><FilterSelect value={v.serviceType} onChange={(x) => update({ serviceType: x })} all={t('Anywhere')} options={Object.entries(WHERE).map(([value, l]) => ({ value, label: t(l) }))} />
+          <Select value={v.sort ?? 'top'} onChange={(x) => update({ sort: x === 'top' ? undefined : x })} aria-label={t('Sort by')} className="min-w-36" options={[{ value: 'top', label: t('Most booked') }, { value: 'price', label: t('Lowest price') }, { value: '-rating', label: t('Best rated') }, { value: 'name', label: t('Name') }]} /></>}
         </div>
         {shops ? <div className="mt-6"><Stalls categoryId={shops} /></div> : <>
         <p className="tnum mb-3 mt-5 h-5 text-sm text-muted" aria-live="polite">{list.data && t(total === 1 ? '{n} service' : '{n} services', { n: total })}{list.data && place && ` ${t('in {place}', { place: place.name })}`}</p>

@@ -24,5 +24,6 @@ export function useBookingColumns(): Column<BookingRow>[] {
 /** Booking history inside a provider or customer profile. */
 export function BookingHistory({ filter }: { filter: string }) {
   const t = useT(); const [page, setPage] = useState(1); const list = useList<BookingRow>('/admin/bookings', `?${filter}&pageSize=10&sort=-scheduled&page=${page}`);
-  return <DataTable query={list} columns={useBookingColumns()} onPage={setPage} rowLink={(b) => `/bookings/${b.id}`} empty={<Empty compact title={t('No bookings yet')} />} />;
+  const own = filter.startsWith('customerId') ? 'customer' : filter.startsWith('providerId') ? 'provider' : '';
+  return <DataTable query={list} columns={useBookingColumns().filter((c) => c.key !== own)} onPage={setPage} rowLink={(b) => `/bookings/${b.id}`} empty={<Empty compact title={t('No bookings yet')} />} />;
 }
