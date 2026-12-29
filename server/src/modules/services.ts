@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { AuthUser } from '../auth.ts';
 import { insert, one, pool, rows, tx, update, Where, type Db, type Row } from '../db.ts';
 import { AppError, forbidden, invalid, notFound } from '../errors.ts';
+import { oneKind } from '../lib/kinds.ts';
 import { csvList, flag, limit, listQuery, optText, optUpload, orderBy, Page, route, slug, time, uploadUrl, uuid } from '../http.ts';
 import { audit, diff } from '../lib/activity.ts';
 import { sendCsv } from '../lib/csv.ts';
@@ -156,6 +157,7 @@ async function save(id: string | null, b: Body, user: AuthUser) {
       await db.query(`DELETE FROM provider_services WHERE service_id = $1 AND source = 'admin' AND provider_id <> ALL($2::uuid[])`, [s.id, providerIds]);
       await db.query(`INSERT INTO provider_services (provider_id, service_id, status, source) SELECT id, $1, 'approved', 'admin' FROM unnest($2::uuid[]) id ON CONFLICT (provider_id, service_id) DO UPDATE SET status = 'approved'`, [s.id, providerIds]);
     }
+    await oneKind((await rows('SELECT provider_id FROM provider_services WHERE service_id = $1', [s.id], db)).map((x) => x.provider_id), db, 'providerIds'); // also when it moved to a group of the other kind
     if (status === 'published' || status !== (before?.status ?? 'draft')) {
       if (status !== before?.status) await setStatus(s.id, status, user, db);
       else { // still live: an edit must not leave it incomplete

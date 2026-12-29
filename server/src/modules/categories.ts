@@ -75,6 +75,10 @@ route('put', '/admin/categories/:id', { tag, summary: 'Update a category', auth:
   const after = await update('service_categories', params.id!, { ...rest, fields: fields && JSON.stringify(fields), parentId: b.parentId ?? null, slug: b.slug || before.slug }, db);
   await saveTranslations(params.id!, translations, db);
   translateSoon();
+  if (before.kind !== after!.kind || before.parent_id !== after!.parent_id) { // people keep to one kind of work, so a group with providers in it cannot simply change sides
+    const both = await one(`SELECT count(*) n FROM (SELECT provider_id FROM provider_services GROUP BY provider_id HAVING count(DISTINCT service_kind(service_id)) > 1) x`, [], db);
+    if (both!.n) throw conflict(`${both!.n} ${both!.n > 1 ? 'providers do' : 'provider does'} this and other work of the same kind. Remove these services from them first`);
+  }
   if (before.is_active !== after!.is_active) await tellGroup(params.id!, after!.is_active, db);
   const out = await one(`${select} WHERE c.id = $1`, [params.id], db);
   await audit(user, 'update', 'category', params.id!, `Updated category "${out!.name}"`, diff(before, after!, ['slug', 'icon', 'parent_id', 'is_active', 'display_order', 'kind', 'units', 'fields']), db);

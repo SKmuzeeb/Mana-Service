@@ -1378,5 +1378,20 @@
  "Customers can book you only in these hours. On a day that is off, no jobs come.": "ग्राहक आपको सिर्फ़ इसी समय में बुक कर सकते हैं। छुट्टी वाले दिन कोई काम नहीं आएगा।",
  "Customers can book only in these hours. On a day that is off, no jobs come.": "ग्राहक सिर्फ़ इसी समय में बुक कर सकते हैं। छुट्टी वाले दिन कोई काम नहीं आएगा।",
  "Every day is off, so no jobs will come to you.": "सभी दिन छुट्टी है, इसलिए आपके पास कोई काम नहीं आएगा।",
- "Every day is off, so no jobs will come.": "सभी दिन छुट्टी है, इसलिए कोई काम नहीं आएगा।"
+ "Every day is off, so no jobs will come.": "सभी दिन छुट्टी है, इसलिए कोई काम नहीं आएगा।",
+ "24 hours": "24 घंटे",
+ "Midnight": "आधी रात",
+ "Touch a time to change it, or to choose 24 hours.": "समय बदलने या 24 घंटे चुनने के लिए समय को छुएँ।",
+ "Service work": "सेवा का काम",
+ "Choose one of the two. One person cannot do both.": "दोनों में से एक चुनें। एक व्यक्ति दोनों काम नहीं कर सकता।",
+ "You do deliveries.": "आप डिलीवरी करते हैं।",
+ "You do service work.": "आप सेवा का काम करते हैं।",
+ "You do deliveries, so you cannot do service work as well.": "आप डिलीवरी करते हैं, इसलिए सेवा का काम साथ में नहीं कर सकते।",
+ "You do service work, so you cannot deliver as well.": "आप सेवा का काम करते हैं, इसलिए डिलीवरी साथ में नहीं कर सकते।",
+ "Change to deliveries?": "डिलीवरी पर बदलें?",
+ "Change to service work?": "सेवा के काम पर बदलें?",
+ "One person cannot do both. The {n} you chose before are removed when you save, and our office approves the new ones.": "एक व्यक्ति दोनों नहीं कर सकता। सेव करने पर पहले चुने {n} हट जाएँगे, और नए काम हमारा ऑफ़िस मंज़ूर करेगा।",
+ "Yes, change": "हाँ, बदलें",
+ "Keep as it is": "ऐसे ही रहने दें",
+ "Choose either service work or deliveries. One person cannot do both": "सेवा का काम या डिलीवरी, एक ही चुनें। एक व्यक्ति दोनों नहीं कर सकता"
 }

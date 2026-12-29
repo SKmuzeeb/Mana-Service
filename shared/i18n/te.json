@@ -1378,5 +1378,20 @@
  "Customers can book you only in these hours. On a day that is off, no jobs come.": "కస్టమర్లు ఈ టైమ్‌లోనే మిమ్మల్ని బుక్ చేయగలరు. సెలవు రోజున పనులు రావు.",
  "Customers can book only in these hours. On a day that is off, no jobs come.": "కస్టమర్లు ఈ టైమ్‌లోనే బుక్ చేయగలరు. సెలవు రోజున పనులు రావు.",
  "Every day is off, so no jobs will come to you.": "అన్ని రోజులూ సెలవు, కాబట్టి మీకు పనులు రావు.",
- "Every day is off, so no jobs will come.": "అన్ని రోజులూ సెలవు, కాబట్టి పనులు రావు."
+ "Every day is off, so no jobs will come.": "అన్ని రోజులూ సెలవు, కాబట్టి పనులు రావు.",
+ "24 hours": "24 గంటలు",
+ "Midnight": "అర్ధరాత్రి",
+ "Touch a time to change it, or to choose 24 hours.": "టైమ్ మార్చడానికి, లేదా 24 గంటలు ఎంచుకోవడానికి టైమ్‌ని నొక్కండి.",
+ "Service work": "సర్వీస్ పని",
+ "Choose one of the two. One person cannot do both.": "రెండింటిలో ఒకటి ఎంచుకోండి. ఒకరు రెండూ చేయలేరు.",
+ "You do deliveries.": "మీరు డెలివరీలు చేస్తారు.",
+ "You do service work.": "మీరు సర్వీస్ పని చేస్తారు.",
+ "You do deliveries, so you cannot do service work as well.": "మీరు డెలివరీలు చేస్తున్నారు, కాబట్టి సర్వీస్ పని కూడా చేయలేరు.",
+ "You do service work, so you cannot deliver as well.": "మీరు సర్వీస్ పని చేస్తున్నారు, కాబట్టి డెలివరీ కూడా చేయలేరు.",
+ "Change to deliveries?": "డెలివరీలకు మారాలా?",
+ "Change to service work?": "సర్వీస్ పనికి మారాలా?",
+ "One person cannot do both. The {n} you chose before are removed when you save, and our office approves the new ones.": "ఒకరు రెండూ చేయలేరు. సేవ్ చేస్తే మీరు ముందు ఎంచుకున్న {n} తీసేస్తాం, కొత్తవి మా ఆఫీస్ ఓకే చేస్తుంది.",
+ "Yes, change": "అవును, మార్చండి",
+ "Keep as it is": "ఇలాగే ఉంచండి",
+ "Choose either service work or deliveries. One person cannot do both": "సర్వీస్ పని లేదా డెలివరీ, ఒకటే ఎంచుకోండి. ఒకరు రెండూ చేయలేరు"
 }

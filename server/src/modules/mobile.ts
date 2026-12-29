@@ -5,6 +5,7 @@ import type { AuthUser } from '../auth.ts';
 import { config } from '../config.ts';
 import { insert, one, rows, tx, update, Where } from '../db.ts';
 import { conflict, forbidden, invalid, notFound } from '../errors.ts';
+import { oneKind } from '../lib/kinds.ts';
 import { csvList, isoDate, limit, listQuery, optEmail, optText, Page, phone, route, text, time, uuid } from '../http.ts';
 import { notifyProfile, notifyTeam } from '../lib/activity.ts';
 import { advanceFor, linesOf, priceOf, servicesOf, together, amountDue, callOthers, checkFinishCode, checkStartCode, createBooking, customerOptions, findDiscount, history, lock, paidSoFar, rescheduleBooking, sameBooking, setBookingStatus, type Actor } from '../lib/booking.ts';
@@ -184,13 +185,21 @@ route('put', '/provider/me/bank', { tag: p, summary: 'Save own bank details', au
 route('post', '/provider/services/:serviceId', { tag: p, summary: 'Ask to offer a service', auth: 'provider' }, async ({ user, params }) => {
   const s = await one(`SELECT id, provider_approval_required FROM services WHERE id = $1 AND status = 'published' AND deleted_at IS NULL AND allow_providers AND category_live(category_id)`, [params.serviceId]);
   if (!s) throw invalid('serviceId', 'This service is not open to providers');
-  const r = await insert('provider_services', { providerId: user.profileId, serviceId: s.id, status: s.provider_approval_required ? 'pending' : 'approved', source: 'provider' }, undefined, 'ON CONFLICT (provider_id, service_id) DO UPDATE SET status = provider_services.status RETURNING *');
+  const r = await tx(async (db) => {
+    await db.query('SELECT 1 FROM providers WHERE id = $1 FOR UPDATE', [user.profileId]);
+    const made = await insert('provider_services', { providerId: user.profileId, serviceId: s.id, status: s.provider_approval_required ? 'pending' : 'approved', source: 'provider' }, db, 'ON CONFLICT (provider_id, service_id) DO UPDATE SET status = provider_services.status RETURNING *');
+    await oneKind([user.profileId!], db);
+    return made;
+  });
   if (r.status === 'pending') await notifyTeam('providers.approve', { type: 'provider', title: `${user.name} asked to offer a service`, link: `/providers/${user.profileId}` });
   return { status: r.status };
 });
 route('put', '/provider/services', { tag: p, summary: 'Set all services this provider offers. New ones may need approval.', auth: 'provider', body: z.object({ serviceIds: z.array(uuid).max(300) }) }, async ({ user, body: b }) => tx(async (db) => {
-  await db.query('DELETE FROM provider_services ps USING services s WHERE s.id = ps.service_id AND ps.provider_id = $1 AND NOT ps.service_id = ANY($2) AND category_live(s.category_id)', [user.profileId, b.serviceIds]);
+  await db.query('SELECT 1 FROM providers WHERE id = $1 FOR UPDATE', [user.profileId]);
+  // Their list does not show what is switched off, so that stays, unless they now do the other kind of work.
+  await db.query('DELETE FROM provider_services ps USING services s WHERE s.id = ps.service_id AND ps.provider_id = $1 AND NOT ps.service_id = ANY($2) AND (category_live(s.category_id) OR service_kind(s.id) <> ALL (SELECT service_kind(x) FROM unnest($2::uuid[]) x WHERE service_kind(x) IS NOT NULL) AND cardinality($2::uuid[]) > 0)', [user.profileId, b.serviceIds]);
   const added = await rows(`INSERT INTO provider_services (provider_id, service_id, status, source) SELECT $1, s.id, CASE WHEN s.provider_approval_required THEN 'pending' ELSE 'approved' END, 'provider' FROM services s WHERE s.id = ANY($2) AND s.status = 'published' AND s.deleted_at IS NULL AND s.allow_providers AND category_live(s.category_id) ON CONFLICT (provider_id, service_id) DO NOTHING RETURNING status`, [user.profileId, b.serviceIds], db);
+  await oneKind([user.profileId!], db);
   const waiting = added.filter((x) => x.status === 'pending').length;
   if (waiting) await notifyTeam('providers.approve', { type: 'provider', title: `${user.name} asked to offer ${waiting} services`, link: `/providers/${user.profileId}` }, db);
   return { added: added.length, waiting };

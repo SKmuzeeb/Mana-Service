@@ -2,12 +2,13 @@ import { CalendarClock, Check, Clock, MapPin, Phone, RotateCcw, SearchX } from '
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Thumb } from '@/components/icons';
+import { ReviewCard } from '@/components/review-card';
 import { Button } from '@/components/ui/button';
-import { DetailSkeleton, Empty, ErrorState, Rating, Stars } from '@/components/ui/display';
+import { DetailSkeleton, Empty, ErrorState, Rating } from '@/components/ui/display';
 import { ApiError } from '@/lib/api';
 import { useGet } from '@/lib/hooks';
 import { useI18n } from '@/lib/i18n';
-import { clock, date, price } from '@/lib/utils';
+import { clock, price } from '@/lib/utils';
 import { duration, useConfig, useTitle, useWhere } from '~/lib/site';
 import { VisitFirst } from '~/components/mix';
 import { Step } from '~/components/basket';
@@ -42,7 +43,7 @@ export default function ServicePage() {
         {!!s.inclusions?.length && <section className="mt-9"><h2 className="text-lg font-semibold">{t("What's included")}</h2><ul className="mt-3 grid gap-2.5 sm:grid-cols-2">{s.inclusions.map((x) => <li key={x} className="flex gap-2.5 text-sm"><Check className="mt-0.5 size-4 shrink-0 text-brand" />{x}</li>)}</ul></section>}
         {s.bookingRequirements && <section className="mt-9"><h2 className="text-lg font-semibold">{t(s.kind === 'goods' ? 'Good to know' : 'Before the visit')}</h2><p className="mt-2 max-w-[65ch] text-sm">{s.bookingRequirements}</p></section>}
         <section className="mt-9"><h2 className="text-lg font-semibold">{t('Hours')}</h2><dl className="mt-3 max-w-sm text-sm">{days.map(({ d, text }) => <div key={d} className="flex justify-between border-b py-2 last:border-0"><dt>{t(DAYS[d]!)}</dt><dd className="tnum text-muted">{text}</dd></div>)}</dl></section>
-        <section id="reviews" className="mt-9"><h2 className="text-lg font-semibold">{t('Reviews')}</h2>{!s.reviews.length ? <p className="mt-2 text-sm text-muted">{t('Nobody has reviewed this service yet.')}</p> : <ul className="mt-2">{s.reviews.map((x, i) => <li key={i} className="border-b py-4 last:border-0"><div className="flex flex-wrap items-center gap-x-3 gap-y-1"><Stars value={x.rating} /><span className="text-sm font-medium">{x.customerName}</span><span className="text-xs text-muted">{date(x.createdAt)}</span></div>{x.comment && <p className="mt-1.5 text-sm">{x.comment}</p>}{x.adminResponse && <p className="mt-2 rounded-lg bg-canvas px-3 py-2 text-sm text-muted"><span className="font-medium text-ink">{c?.businessName}: </span>{x.adminResponse}</p>}</li>)}</ul>}</section>
+        <section id="reviews" className="mt-9"><h2 className="text-lg font-semibold">{t('Reviews')}</h2>{!s.reviews.length ? <p className="mt-2 text-sm text-muted">{t('Nobody has reviewed this service yet.')}</p> : <div className="mt-3"><ReviewCard title={<Rating value={s.ratingAvg} count={s.ratingCount} />} list={s.reviews} count={s.ratingCount} path={`/public/services/${slug}/reviews?lang=${lang}`} by={c?.businessName} /></div>}</section>
       </div>
       <aside className="hidden lg:block"><div className="sticky top-24 rounded-panel border p-5"><p className="tnum text-[26px] font-semibold tracking-tight">{price(s.pricing, t)}</p><PriceNote s={s} /><div className="mt-5">{book}</div>
         <ul className="mt-5 space-y-3 border-t pt-5 text-sm text-muted">{rules.map((x, i) => <li key={x} className="flex gap-2.5">{i === 0 ? <RotateCcw className="mt-0.5 size-4 shrink-0" /> : i === 1 ? <CalendarClock className="mt-0.5 size-4 shrink-0" /> : <Check className="mt-0.5 size-4 shrink-0" />}{x}</li>)}</ul></div></aside>

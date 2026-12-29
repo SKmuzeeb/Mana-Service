@@ -12,6 +12,7 @@ import type { Service as Full, Slot } from '../lib/types';
 import { useGo, type Pages } from '../shared/nav';
 import { ArrowLeft, CircleCheck, Clock, House, Phone, SearchX } from '../ui/icons';
 import { Badge, Button, Card, Empty, Failed, Foot, H, Head, IconButton, Loading, Photo, Screen, Skeleton, T } from '../ui/kit';
+import { ReviewCard, ReviewList } from '../ui/reviews';
 import { C, R, row } from '../ui/theme';
 import { inBasket, Step, useBaskets } from './basket';
 import { VisitFirst } from './mix';
@@ -45,10 +46,14 @@ export function ServicePage() {
       {!!s.bookingRequirements && <Card style={{ gap: 4 }}><H>{t(goods ? 'Good to know' : 'Before the visit')}</H><T color={C.soft}>{s.bookingRequirements}</T></Card>}
       <Card style={{ gap: 4 }}><H>{t('Changes and cancelling')}</H><T color={C.soft}>{rules.join(' ')}</T></Card>
       <Card style={{ gap: 6 }}><H>{t('Service hours')}</H>{week(s.availability, t).map((x) => <View key={x.days} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}><T s="small" color={C.soft}>{x.days}</T><T s="small">{x.text}</T></View>)}</Card>
-      {s.reviews.length > 0 && <Card style={{ gap: 8 }}><H>{t('Customer reviews')}</H>{s.reviews.map((x, n) => <View key={n} style={{ gap: 4, borderTopWidth: 1, borderColor: C.line, paddingTop: 8 }}><View style={[row, { justifyContent: 'space-between' }]}><T s="lead" w="semi">{x.customerName}</T><T s="tiny" w="semi" color={C.star}>{x.rating.toFixed(1)} ★</T></View>{!!x.comment && <T s="small" color={C.soft}>{x.comment}</T>}</View>)}</Card>}
+      <ReviewCard title={t('Customer reviews')} list={s.reviews} count={s.ratingCount} onAll={() => nav.navigate('ServiceReviews', { slug, name: s.name })} />
     </View></ScrollView>{down && <View style={{ position: 'absolute', top: 0, left: 0, right: 0, height: i.top + 60, backgroundColor: C.navy, borderBottomLeftRadius: R.xl, borderBottomRightRadius: R.xl, paddingTop: i.top, paddingLeft: 72, paddingRight: 16, justifyContent: 'center' }}><T s="lead" w="semi" color={C.white} numberOfLines={1}>{s.name}</T></View>}{back}
     {mine && <View style={{ backgroundColor: C.white, paddingHorizontal: 16, paddingTop: 12 }}><Button kind="gold" next onPress={() => nav.navigate('Basket', { group: s.groupId })}>{t('See basket')}</Button></View>}
     <Foot style={[row, { gap: 16 }]}><View style={{ flexShrink: 1, maxWidth: '44%' }}><T s="small" color={C.soft}>{t(note || s.pricing?.model === 'unit' ? 'Price' : 'Total price')}</T><T s="title" w="bold" color={C.navy}>{price(s.pricing, t)}</T>{note && <T s="small" color={C.faint}>{t(note, { n: s.pricing.minimumHours ?? 1 })}</T>}</View>
       {inBasket(s) ? <View style={{ flex: 1 }}><Step s={s} wide /></View> : s.onlineBooking ? <Button next style={{ flex: 1 }} onPress={() => (Object.keys(baskets).length ? setAsk(true) : book())}>{t(goods ? 'Order now' : 'Book now')}</Button> : c?.supportPhone ? <Button style={{ flex: 1 }} icon={Phone} onPress={() => void Linking.openURL(`tel:${c.supportPhone}`)}>{t('Call to book')}</Button> : null}</Foot>{ask && <VisitFirst onClose={() => setAsk(false)} onBook={book} />}
   </View>;
+}
+export function ServiceReviews() {
+  const { slug, name } = useRoute<RouteProp<Pages, 'ServiceReviews'>>().params, t = useT();
+  return <ReviewList path={`/public/services/${slug}/reviews`} none="Nobody has reviewed this service yet." head={<Head title={t('Customer reviews')} sub={name} />} />;
 }

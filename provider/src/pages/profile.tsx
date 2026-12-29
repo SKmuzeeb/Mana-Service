@@ -5,14 +5,15 @@ import { z } from 'zod';
 import { FormField } from '@/components/form-field';
 import { Picker } from '@/components/pickers';
 import { workBody, WorkField, type Work as Hours } from '@/components/schedule';
+import { ReviewCard } from '@/components/review-card';
 import { Button } from '@/components/ui/button';
-import { DetailSkeleton, ErrorState, Rating, Stars } from '@/components/ui/display';
+import { DetailSkeleton, ErrorState, Rating } from '@/components/ui/display';
 import { Input, NumberInput, SwitchRow, Textarea } from '@/components/ui/fields';
 import { api } from '@/lib/api';
 import { useAction, useApiForm, useGet, useList } from '@/lib/hooks';
 import { useI18n, useT } from '@/lib/i18n';
 import type { Ref } from '@/lib/types';
-import { date, phoneText } from '@/lib/utils';
+import { phoneText } from '@/lib/utils';
 import { PasswordForm } from '@/public/password-form';
 import { email } from '@/public/sign-in';
 import { useSession } from '@/public/session';
@@ -35,9 +36,9 @@ function Taking({ me }: { me: Me }) {
   return <section className={box}><SwitchRow label={t('Take new jobs')} hint={t('Turn this off when you are away. Jobs you already have stay with you.')} checked={save.isPending ? save.variables : me.status !== 'inactive'} disabled={save.isPending} onChange={(on) => save.mutate(on)} /></section>;
 }
 function Reviews() {
-  const t = useT(), list = useList<MyReview>('/provider/reviews', '?pageSize=20').data?.data;
+  const t = useT(), all = useList<MyReview>('/provider/reviews', '?pageSize=10').data, list = all?.data;
   if (!list?.length) return null;
-  return <section className={box}><h2 className="text-lg font-semibold">{t('What customers say')}</h2><ul className="mt-3 divide-y">{list.map((r) => <li key={r.id} className="py-3 text-sm"><div className="flex items-center justify-between gap-3"><Stars value={r.rating} /><time className="text-xs text-muted">{date(r.createdAt)}</time></div>{r.comment && <p className="mt-1.5">{r.comment}</p>}<p className="mt-1 text-xs text-muted">{r.customerName} · {r.serviceName}</p></li>)}</ul></section>;
+  return <ReviewCard title={<h2 className="text-lg font-semibold">{t('What customers say')}</h2>} list={list} count={all!.meta.total} path="/provider/reviews" />;
 }
 function Work({ me }: { me: Me }) {
   const t = useT(), f = useApiForm<{ areaIds: Ref[]; availability: Hours; travelKm: number }>(null, { travelKm: me.travelKm, areaIds: me.areas.map((a) => ({ id: a.id, name: a.name, hint: a.place ?? undefined })), availability: { any: me.anyTime, slots: me.availability } }, (v) => api.patch('/provider/me', { areaIds: v.areaIds.map((a) => a.id), ...workBody(v.availability), travelKm: v.travelKm }), { success: 'Changes saved', onSuccess: () => f.form.reset(f.form.getValues()) });

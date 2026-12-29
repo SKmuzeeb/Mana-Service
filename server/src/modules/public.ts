@@ -18,7 +18,7 @@ const tag = 'Public catalogue';
 /** A category is visible only while it and all of its parents are active. */
 const liveCategories = `live AS (SELECT id, parent_id FROM service_categories WHERE parent_id IS NULL AND is_active UNION ALL SELECT c.id, c.parent_id FROM service_categories c JOIN live ON c.parent_id = live.id WHERE c.is_active)`;
 const card = (lang: string) => `s.id, s.slug, ${tr('service', 'name', 's.id', lang)} AS name, ${tr('service', 'short_description', 's.id', lang)} short_description, s.category_id, ${tr('category', 'name', 's.category_id', lang)} category_name, c.icon category_icon,
-  s.service_type, s.offering_type, s.duration_minutes, s.thumbnail_url, category_root(s.category_id) group_id, s.online_booking, s.is_featured, s.is_popular, s.rating_avg, s.rating_count, jsonb_build_object('model', p.model, 'amount', p.amount, 'max_amount', p.max_amount, 'minimum_hours', p.minimum_hours, 'currency', p.currency, 'unit', p.unit, 'step', p.step, 'min_quantity', p.min_quantity, 'max_quantity', p.max_quantity) pricing`;
+  s.service_type, s.offering_type, s.duration_minutes, s.thumbnail_url, category_root(s.category_id) group_id, service_kind(s.id) kind, s.online_booking, s.is_featured, s.is_popular, s.rating_avg, s.rating_count, jsonb_build_object('model', p.model, 'amount', p.amount, 'max_amount', p.max_amount, 'minimum_hours', p.minimum_hours, 'currency', p.currency, 'unit', p.unit, 'step', p.step, 'min_quantity', p.min_quantity, 'max_quantity', p.max_quantity) pricing`;
 const from = `FROM services s JOIN live ON live.id = s.category_id JOIN service_categories c ON c.id = s.category_id LEFT JOIN pricing_configurations p ON p.service_id = s.id`;
 const published = `s.status = 'published' AND s.deleted_at IS NULL`;
 
@@ -56,6 +56,12 @@ route('get', '/public/services/:slug', { tag, summary: 'One published service in
     ${from} JOIN service_categories g ON g.id = category_root(s.category_id) WHERE ${published} AND s.slug = $1`, [params.slug, await requestLanguage(req)]);
   if (!s) throw notFound('Service');
   return s;
+});
+route('get', '/public/services/:slug/reviews', { tag, summary: 'Every published review of a service', query: listQuery.extend({ lang: z.string().optional() }) }, async ({ params, query: q }) => {
+  const s = await one(`SELECT s.id FROM services s WHERE ${published} AND s.slug = $1`, [params.slug]);
+  if (!s) throw notFound('Service');
+  const [data, total] = await Promise.all([rows(`SELECT r.id, r.rating, r.comment, r.admin_response, r.created_at, split_part(cu.full_name, ' ', 1) customer_name FROM reviews r JOIN customers cu ON cu.id = r.customer_id WHERE r.service_id = $1 AND r.status = 'published' ORDER BY r.created_at DESC, r.id ${limit(q)}`, [s.id]), one(`SELECT count(*) n FROM reviews WHERE service_id = $1 AND status = 'published'`, [s.id])]);
+  return new Page(data, q, total!.n);
 });
 route('get', '/public/services/:slug/slots', { tag, summary: 'Bookable time windows on a date, when someone who covers the place is working and free', query: z.object({ date: isoDate, locationId: uuid.optional(), bookingId: uuid.optional() }) }, async ({ params, query: q }) => {
   const slugs = [...new Set(params.slug!.split(','))].slice(0, 30), list = await rows(`SELECT s.* FROM services s WHERE ${published} AND s.slug = ANY($1) AND s.online_booking AND category_live(s.category_id)`, [slugs]); // several, separated by commas, for a basket

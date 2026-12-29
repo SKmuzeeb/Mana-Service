@@ -84,7 +84,7 @@ for (const [n, [slug, categoryId, pic, name, short, amount, unit, step, minQuant
     for (const [i, language] of LANG.entries()) await insert('service_translations', { serviceId: s.id, language, name: name[i], shortDescription: short[i], description: short[i] }, db);
     await insert('pricing_configurations', { serviceId: s.id, model: 'unit', amount, unit, step, minQuantity, maxQuantity }, db);
     for (let weekday = 0; weekday < 7; weekday++) for (const [startTime, endTime] of [['06:00', '10:00'], ['10:00', '14:00'], ['14:00', '20:00']]) await insert('service_availability', { serviceId: s.id, weekday, startTime, endTime }, db);
-    if (everyone) await db.query(`INSERT INTO provider_services (provider_id, service_id, status, source) SELECT id, $1, 'approved', 'admin' FROM providers WHERE status IN ('approved','active') ON CONFLICT DO NOTHING`, [s.id]);
+    if (everyone) await db.query(`INSERT INTO provider_services (provider_id, service_id, status, source) SELECT id, $1, 'approved', 'admin' FROM providers p WHERE status IN ('approved','active') AND NOT EXISTS (SELECT 1 FROM provider_services o WHERE o.provider_id = p.id AND service_kind(o.service_id) <> service_kind($1)) ON CONFLICT DO NOTHING`, [s.id]);
   });
   added++;
 }

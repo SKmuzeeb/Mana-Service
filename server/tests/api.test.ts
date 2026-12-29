@@ -658,7 +658,7 @@ describe('every read endpoint answers', () => {
       '/admin/translations/service?language=te&missing=true', '/admin/translations/category?language=hi&search=plumb', '/admin/translations/interface?language=te&missing=false', '/admin/roles', '/admin/permissions', '/admin/team', '/admin/audit?search=tap', '/admin/settings', '/admin/notifications', '/admin/search?q=tap',
       ...['bookings', 'revenue', 'services', 'providers', 'customers', 'locations', 'cancellations'].flatMap((x) => [`/admin/reports/${x}?${r}`, `/admin/reports/${x}/export?${r}`])];
     for (const p of paths) { const x = await root.get(p); expect(x.status, `${p}: ${JSON.stringify(x.body)}`).toBe(200); }
-    for (const p of ['/public/config', '/public/categories', '/public/home?lang=hi', '/public/locations?search=illa', `/public/services/tap-repair/slots?date=${day(2)}`, '/public/i18n/te', '/openapi.json']) { const x = await http().get(`/api/v1${p}`); expect(x.status, `${p}: ${JSON.stringify(x.body)}`).toBe(200); }
+    for (const p of ['/public/config', '/public/categories', '/public/home?lang=hi', '/public/locations?search=illa', '/public/services/tap-repair/reviews', `/public/services/tap-repair/slots?date=${day(2)}`, '/public/i18n/te', '/openapi.json']) { const x = await http().get(`/api/v1${p}`); expect(x.status, `${p}: ${JSON.stringify(x.body)}`).toBe(200); }
   });
   it('saves translations', async () => {
     ok(await manager.put(`/admin/translations/service/${svc.id}/hi`, { name: 'नल मरम्मत', shortDescription: 'नल', description: 'नल ठीक करना' }));
@@ -962,6 +962,16 @@ describe('group services', () => {
     ok(await root.get(`/admin/reports/services?from=${day(-5)}&to=${day(9)}`)); await one('DELETE FROM promotions WHERE id = $1 RETURNING 1', [offer.id]);
     ok(await root.put(`/admin/providers/${sellerId}/services`, { serviceIds: [cow.id] }));
   });
+  it('keeps service work and deliveries with different people', async () => {
+    const visit = await one(`SELECT s.id, s.category_id FROM services s WHERE s.status = 'published' AND s.deleted_at IS NULL AND service_kind(s.id) = 'visit' LIMIT 1`), both = [cow.id, visit!.id], has = async () => ok(await seller.get('/provider/me')).services.map((s: any) => [s.id, s.kind]);
+    for (const r of [await seller.put('/provider/services', { serviceIds: both }), await seller.post(`/provider/services/${visit!.id}`), await root.put(`/admin/providers/${sellerId}/services`, { serviceIds: both })]) { expect(r.status).toBe(422); expect(JSON.stringify(r.body)).toContain('One person cannot do both'); }
+    expect(await has()).toEqual([[cow.id, 'goods']]);
+    const g = ok(await root.get('/admin/categories')).find((c: any) => c.id === milk.id), turn = await root.put(`/admin/categories/${milk.id}`, { translations: g.translations, icon: g.icon, kind: 'visit', units: [], fields: g.fields }); expect([200, 409]).toContain(turn.status);
+    if (turn.status === 200) ok(await root.put(`/admin/categories/${milk.id}`, { translations: g.translations, icon: g.icon, coverUrl: g.coverUrl, kind: 'goods', units: g.units, fields: g.fields }));
+    ok(await seller.put('/provider/services', { serviceIds: [visit!.id] })); expect(await has()).toEqual([[visit!.id, 'visit']]); // changing over is fine
+    ok(await root.put(`/admin/providers/${sellerId}/services`, { serviceIds: [cow.id] }));
+    expect(ok(await buyer.get('/public/services?pageSize=100')).find((s: any) => s.id === cow.id).kind).toBe('goods');
+  });
   it('hides everything in a group that is switched off, and tells its providers', async () => {
     const news = async () => (ok(await seller.get('/provider/notifications')) as any[]).map((n) => n.title), listed = async () => ok(await buyer.get('/public/services?pageSize=100')).some((s: any) => s.id === cow.id);
     expect(await listed()).toBe(true);
@@ -1066,6 +1076,7 @@ describe('ringing jobs', () => {
     const [offer] = ok(await app.get('/provider/offers')) as any[]; expect(JSON.stringify(offer)).not.toContain('9800000075'); ok(await app.post(`/provider/offers/${offer.id}/accept`));
     const job = ok(await app.get(`/provider/bookings/${id}`)); expect(job.customer).toMatchObject({ name: 'Test customer', phone: '9800000075', bookedBy: null }); expect(await seen()).toBe(false);
     expect(await times()).toEqual(['10:00-11:01', '13:00-14:00']); expect(await times(`&bookingId=${id}`)).toEqual(['10:00-14:00']); // moving it may overlap its old time
+    ok(await app.patch('/provider/me', { anyTime: false, availability: week('00:00', '23:59') })); expect(await times(`&bookingId=${id}`)).toEqual(['08:00-20:00']); // 24 hours
     // Every day off, or the switch off: no times. Older apps send no hours for "any time".
     ok(await app.patch('/provider/me', { anyTime: false, availability: [] })); expect(await times()).toEqual([]);
     ok(await app.patch('/provider/me', { availability: [] })); expect(await times()).toEqual(['08:00-11:01', '13:00-20:00']);
