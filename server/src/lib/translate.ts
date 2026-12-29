@@ -16,6 +16,9 @@ const MISSING = `
     UNION ALL SELECT f->'label'->>'en', f->'label'->>$1, 1 FROM service_categories, jsonb_array_elements(fields) f
     UNION ALL SELECT o->>'en', o->>$1, 1 FROM service_categories, jsonb_array_elements(fields) f, jsonb_array_elements(f->'options') o
     UNION ALL SELECT x, (SELECT value FROM ui_translations WHERE key = x AND language = $1), 1 FROM service_categories, unnest(units) x
+    UNION ALL SELECT f->'label'->>'en', f->'label'->>$1, 1 FROM services, jsonb_array_elements(own_fields) f WHERE deleted_at IS NULL
+    UNION ALL SELECT o->>'en', o->>$1, 1 FROM services, jsonb_array_elements(own_fields) f, jsonb_array_elements(f->'options') o WHERE deleted_at IS NULL
+    UNION ALL SELECT description, '', 2 FROM stalls WHERE deleted_at IS NULL
     UNION ALL SELECT x, '', 2 FROM promotions p CROSS JOIN LATERAL (VALUES (p.name), (p.description)) v(x) WHERE p.is_active AND p.ends_at >= current_date
   )
   INSERT INTO auto_texts (language, hash, source, next_at) SELECT DISTINCT ON (md5(src)) $1, md5(src), src, now() + first * interval '1 millisecond' FROM texts WHERE coalesce(src, '') <> '' AND coalesce(done, '') = '' AND src ~ '[A-Za-z]' ORDER BY md5(src), first

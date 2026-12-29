@@ -75,6 +75,7 @@ route('put', '/admin/categories/:id', { tag, summary: 'Update a category', auth:
   const after = await update('service_categories', params.id!, { ...rest, fields: fields && JSON.stringify(fields), parentId: b.parentId ?? null, slug: b.slug || before.slug }, db);
   await saveTranslations(params.id!, translations, db);
   translateSoon();
+  if (before.kind !== after!.kind && !after!.parent_id && (await one('SELECT 1 FROM services WHERE category_root(category_id) = $1 AND deleted_at IS NULL UNION ALL SELECT 1 FROM stalls WHERE category_id = $1 AND deleted_at IS NULL', [params.id], db))) throw conflict('This group already has services or stalls. Make a new group for the other kind');
   if (before.kind !== after!.kind || before.parent_id !== after!.parent_id) { // people keep to one kind of work, so a group with providers in it cannot simply change sides
     const both = await one(`SELECT count(*) n FROM (SELECT provider_id FROM provider_services GROUP BY provider_id HAVING count(DISTINCT service_kind(service_id)) > 1) x`, [], db);
     if (both!.n) throw conflict(`${both!.n} ${both!.n > 1 ? 'providers do' : 'provider does'} this and other work of the same kind. Remove these services from them first`);
@@ -99,6 +100,7 @@ route('delete', '/admin/categories/:id', { tag, summary: 'Delete an empty catego
   if (await one('SELECT 1 FROM service_categories WHERE parent_id = $1', [params.id], db)) throw conflict('Move or delete its subcategories first');
   if (c.service_count) throw conflict(`${c.service_count} service${c.service_count > 1 ? 's use' : ' uses'} this category. Move them first, or deactivate the category instead`);
   if (await one('SELECT 1 FROM services WHERE category_id = $1', [params.id], db)) throw conflict('Deleted services with booking history still belong here. Deactivate the category instead');
+  if (await one('SELECT 1 FROM stalls WHERE category_id = $1', [params.id], db)) throw conflict('Stalls belong to this group. Switch the group off instead');
   await db.query('DELETE FROM service_categories WHERE id = $1', [params.id]);
   await audit(user, 'delete', 'category', params.id!, `Deleted category "${c.name}"`, undefined, db);
 }));

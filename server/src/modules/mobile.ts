@@ -5,10 +5,10 @@ import type { AuthUser } from '../auth.ts';
 import { config } from '../config.ts';
 import { insert, one, rows, tx, update, Where } from '../db.ts';
 import { conflict, forbidden, invalid, notFound } from '../errors.ts';
-import { oneKind } from '../lib/kinds.ts';
+import { chooseKind, oneKind } from '../lib/kinds.ts';
 import { csvList, isoDate, limit, listQuery, optEmail, optText, Page, phone, route, text, time, uuid } from '../http.ts';
 import { notifyProfile, notifyTeam } from '../lib/activity.ts';
-import { advanceFor, linesOf, priceOf, servicesOf, together, amountDue, callOthers, checkFinishCode, checkStartCode, createBooking, customerOptions, findDiscount, history, lock, paidSoFar, rescheduleBooking, sameBooking, setBookingStatus, type Actor } from '../lib/booking.ts';
+import { advanceFor, linesOf, priceOf, servicesOf, together, amountDue, callOthers, checkFinishCode, checkStartCode, createBooking, customerOptions, findDiscount, history, lock, paidSoFar, recordPayment, rescheduleBooking, sameBooking, setBookingStatus, type Actor } from '../lib/booking.ts';
 import { verifyPassword } from '../lib/crypto.ts';
 import { balanceOf } from '../lib/wallet.ts';
 import { canLeave, onTheWay } from '../lib/visits.ts';
@@ -27,7 +27,9 @@ const actor = (u: AuthUser): Actor => ({ id: u.id, name: u.name, type: u.type })
 const listing = listQuery.extend({ lang: z.string().optional(), status: csvList });
 /** Providers need the address and notes to do the job, and lose them once it is over. */
 const forJob = (col: string, type: string) => (type === 'customer' ? `b.${col}` : `CASE WHEN b.status IN ('provider_assigned','in_progress') THEN b.${col} ELSE '' END ${col}`);
-const card = (lang: string, type: 'customer' | 'provider') => `b.id, b.code, b.status, b.payment_status, b.scheduled_date, b.start_time, b.end_time, ${forJob('address', type)}, ${forJob('customer_notes', type)}, ${type === 'provider' ? 'coalesce(b.contact_name, (SELECT full_name FROM customers WHERE id = b.customer_id)) customer_name, ' : '(SELECT full_name FROM providers WHERE id = b.provider_id) provider_name, '} (SELECT r.rating FROM reviews r WHERE r.booking_id = b.id AND r.status <> 'hidden') rating, b.completed_at, b.price, b.discount, b.total, b.cancel_reason, b.cancellation_fee, b.advance, b.advance_waiting, b.created_at, b.service_id, b.quantity, b.unit, ${DELIVERY} delivery, ${type === 'provider' ? 'b.provider_earning, ' : ''} (SELECT jsonb_build_object('slug', s.slug, 'thumbnail_url', s.thumbnail_url, 'icon', k.icon, 'published', s.status = 'published' AND s.deleted_at IS NULL) FROM services s JOIN service_categories k ON k.id = s.category_id WHERE s.id = b.service_id) service, ${jobName(lang)} service_name, ${placeOf('b.location_id')} place`;
+const card = (lang: string, type: 'customer' | 'provider') => `b.id, b.code, b.status, b.payment_status, b.scheduled_date, b.start_time, b.end_time, ${forJob('address', type)}, ${forJob('customer_notes', type)}, ${type === 'provider' ? 'coalesce(b.contact_name, (SELECT full_name FROM customers WHERE id = b.customer_id)) customer_name, ' : '(SELECT full_name FROM providers WHERE id = b.provider_id) provider_name, '} (SELECT r.rating FROM reviews r WHERE r.booking_id = b.id AND r.status <> 'hidden') rating, b.completed_at, b.price, b.discount, b.total, b.cancel_reason, b.cancellation_fee, b.advance, b.advance_waiting, b.created_at, b.service_id, b.quantity, b.unit, ${DELIVERY} delivery, ${type === 'provider' ? 'CASE WHEN b.stall_id IS NULL AND NOT b.salaried THEN b.provider_earning END provider_earning, b.salaried, ' : ''} (SELECT name FROM stalls WHERE id = b.stall_id) stall_name, (SELECT jsonb_build_object('slug', s.slug, 'thumbnail_url', s.thumbnail_url, 'icon', k.icon, 'published', s.status = 'published' AND s.deleted_at IS NULL) FROM services s JOIN service_categories k ON k.id = s.category_id WHERE s.id = b.service_id) service, ${jobName(lang)} service_name, ${placeOf('b.location_id')} place`;
+/** Customers see which stall it comes from. Whoever brings it also learns where to collect it. */
+const stallIn = (type: string) => `(SELECT jsonb_build_object('id', x.id, 'name', x.name, 'photo_url', x.photo_url${type === 'provider' ? `, 'phone', x.phone, 'address', x.address, 'place', ${placeOf('x.location_id')}` : ''}) FROM stalls x WHERE x.id = b.stall_id${type === 'provider' ? " AND b.status IN ('provider_assigned','in_progress')" : ''})`;
 const timeline = `(SELECT coalesce(jsonb_agg(jsonb_build_object('event', h.event, 'from', h.from_status, 'to', h.to_status, 'at', h.created_at) ORDER BY h.id), '[]') FROM booking_status_history h WHERE h.booking_id = b.id AND h.event <> 'on_the_way') history,
   (SELECT coalesce(jsonb_agg(jsonb_build_object('id', m.id, 'sender_type', m.sender_type, 'sender_name', m.sender_name, 'body', m.body, 'created_at', m.created_at) ORDER BY m.created_at), '[]') FROM booking_messages m WHERE m.booking_id = b.id AND NOT m.is_internal) messages`;
 
@@ -51,7 +53,7 @@ for (const type of ['customer', 'provider'] as const) {
     (SELECT jsonb_build_object('rating', r.rating, 'comment', r.comment, 'admin_response', r.admin_response) FROM reviews r WHERE r.booking_id = b.id) review, (SELECT coalesce(jsonb_agg(jsonb_build_object('id', i.id, 'kind', i.kind, 'subject', i.subject, 'status', i.status, 'resolution', i.resolution) ORDER BY i.created_at), '[]') FROM customer_issues i WHERE i.booking_id = b.id AND i.raised_by = 'customer') issues`
     : `(SELECT jsonb_build_object('name', coalesce(b.contact_name, c.full_name), 'phone', CASE WHEN b.status IN ('provider_assigned','in_progress') THEN coalesce(b.contact_phone, c.phone) END, 'booked_by', CASE WHEN b.contact_name IS NOT NULL THEN c.full_name END) FROM customers c WHERE c.id = b.customer_id) customer, CASE WHEN b.status IN ('provider_assigned','in_progress') THEN b.latitude END latitude, CASE WHEN b.status IN ('provider_assigned','in_progress') THEN b.longitude END longitude, b.on_way_at, ${canLeave} can_leave, b.needs_codes finish_needs_code, CASE WHEN b.needs_codes THEN b.finish_code IS NOT NULL ELSE b.status = 'in_progress' AND b.total IS NOT NULL AND b.total <= (SELECT coalesce(sum(CASE kind WHEN 'payment' THEN amount ELSE -amount END), 0) FROM payments WHERE booking_id = b.id) END finish_ready, b.start_code IS NOT NULL start_needs_code, (SELECT jsonb_build_object('rating', r.rating, 'comment', r.comment) FROM reviews r WHERE r.booking_id = b.id AND r.status <> 'hidden') review, (SELECT coalesce(jsonb_agg(jsonb_build_object('id', i.id, 'kind', i.kind, 'subject', i.subject, 'status', i.status, 'resolution', i.resolution) ORDER BY i.created_at), '[]') FROM customer_issues i WHERE i.booking_id = b.id AND i.raised_by = 'provider' AND i.provider_id = b.provider_id) issues`;
   route('get', `/${type}/bookings/:id`, { tag, summary: 'One of their own bookings', auth: type }, async ({ user, params, req }) => {
-    const b = await one(`SELECT ${card('$3', type)}, ${type === 'customer' ? detailsIn('b.details', '$3') : `CASE WHEN b.status IN ('provider_assigned','in_progress') THEN ${detailsIn('b.details', '$3')} ELSE '[]' END`} details, ${itemsIn('$3', type === 'customer' ? 'true' : `b.status IN ('provider_assigned','in_progress')`)} items, ${other}, ${timeline} FROM bookings b WHERE b.id = $1 AND b.${own} = $2`, [params.id, user!.profileId, await requestLanguage(req)]);
+    const b = await one(`SELECT ${card('$3', type)}, ${type === 'customer' ? detailsIn('b.details', '$3') : `CASE WHEN b.status IN ('provider_assigned','in_progress') THEN ${detailsIn('b.details', '$3')} ELSE '[]' END`} details, ${itemsIn('$3', type === 'customer' ? 'true' : `b.status IN ('provider_assigned','in_progress')`)} items, ${other}, ${stallIn(type)} stall, ${timeline} FROM bookings b WHERE b.id = $1 AND b.${own} = $2`, [params.id, user!.profileId, await requestLanguage(req)]);
     if (!b) throw notFound('Booking');
     b.paid = await tx((db) => paidSoFar(db, b.id));
     return type === 'customer' ? { ...b, pay_now: (await payOnline()) ? await tx((db) => amountDue(db, b)) : 0, ...customerOptions(b, together(await servicesOf(b.id))) } : b;
@@ -154,6 +156,21 @@ route('patch', '/provider/me', { tag: p, summary: 'Update own profile', auth: 'p
   await setAvailability(user.profileId!, availability, anyTime, db);
   return { ...(await providerDetail(user.profileId!, db, await requestLanguage(req))), ...(await one('SELECT password_hash IS NOT NULL has_password FROM users WHERE id = $1', [user.id], db)) };
 }));
+route('put', '/provider/me/kind', { tag: p, summary: 'Choose service work or deliveries. Once approved, only the office can change it.', auth: 'provider', body: z.object({ kind: z.enum(['visit', 'goods']) }) }, async ({ user, body: b }) => { await tx((db) => chooseKind(user.profileId!, b.kind, db)); });
+route('get', '/provider/delivery', { tag: p, summary: 'For people on a salary: deliveries, cash to hand in and salary received', auth: 'provider' }, async ({ user }) => ({
+  ...(await one(`SELECT count(*) FILTER (WHERE completed_at >= (date_trunc('day', now() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata')) today, count(*) FILTER (WHERE completed_at >= (date_trunc('month', now() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata')) AS "month", count(*) total FROM bookings WHERE provider_id = $1 AND status = 'completed' AND salaried`, [user.profileId])),
+  cash: Math.max(0, -(await tx((db) => balanceOf(db, user.profileId!)))), salary: await rows('SELECT id, month, amount, created_at FROM salary_payments WHERE provider_id = $1 ORDER BY month DESC, created_at DESC LIMIT 12', [user.profileId]),
+}));
+route('post', '/provider/bookings/:id/cash', { tag: p, summary: 'The customer paid the delivery person in cash at the door', auth: 'provider', body: z.object({ amount: z.number().positive() }) }, async ({ user, params, body: b, res }) => { res.locals.ok = true; await job(user, params.id!); return tx(async (db) => {
+  const x = await lock(db, params.id!), due = await amountDue(db, x);
+  if (!x.salaried) throw conflict('Only deliveries can be paid to you in cash. Please ask the customer to pay in the app or call our office');
+  if (x.status !== 'in_progress') throw conflict('Start the delivery first');
+  if (due <= 0) throw conflict('This order is already paid');
+  if (Math.abs(b.amount - due) > 0.001) throw invalid('amount', `The customer has to pay ₹${due}`); // the price changed since their page was opened
+  await recordPayment(db, x.id, { kind: 'payment', amount: due, method: 'cash', reference: '', keptByProvider: true }, actor(user));
+  await notifyProfile('customers', x.customer_id, { type: 'booking', title: `You paid ₹${due} in cash for ${x.code}`, link: x.id }, db);
+  return { amount: due };
+}); });
 /** The words the office reads. Providers see them in their own language. */
 const JOB_ISSUES: Record<(typeof JOB_ISSUE_KINDS)[number], string> = { no_answer: 'Customer is not responding', low_price: 'Customer wants to pay less', behaviour: 'Customer misbehaved', address: 'Wrong address or work', payment: 'Problem with payment', app: 'Problem with the app', other: 'Something else' };
 route('post', '/provider/issues', { tag: p, summary: 'Report a problem with a job or its customer to the office. The customer never sees it.', auth: 'provider', body: z.object({ kind: z.enum(JOB_ISSUE_KINDS), description: optText(3000), bookingId: uuid.nullish() }).refine((b) => b.kind !== 'other' || b.description, { path: ['description'], message: 'Tell us what happened' }) }, async ({ user, body: b }) => {
@@ -240,6 +257,7 @@ for (const type of ['customer', 'provider'] as const) route('post', `/${type}/me
     if (type === 'provider') {
       if (await one(`SELECT 1 FROM withdrawals WHERE provider_id = $1 AND status = 'requested'`, [id], db)) throw conflict('A withdrawal is still waiting to be sent. Wait for it or cancel it, then delete your account.');
       const left = await balanceOf(db, id);
+      if (left < 0 && (await one(`SELECT 1 FROM providers WHERE id = $1 AND kind = 'goods'`, [id], db))) throw conflict(`You still hold ₹${-left} that customers paid you. Give it to our office first, then delete your account.`);
       if (left > 0) throw conflict(`You still have ₹${left} in your wallet. Withdraw it first, or ask our office to send it.`);
     }
     if (type === 'customer') {

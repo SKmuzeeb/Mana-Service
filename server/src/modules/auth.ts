@@ -109,7 +109,7 @@ const registerCustomer = (site?: Site) => async ({ body, req, res }: { body: z.i
 };
 route('post', '/auth/register/customer', { tag: 'Auth', summary: 'Create a customer account (mobile app)', use: [strict, signUps], body: person }, registerCustomer());
 
-const application = person.extend({ experienceYears: z.number().int().min(0).max(70).default(0), bio: z.string().trim().max(1000).default(''), address: z.string().trim().max(300).default('') });
+const application = person.extend({ kind: z.enum(['visit', 'goods']).optional(), experienceYears: z.number().int().min(0).max(70).default(0), bio: z.string().trim().max(1000).default(''), address: z.string().trim().max(300).default('') });
 const registerProvider = (site?: Site) => async ({ body, req, res }: { body: z.infer<typeof application>; req: Request; res: Response }) => {
   await freeNumber('provider', body.phone);
   if (await inviteKnown('provider', { email: body.email })) throw invalid('email', INVITED);
@@ -117,8 +117,8 @@ const registerProvider = (site?: Site) => async ({ body, req, res }: { body: z.i
     if (await emailTaken('provider', body.email, db)) throw invalid('email', EMAIL_USED);
     if (!(await getSettings()).acceptNewProviders) throw forbidden('Homiwell is not accepting new providers right now');
     const u = await insert('users', { userType: 'provider', fullName: body.fullName, phone: body.phone, email: body.email, passwordHash: await hashPassword(body.password), language: body.language }, db);
-    const p = await insert('providers', { userId: u.id, fullName: body.fullName, phone: body.phone, email: body.email, locationId: body.locationId, experienceYears: body.experienceYears, bio: body.bio, address: body.address }, db);
-    await notifyTeam('providers.approve', { type: 'provider', title: 'New provider application', body: `${body.fullName} is waiting for approval`, link: `/providers/${p.id}` }, db);
+    const p = await insert('providers', { userId: u.id, fullName: body.fullName, phone: body.phone, email: body.email, locationId: body.locationId, kind: body.kind ?? null, experienceYears: body.experienceYears, bio: body.bio, address: body.address }, db);
+    await notifyTeam('providers.approve', { type: 'provider', title: 'New provider application', body: `${body.fullName} is waiting for approval${body.kind ? `, for ${body.kind === 'goods' ? 'deliveries' : 'service work'}` : ''}`, link: `/providers/${p.id}` }, db);
     return startSession(u, req, res, db, site);
   });
 };
@@ -148,7 +148,7 @@ route('post', '/auth/google', { tag: 'Auth', summary: 'Admin sign-in with Google
   return tokens;
 });
 const joinCustomer = z.object({ proof, fullName: text(100, 'Name'), phone: optPhone, locationId: uuid.nullish(), language: z.enum(['en', 'te', 'hi']).default('en') });
-const joinProvider = joinCustomer.extend({ phone, experienceYears: z.number().int().min(0).max(70).default(0) });
+const joinProvider = joinCustomer.extend({ phone, kind: z.enum(['visit', 'goods']).optional(), experienceYears: z.number().int().min(0).max(70).default(0) });
 /**
  * The phone number is typed, not proved, so it never opens an existing account or a profile that staff created.
  * Emails on other accounts were typed too. So a match there is not a link either: they sign in with that account's password instead.
@@ -163,8 +163,8 @@ async function join(type: 'customer' | 'provider', g: GoogleUser, body: Omit<z.i
     if (await emailTaken(type, g.email, db)) throw conflict(HAS_PASSWORD);
     const email = g.email;
     const u = await insert('users', { userType: type, googleSub: g.sub, fullName: body.fullName, phone: body.phone, email, language: body.language }, db);
-    const p = await insert(table, { userId: u.id, fullName: body.fullName, phone: body.phone, email, locationId: body.locationId, ...(type === 'provider' ? { experienceYears: body.experienceYears } : {}) }, db);
-    if (type === 'provider') await notifyTeam('providers.approve', { type: 'provider', title: 'New provider application', body: `${body.fullName} is waiting for approval`, link: `/providers/${p.id}` }, db);
+    const p = await insert(table, { userId: u.id, fullName: body.fullName, phone: body.phone, email, locationId: body.locationId, ...(type === 'provider' ? { experienceYears: body.experienceYears, kind: body.kind ?? null } : {}) }, db);
+    if (type === 'provider') await notifyTeam('providers.approve', { type: 'provider', title: 'New provider application', body: `${body.fullName} is waiting for approval${body.kind ? `, for ${body.kind === 'goods' ? 'deliveries' : 'service work'}` : ''}`, link: `/providers/${p.id}` }, db);
     return startSession(u, req, res, db, site);
   });
 }

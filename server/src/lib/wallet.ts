@@ -16,13 +16,13 @@ const lockWallet = (db: Db, providerId: string) => db.query('SELECT 1 FROM provi
  * It adds only the difference, so it is safe to run after every payment and refund. The caller holds the lock on the booking.
  */
 export async function settle(db: Db, bookingId: string) {
-  const b = (await one('SELECT id, code, status, provider_id, total, provider_earning FROM bookings WHERE id = $1', [bookingId], db))!;
-  if (b.status !== 'completed' || !b.provider_id || b.provider_earning == null) return; // finished before wallets existed
+  const b = (await one('SELECT id, code, status, provider_id, total, provider_earning, salaried FROM bookings WHERE id = $1', [bookingId], db))!;
+  if (!b.provider_id || (!b.salaried && (b.status !== 'completed' || b.provider_earning == null))) return; // finished before wallets existed
   await lockWallet(db, b.provider_id);
   const p = (await one(`SELECT coalesce(sum(CASE kind WHEN 'payment' THEN amount ELSE -amount END), 0) net, coalesce(sum(amount) FILTER (WHERE kept_by_provider AND kind = 'payment'), 0) kept FROM payments WHERE booking_id = $1`, [bookingId], db))!;
   const had = (await one(`SELECT coalesce(sum(amount) FILTER (WHERE kind = 'earning'), 0) earning, coalesce(sum(amount) FILTER (WHERE kind = 'cash_kept'), 0) cash_kept FROM wallet_entries WHERE booking_id = $1`, [bookingId], db))!;
   const share = b.total > 0 ? Math.min(1, Math.max(0, p.net / b.total)) : 0;
-  const more = { earning: cents(b.provider_earning * share - had.earning), cash_kept: cents(-p.kept - had.cash_kept) };
+  const more = { earning: b.salaried ? 0 : cents(b.provider_earning * share - had.earning), cash_kept: cents(-p.kept - had.cash_kept) };
   for (const kind of ['earning', 'cash_kept'] as const) if (more[kind]) await insert('wallet_entries', { providerId: b.provider_id, bookingId, kind, amount: more[kind] }, db);
   if (more.earning > 0) await notifyProfile('providers', b.provider_id, { type: 'wallet', title: `${rupees(more.earning)} added to your wallet`, body: `For ${b.code}`, link: 'wallet' }, db);
   else if (more.earning < 0) await notifyProfile('providers', b.provider_id, { type: 'wallet', title: `${rupees(-more.earning)} taken from your wallet`, body: `The customer got money back for ${b.code}`, link: 'wallet' }, db);
@@ -30,7 +30,8 @@ export async function settle(db: Db, bookingId: string) {
 
 export async function askWithdrawal(db: Db, providerId: string, amount: number) {
   await lockWallet(db, providerId);
-  const p = (await one('SELECT full_name, status FROM providers WHERE id = $1', [providerId], db))!;
+  const p = (await one('SELECT full_name, status, kind FROM providers WHERE id = $1', [providerId], db))!;
+  if (p.kind === 'goods') throw conflict('You are on a salary. Please contact our office about your money.');
   if (!['approved', 'active', 'inactive'].includes(p.status)) throw conflict('Your account is on hold. Please contact our office about your money.');
   if (await one(`SELECT 1 FROM withdrawals WHERE provider_id = $1 AND status = 'requested'`, [providerId], db)) throw conflict('You already have a withdrawal waiting. You can ask again once it is paid.');
   const d = await one('SELECT bank_name, account_last4 FROM provider_payment_details WHERE provider_id = $1', [providerId], db);

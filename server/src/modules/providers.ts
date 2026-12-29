@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { insert, one, rows, tx, update, Where, type Db, type Row } from '../db.ts';
 import { AppError, conflict, notFound } from '../errors.ts';
-import { oneKind } from '../lib/kinds.ts';
+import { officeKind, oneKind } from '../lib/kinds.ts';
 import { moveLogin } from '../lib/codes.ts';
 import { csvList, email, limit, listQuery, optText, optUpload, orderBy, Page, phone, route, text, uuid } from '../http.ts';
 import { audit, diff, notifyProfile } from '../lib/activity.ts';
@@ -21,8 +21,8 @@ const NEXT: Record<Status, Status[]> = {
   pending: ['approved', 'rejected'], approved: ['active', 'inactive', 'suspended'], active: ['inactive', 'suspended'],
   inactive: ['active', 'suspended'], suspended: ['active', 'inactive'], rejected: ['approved', 'pending'],
 };
-const query = listQuery.extend({ status: csvList, serviceId: uuid.optional(), locationId: uuid.optional(), identity: z.string().optional() });
-const listSelect = `SELECT p.id, p.full_name, p.phone, p.email, p.photo_url, p.experience_years, p.status, p.rating_avg, p.rating_count, p.created_at, coalesce(i.status, 'not_submitted') identity_status, ${placeOf('p.location_id')} place,
+const query = listQuery.extend({ status: csvList, serviceId: uuid.optional(), locationId: uuid.optional(), identity: z.string().optional(), kind: z.enum(['visit', 'goods', 'none']).optional() });
+const listSelect = `SELECT p.id, p.full_name, p.phone, p.email, p.photo_url, p.kind, p.monthly_salary, p.experience_years, p.status, p.rating_avg, p.rating_count, p.created_at, coalesce(i.status, 'not_submitted') identity_status, ${placeOf('p.location_id')} place,
   (SELECT count(*) FROM bookings b WHERE b.provider_id = p.id AND b.status = 'completed') completed_bookings,
   (SELECT coalesce(array_agg(${nameOf('service', 'ps.service_id')}), '{}') FROM provider_services ps WHERE ps.provider_id = p.id AND ps.status = 'approved') services`;
 const from = 'FROM providers p LEFT JOIN provider_identity i ON i.provider_id = p.id';
@@ -30,6 +30,7 @@ function filters(q: z.infer<typeof query>) {
   return new Where().search(q.search, 'p.full_name', 'p.phone', 'p.email').when(q.status?.length, 'p.status = ANY(?)', q.status)
     .when(q.serviceId, 'EXISTS (SELECT 1 FROM provider_services ps WHERE ps.provider_id = p.id AND ps.service_id = ?)', q.serviceId)
     .when(q.locationId, '(EXISTS (SELECT 1 FROM locations l WHERE l.id = p.location_id AND l.path @> ARRAY[?::uuid]) OR EXISTS (SELECT 1 FROM provider_areas pa JOIN locations l ON l.id = ? WHERE pa.provider_id = p.id AND pa.location_id = ANY(l.path)))', q.locationId, q.locationId)
+    .when(q.kind, q.kind === 'none' ? '? = ? AND p.kind IS NULL' : 'p.kind = ? AND ? <> 1', ...(q.kind === 'none' ? [1, 1] : [q.kind, 0]))
     .when(q.identity, `coalesce(i.status, 'not_submitted') = ?`, q.identity);
 }
 const sorts = { name: 'p.full_name', rating: 'p.rating_avg', createdAt: 'p.created_at', bookings: 'completed_bookings', experience: 'p.experience_years', status: 'p.status' };
@@ -62,12 +63,14 @@ export async function setAvailability(id: string, list: Row[] | undefined, anyTi
 const body = z.object({
   fullName: text(100, 'Name'), phone, email, photoUrl: optUpload, bio: optText(1000), address: optText(300), locationId: uuid.nullish(), experienceYears: z.number().int().min(0).max(70).default(0), travelKm: z.number().int().min(5, 'Enter 5 to 200').max(200, 'Enter 5 to 200').optional(),
   serviceIds: z.array(uuid).max(200).optional(), areaIds: z.array(uuid).max(500).optional(), availability: slots.optional(), anyTime: z.boolean().optional(),
+  /** Service work, paid per job, or deliveries, on a salary. */ kind: z.enum(['visit', 'goods']).optional(), monthlySalary: z.number('Enter an amount').min(0, 'Enter 0 or more').max(1_000_000).nullish(),
 });
 async function save(id: string | null, b: z.infer<typeof body>, db: Db) {
-  const { serviceIds, areaIds, availability, anyTime, ...data } = b;
+  const { serviceIds, areaIds, availability, anyTime, kind, ...data } = b;
   const row = { ...data, photoUrl: b.photoUrl ?? null, locationId: b.locationId ?? null };
   const p = id ? await update('providers', id, row, db) : await insert('providers', row, db);
   if (!p) throw notFound('Provider');
+  if (kind) await officeKind(p.id, kind, db);
   if (serviceIds) await assignServices(p.id, serviceIds, db);
   if (areaIds) await setAreas(p.id, areaIds, db);
   await setAvailability(p.id, availability, anyTime, db);
@@ -111,9 +114,10 @@ route('put', '/admin/providers/:id', { tag, summary: 'Update a provider', auth: 
   const before = await one('SELECT * FROM providers WHERE id = $1 FOR UPDATE', [params.id], db);
   const moved = b.email !== before?.email?.toLowerCase(); if (before && moved) await freeEmail('provider', b.email, db, before);
   const p = await save(params.id!, b, db);
+  if (b.kind && before?.kind && before.kind !== b.kind) await notifyProfile('providers', p.id, { type: 'account', title: b.kind === 'goods' ? 'You now do deliveries' : 'You now do service work', body: 'Our office changed the kind of work you do.' }, db);
   if (moved) await invite('provider', p, user, db);
   await moveLogin('provider', before!, p, db, 'staff');
-  await audit(user, 'update', 'provider', p.id, `Updated provider "${p.full_name}"`, diff(before!, p, ['full_name', 'phone', 'email', 'address', 'location_id', 'experience_years']), db);
+  await audit(user, 'update', 'provider', p.id, `Updated provider "${p.full_name}"`, diff(before!, p, ['full_name', 'phone', 'email', 'address', 'location_id', 'experience_years', 'kind', 'monthly_salary']), db);
   });
   void sendInvites();
   return withInvite(params.id!);

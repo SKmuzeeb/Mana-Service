@@ -948,9 +948,8 @@ describe('group services', () => {
     expect(ok(await buyer.get(`/customer/bookings/${id}`))).toMatchObject({ serviceName: 'Cow milk +2', delivery: true, quantity: null, price: 778, total: 718, items: [{ name: 'Cow milk', quantity: 2, unit: 'litre', price: 128, slug: cow.slug, groupId: milk.id }, { name: 'Curd', quantity: 0.5 }, { name: 'Ghee' }] });
     expect(Number((await one('SELECT commission_value v FROM bookings WHERE id = $1', [id]))!.v)).toBe(12.29); // 20% of 178 and 10% of 600
     ok(await root.post(`/admin/bookings/${id}/price`, { price: 1556 })); expect(ok(await root.get(`/admin/bookings/${id}`))).toMatchObject({ discount: 120, items: [{ name: 'Cow milk' }, {}, {}] }); ok(await root.post(`/admin/bookings/${id}/price`, { price: 778 }));
-    // Only someone who sells all of it can bring it.
-    expect((await root.post(`/admin/bookings/${id}/assign`, { providerId: sellerId, override: true })).body.error.message).toContain('Does not sell everything');
-    ok(await root.put(`/admin/providers/${sellerId}/services`, { serviceIds: [cow.id, curd.id, ghee.id] })); ok(await root.post(`/admin/bookings/${id}/assign`, { providerId: sellerId, override: true }));
+    // Whoever delivers brings any order.
+    ok(await root.post(`/admin/bookings/${id}/assign`, { providerId: sellerId, override: true }));
     expect(ok(await seller.get(`/provider/bookings/${id}`))).toMatchObject({ serviceName: 'Cow milk +2', items: [{ name: 'Cow milk', quantity: 2 }, { name: 'Curd', unit: 'kg' }, { name: 'Ghee' }] });
     expect(ok(await root.get(`/admin/bookings?serviceId=${ghee.id}`))).toMatchObject([{ id, serviceName: 'Cow milk +2' }]);
     ok(await buyer.post(`/customer/bookings/${id}/reschedule`, { scheduledDate: day(4), startTime: '11:00' }), 204); expect((await buyer.post(`/customer/bookings/${id}/reschedule`, { scheduledDate: day(4), startTime: '13:00' })).status).toBe(422);
@@ -966,11 +965,58 @@ describe('group services', () => {
     const visit = await one(`SELECT s.id, s.category_id FROM services s WHERE s.status = 'published' AND s.deleted_at IS NULL AND service_kind(s.id) = 'visit' LIMIT 1`), both = [cow.id, visit!.id], has = async () => ok(await seller.get('/provider/me')).services.map((s: any) => [s.id, s.kind]);
     for (const r of [await seller.put('/provider/services', { serviceIds: both }), await seller.post(`/provider/services/${visit!.id}`), await root.put(`/admin/providers/${sellerId}/services`, { serviceIds: both })]) { expect(r.status).toBe(422); expect(JSON.stringify(r.body)).toContain('One person cannot do both'); }
     expect(await has()).toEqual([[cow.id, 'goods']]);
-    const g = ok(await root.get('/admin/categories')).find((c: any) => c.id === milk.id), turn = await root.put(`/admin/categories/${milk.id}`, { translations: g.translations, icon: g.icon, kind: 'visit', units: [], fields: g.fields }); expect([200, 409]).toContain(turn.status);
-    if (turn.status === 200) ok(await root.put(`/admin/categories/${milk.id}`, { translations: g.translations, icon: g.icon, coverUrl: g.coverUrl, kind: 'goods', units: g.units, fields: g.fields }));
-    ok(await seller.put('/provider/services', { serviceIds: [visit!.id] })); expect(await has()).toEqual([[visit!.id, 'visit']]); // changing over is fine
-    ok(await root.put(`/admin/providers/${sellerId}/services`, { serviceIds: [cow.id] }));
+    const g = ok(await root.get('/admin/categories')).find((c: any) => c.id === milk.id), turn = await root.put(`/admin/categories/${milk.id}`, { translations: g.translations, icon: g.icon, kind: 'visit', units: [], fields: g.fields }); expect(turn.status).toBe(409);
+    // Once approved, their work is fixed: only the office changes it, and not while jobs are open.
+    const turned = await seller.put('/provider/me/kind', { kind: 'visit' }); expect(turned.status).toBe(409); expect(turned.body.error.code).toBe('ask_office'); expect((await seller.put('/provider/services', { serviceIds: [visit!.id] })).status).toBe(422);
+    const fresh = await app_('provider', '9810000075', { kind: 'goods' }), kind = async () => ok(await fresh.get('/provider/me')).kind; expect(await kind()).toBe('goods');
+    ok(await fresh.put('/provider/me/kind', { kind: 'visit' }), 204); expect(await kind()).toBe('visit'); ok(await fresh.put('/provider/services', { serviceIds: [visit!.id] }));
+    const me = ok(await fresh.get('/provider/me')); ok(await root.post(`/admin/providers/${me.id}/status`, { status: 'approved' })); expect((await fresh.put('/provider/me/kind', { kind: 'goods' })).status).toBe(409);
+    ok(await root.put(`/admin/providers/${me.id}`, { fullName: me.fullName, phone: me.phone, email: me.email, kind: 'goods', monthlySalary: 12000 })); expect(ok(await fresh.get('/provider/me'))).toMatchObject({ kind: 'goods', services: [] });
     expect(ok(await buyer.get('/public/services?pageSize=100')).find((s: any) => s.id === cow.id).kind).toBe('goods');
+  });
+  it('sells the things of stalls, brings several orders at once and keeps the money apart', async () => {
+    const add = async (name: string, over: object = {}) => ok(await root.post('/admin/stalls', { name, categoryId: milk.id, phone: '9820000001', address: 'Main road', opensAt: '06:00', closesAt: '22:00', commissionPercent: 10, ...over }), 201);
+    expect((await root.post('/admin/stalls', { name: 'Wrong', categoryId: (await one("SELECT id FROM service_categories WHERE kind = 'visit' AND parent_id IS NULL LIMIT 1"))!.id })).status).toBe(422); expect((await support.post('/admin/stalls', { name: 'No', categoryId: milk.id })).status).toBe(403);
+    const shop = await add('Ravi Dairy', { minOrder: 50 }), other = await add('Sai Chicken', { everywhere: false, areaIds: [await stateId('Kerala')] });
+    const put = async (id: string, name: string, price: number, over: object = {}) => ok(await root.post(`/admin/stalls/${id}/items`, { name: { en: name }, price, unit: 'kg', step: 0.5, ...over }), 201);
+    const paneer = await put(shop.id, 'Paneer', 400, { description: 'Soft', categoryId: dairy.id, fields: [{ type: 'choice', required: true, label: { en: 'Cut' }, options: [{ en: 'Cubes' }, { en: 'Block' }] }] }), butter = await put(shop.id, 'Butter', 500), leg = await put(other.id, 'Leg piece', 300);
+    expect(paneer).toMatchObject({ name: 'Paneer', price: 400, unit: 'kg', inStock: true, names: { en: 'Paneer' }, categoryId: dairy.id, minQuantity: 0.5 });
+    // Customers see the stalls that deliver to them, and what each has.
+    const seen = async () => (ok(await buyer.get(`/public/stalls?locationId=${town.id}&categoryId=${milk.id}`)) as any[]).map((x) => x.name); expect(await seen()).toEqual(['Ravi Dairy']);
+    expect(ok(await buyer.get(`/public/stalls/${shop.id}`))).toMatchObject({ itemCount: 2, minOrder: 50, isOpen: true }); expect(JSON.stringify(ok(await buyer.get(`/public/stalls/${shop.id}`)))).not.toContain('9820000001');
+    const list = ok(await buyer.get(`/public/services?stallId=${shop.id}`)); expect(list.map((x: any) => x.name).sort()).toEqual(['Butter', 'Paneer']); expect(list.find((x: any) => x.name === 'Paneer')).toMatchObject({ stallName: 'Ravi Dairy', inStock: true, asks: true });
+    const cut = ok(await buyer.get(`/public/services/${paneer.slug}`)).fields.find((f: any) => f.label === 'Cut');
+    const order = (items: object[], over: object = {}) => buyer.post('/customer/bookings', { items, scheduledDate: day(5), startTime: '10:00', locationId: town.id, address: '1 Milk street', ...over });
+    const both = [{ serviceId: paneer.id, quantity: 1, answers: [{ key: cut.key, value: 'Cubes' }] }, { serviceId: butter.id, quantity: 0.5 }];
+    expect((await order([{ serviceId: paneer.id, quantity: 1 }])).status).toBe(422); // its own question is asked
+    expect((await order([both[1]!, { serviceId: leg.id, quantity: 1 }])).body.error.message).toContain('one stall'); expect((await order([{ serviceId: leg.id, quantity: 1 }])).status).toBe(422); // does not deliver there
+    ok(await root.patch(`/admin/stalls/${shop.id}/items/${butter.id}/stock`, { inStock: false })); expect((await order([both[1]!])).body.error.message).toContain('out of stock'); ok(await root.patch(`/admin/stalls/${shop.id}/items/${butter.id}/stock`, { inStock: true }));
+    ok(await root.patch(`/admin/stalls/${shop.id}/open`, { isOpen: false })); expect((await order(both)).body.error.message).toContain('not taking orders'); ok(await root.patch(`/admin/stalls/${shop.id}/open`, { isOpen: true }));
+    ok(await root.put(`/admin/stalls/${shop.id}`, { name: 'Ravi Dairy', categoryId: milk.id, phone: '9820000001', address: 'Main road', opensAt: '06:00', closesAt: '22:00', commissionPercent: 10, minOrder: 700 })); expect((await order(both)).body.error.message).toContain('₹700');
+    ok(await root.put(`/admin/stalls/${shop.id}`, { name: 'Ravi Dairy', categoryId: milk.id, phone: '9820000001', address: 'Main road', opensAt: '09:00', closesAt: '20:00', commissionPercent: 10, minOrder: 50 }));
+    expect(ok(await buyer.get(`/public/services/${paneer.slug},${butter.slug}/slots?date=${day(5)}&locationId=${town.id}`))[0].startTime).toBe('09:00');
+    // Two orders at the same time go to the same person.
+    const a = ok(await order(both), 201), b = ok(await order([both[1]!]), 201);
+    for (const x of [a, b]) ok(await root.post(`/admin/bookings/${x.id}/assign`, { providerId: sellerId, override: true }));
+    expect(ok(await buyer.get(`/customer/bookings/${a.id}`)).stall).toEqual({ id: shop.id, name: 'Ravi Dairy', photoUrl: null });
+    expect(ok(await seller.get(`/provider/bookings/${a.id}`))).toMatchObject({ stall: { name: 'Ravi Dairy', phone: '9820000001', address: 'Main road' }, providerEarning: null, salaried: true });
+    // Cash at the door: the customer gets their code, and we know who holds the money.
+    expect((await seller.post(`/provider/bookings/${a.id}/cash`, { amount: 650 })).status).toBe(409);
+    ok(await root.post(`/admin/bookings/${a.id}/status`, { status: 'in_progress' })); expect((await seller.post(`/provider/bookings/${a.id}/cash`, { amount: 600 })).status).toBe(422);
+    expect(ok(await seller.post(`/provider/bookings/${a.id}/cash`, { amount: 650 })).amount).toBe(650); expect((await seller.post(`/provider/bookings/${a.id}/cash`, { amount: 650 })).status).toBe(409);
+    ok(await root.post(`/admin/bookings/${a.id}/status`, { status: 'completed' }));
+    const mine = ok(await seller.get('/provider/delivery')); expect(mine.cash).toBe(650); expect(mine.month).toBeGreaterThan(0); expect((await seller.post('/provider/wallet/withdrawals', { amount: 100 })).status).toBe(409);
+    const row = async () => ok(await root.get('/admin/delivery-team')).team.find((p: any) => p.id === sellerId); expect(await row()).toMatchObject({ cash: 650, open: 1 });
+    expect((await root.post(`/admin/delivery-team/${sellerId}/cash`, { amount: 700 })).status).toBe(422); expect(ok(await root.post(`/admin/delivery-team/${sellerId}/cash`, { amount: 650 })).cash).toBe(0);
+    const s = ok(await seller.get('/provider/me')); ok(await root.put(`/admin/providers/${sellerId}`, { fullName: s.fullName, phone: s.phone, email: s.email, monthlySalary: 15000 }));
+    const pay = { month: day(0).slice(0, 7), amount: 15000 }; ok(await root.post(`/admin/delivery-team/${sellerId}/salary`, pay), 201); expect((await root.post(`/admin/delivery-team/${sellerId}/salary`, pay)).status).toBe(422); expect(await row()).toMatchObject({ paid: 15000, monthlySalary: 15000, cash: 0 }); expect(ok(await seller.get('/provider/delivery')).salary).toHaveLength(1);
+    // The stall gets its share of what customers paid, and not more.
+    expect(ok(await root.get(`/admin/stalls/${shop.id}`))).toMatchObject({ earned: 585, owed: 585, openOrders: 1 }); expect((await root.post(`/admin/stalls/${shop.id}/payments`, { amount: 600 })).status).toBe(422);
+    expect(ok(await root.post(`/admin/stalls/${shop.id}/payments`, { amount: 585, reference: 'UPI 1' }), 201).owed).toBe(0); expect(ok(await root.get(`/admin/stalls/${shop.id}/payments`)).payments).toHaveLength(1);
+    expect((await root.del(`/admin/stalls/${shop.id}`)).status).toBe(409); ok(await root.post(`/admin/bookings/${b.id}/status`, { status: 'cancelled', note: 'Test' })); ok(await root.del(`/admin/stalls/${shop.id}`), 204); expect(await seen()).toEqual([]); expect((await buyer.get(`/public/services/${paneer.slug}`)).status).toBe(404);
+    // An item keeps its own words when only the price changes.
+    const again = ok(await root.put(`/admin/stalls/${other.id}/items/${leg.id}`, { name: { en: 'Leg piece', te: 'లెగ్ పీస్' }, price: 320, unit: 'kg', step: 0.5, inStock: false })); expect(again).toMatchObject({ id: leg.id, slug: leg.slug, price: 320, inStock: false, names: { en: 'Leg piece', te: 'లెగ్ పీస్' } });
+    expect(ok(await root.get('/admin/search?q=Sai')).stalls).toMatchObject([{ title: 'Sai Chicken' }]);
   });
   it('hides everything in a group that is switched off, and tells its providers', async () => {
     const news = async () => (ok(await seller.get('/provider/notifications')) as any[]).map((n) => n.title), listed = async () => ok(await buyer.get('/public/services?pageSize=100')).some((s: any) => s.id === cow.id);

@@ -37,7 +37,7 @@ const tag = 'Wallet', view = ['wallet.view', 'wallet.manage'] as const, see = [.
 route('get', '/admin/wallet/summary', { tag, summary: 'What we owe providers, what waits to be sent and what we earned', auth: 'admin', perm: see }, async () => ({
   ...(await one(`SELECT count(*) FILTER (WHERE status = 'requested') waiting, coalesce(sum(amount) FILTER (WHERE status = 'requested'), 0) waiting_amount, coalesce(sum(amount) FILTER (WHERE status = 'paid' AND decided_at >= date_trunc('month', now())), 0) paid_month FROM withdrawals`)),
   ...(await one('SELECT coalesce(sum(n) FILTER (WHERE n > 0), 0) owed, coalesce(-sum(n) FILTER (WHERE n < 0), 0) owed_to_us FROM (SELECT sum(amount) n FROM wallet_entries GROUP BY provider_id) x')),
-  ...(await one(`SELECT coalesce(sum(total - provider_earning), 0) commission_month, coalesce(sum(provider_earning), 0) shared_month FROM bookings WHERE status = 'completed' AND provider_earning IS NOT NULL AND payment_status = 'paid' AND completed_at >= date_trunc('month', now())`)),
+  ...(await one(`SELECT coalesce(sum(total - provider_earning), 0) commission_month, coalesce(sum(provider_earning) FILTER (WHERE stall_id IS NULL), 0) shared_month FROM bookings WHERE status = 'completed' AND provider_earning IS NOT NULL AND payment_status = 'paid' AND completed_at >= date_trunc('month', now())`)),
 }));
 const wQuery = listQuery.extend({ status: csvList, providerId: uuid.optional() });
 const wFrom = 'FROM withdrawals w JOIN providers p ON p.id = w.provider_id LEFT JOIN users u ON u.id = w.decided_by';
@@ -57,7 +57,7 @@ route('post', '/admin/withdrawals/:id/paid', { tag, summary: 'Record that the mo
 route('post', '/admin/withdrawals/:id/reject', { tag, summary: 'Refuse a withdrawal. The money goes back to the wallet.', auth: 'admin', perm: 'wallet.manage', body: z.object({ reason: text(300, 'Reason') }) }, ({ params, body: b, user, res }) => { res.locals.ok = true; return tx(async (db) => { const w = await closeWithdrawal(db, params.id!, 'rejected', { id: user.id }, b); await audit(user, 'update', 'withdrawal', w.id, `Refused a withdrawal of ₹${w.amount}`, { reason: b.reason }, db); return w; }); });
 
 route('get', '/admin/wallets', { tag, summary: 'Providers with their balance', auth: 'admin', perm: see, query: listQuery }, async ({ query: q }) => {
-  const w = new Where().add('EXISTS (SELECT 1 FROM wallet_entries e WHERE e.provider_id = p.id)').search(q.search, 'p.full_name', 'p.phone');
+  const w = new Where().add(`p.kind IS DISTINCT FROM 'goods' AND EXISTS (SELECT 1 FROM wallet_entries e WHERE e.provider_id = p.id)`).search(q.search, 'p.full_name', 'p.phone');
   const [data, total] = await Promise.all([rows(`SELECT p.id, p.full_name, p.phone, p.photo_url, x.* FROM providers p CROSS JOIN LATERAL (SELECT coalesce(sum(amount), 0) balance, coalesce(sum(amount) FILTER (WHERE kind = 'earning'), 0) earned, max(created_at) last_at FROM wallet_entries e WHERE e.provider_id = p.id) x ${w.sql} ${orderBy(q.sort, { name: 'p.full_name', balance: 'balance', earned: 'earned' }, 'x.balance DESC, p.id')} ${limit(q)}`, w.values), one(`SELECT count(*) n FROM providers p ${w.sql}`, w.values)]);
   return new Page(data, q, total!.n);
 });

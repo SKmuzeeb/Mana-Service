@@ -42,7 +42,7 @@ export const slots = z.array(slot).max(70).superRefine((list, c) => {
     if (day.some((s, i) => i > 0 && s.startTime < day[i - 1]!.endTime)) c.addIssue({ code: 'custom', message: 'Time slots on the same day overlap' });
   }
 });
-const body = z.object({
+export const itemBody = z.object({
   slug: z.union([z.literal(''), slug]).optional(), categoryId: uuid, status: z.enum(['draft', 'published', 'archived']).default('draft'),
   serviceType: z.enum(['home', 'online', 'at_location']), offeringType: z.enum(['individual', 'package']).default('individual'), durationMinutes: nullableInt(5, 14_400),
   thumbnailUrl: optUpload, gallery: z.array(uploadUrl).max(12).default([]), requiredCustomerInfo: z.array(z.enum(CUSTOMER_INFO)).default([]),
@@ -59,6 +59,7 @@ const body = z.object({
   if ((s.commissionType === undefined) !== (s.commissionValue === undefined)) c.addIssue({ code: 'custom', path: ['commissionValue'], message: 'Enter an amount' });
   if (s.commissionType === 'percent' && (s.commissionValue ?? 0) > 100) c.addIssue({ code: 'custom', path: ['commissionValue'], message: 'Cannot be more than 100%' });
 });
+const body = itemBody;
 type Body = z.infer<typeof body>;
 
 const listSelect = `SELECT s.id, s.slug, s.status, s.service_type, s.offering_type, s.thumbnail_url, s.online_booking, s.all_locations, s.advance_amount, s.commission_type, s.commission_value, s.is_featured, s.is_popular, s.rating_avg, s.rating_count,
@@ -70,11 +71,11 @@ const from = 'FROM services s JOIN service_categories c ON c.id = s.category_id 
 
 export const inCategory = (col: string) => `${col} IN (WITH RECURSIVE d AS (SELECT id FROM service_categories WHERE id = ? UNION ALL SELECT k.id FROM service_categories k JOIN d ON k.parent_id = d.id) SELECT id FROM d)`;
 
-const query = listQuery.extend({ status: csvList, categoryId: uuid.optional(), serviceType: z.enum(['home', 'online', 'at_location']).optional(), pricingModel: z.string().optional(), locationId: uuid.optional(), featured: flag });
+const query = listQuery.extend({ status: csvList, categoryId: uuid.optional(), serviceType: z.enum(['home', 'online', 'at_location']).optional(), pricingModel: z.string().optional(), locationId: uuid.optional(), featured: flag, kind: z.enum(['visit', 'goods']).optional() });
 function filters(q: z.infer<typeof query>) {
   const w = new Where().add('s.deleted_at IS NULL');
   w.when(q.status?.length, 's.status = ANY(?)', q.status).when(q.categoryId, inCategory('s.category_id'), q.categoryId).when(q.serviceType, 's.service_type = ?', q.serviceType);
-  w.when(q.pricingModel, 'p.model = ?', q.pricingModel).when(q.featured !== undefined, 's.is_featured = ?', q.featured);
+  w.when(q.kind, 'service_kind(s.id) = ?', q.kind).when(q.pricingModel, 'p.model = ?', q.pricingModel).when(q.featured !== undefined, 's.is_featured = ?', q.featured);
   w.when(q.locationId, 'offered_at(s.id, s.all_locations, (SELECT path FROM locations WHERE id = ?))', q.locationId);
   if (q.search) {
     const p = w.param(`%${q.search.replace(/[\\%_]/g, '\\$&')}%`);
@@ -84,7 +85,7 @@ function filters(q: z.infer<typeof query>) {
 }
 const sorts = { name: 'name', createdAt: 's.created_at', updatedAt: 's.updated_at', status: 's.status', price: 'p.amount', category: 'category_name', rating: 's.rating_avg' };
 
-async function detail(id: string, db?: Db) {
+export async function serviceDetail(id: string, db?: Db) {
   const s = await one(`SELECT s.*, ${nameOf('service', 's.id')} AS name, ${nameOf('category', 's.category_id')} category_name, c.icon category_icon, to_jsonb(p) - 'service_id' - 'updated_at' pricing,
     (SELECT jsonb_object_agg(t.language, to_jsonb(t) - 'service_id' - 'language' - 'updated_at') FROM service_translations t WHERE t.service_id = s.id) translations,
     (SELECT coalesce(jsonb_agg(i.url ORDER BY i.sort_order), '[]') FROM service_images i WHERE i.service_id = s.id) gallery,
@@ -98,6 +99,7 @@ async function detail(id: string, db?: Db) {
   return s;
 }
 
+const detail = serviceDetail;
 /** What a service still needs before customers can see it. Shared by the form, bulk publish and status changes. */
 async function publishProblems(id: string, db: Db) {
   const s = await detail(id, db);
@@ -121,7 +123,8 @@ async function setStatus(id: string, status: 'draft' | 'published' | 'archived',
   await audit(user, status === 'published' ? 'publish' : 'update', 'service', id, `${{ published: 'Published', draft: 'Unpublished', archived: 'Archived' }[status]} "${s.name}"`, undefined, db);
 }
 
-async function save(id: string | null, b: Body, user: AuthUser) {
+/** `extra` is for an item of a stall. */
+export async function saveService(id: string | null, b: Body, user: AuthUser, extra: Row = {}) {
   return tx(async (db) => {
     const before = id ? await one('SELECT * FROM services WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [id], db) : undefined;
     if (id && !before) throw notFound('Service');
@@ -133,7 +136,7 @@ async function save(id: string | null, b: Body, user: AuthUser) {
     if (!name) throw invalid(`translations.${fallback}.name`, 'Service name is required');
 
     const { translations, pricing: price, gallery, locationIds, availability, providerIds, status, slug: wanted, ...columns } = b;
-    const data = { ...columns, thumbnailUrl: b.thumbnailUrl ?? null, durationMinutes: b.durationMinutes ?? null, serviceRadiusKm: b.serviceType === 'home' ? b.serviceRadiusKm ?? null : null, minProviderRating: b.minProviderRating ?? null,
+    const data = { ...columns, ...extra, thumbnailUrl: b.thumbnailUrl ?? null, durationMinutes: b.durationMinutes ?? null, serviceRadiusKm: b.serviceType === 'home' ? b.serviceRadiusKm ?? null : null, minProviderRating: b.minProviderRating ?? null,
       slug: wanted || before?.slug || await freeSlug('services', slugify(name), db) };
     const s = id ? (await update('services', id, data, db))! : await insert('services', { ...data, createdBy: user.id }, db);
 
@@ -171,6 +174,7 @@ async function save(id: string | null, b: Body, user: AuthUser) {
   });
 }
 
+const save = (id: string | null, b: Body, user: AuthUser) => saveService(id, b, user);
 const tag = 'Services';
 route('get', '/admin/services', { tag, summary: 'List services', auth: 'admin', perm: 'services.view', query }, async ({ query: q }) => {
   const w = filters(q);
@@ -180,8 +184,8 @@ route('get', '/admin/services', { tag, summary: 'List services', auth: 'admin', 
   ]);
   return new Page(data, q, total!.n);
 });
-route('get', '/admin/services/counts', { tag, summary: 'Number of services in each status', auth: 'admin', perm: 'services.view' }, () =>
-  one(`SELECT count(*) "all", count(*) FILTER (WHERE status = 'published') published, count(*) FILTER (WHERE status = 'draft') draft, count(*) FILTER (WHERE status = 'archived') archived FROM services WHERE deleted_at IS NULL`));
+route('get', '/admin/services/counts', { tag, summary: 'Number of services in each status', auth: 'admin', perm: 'services.view', query: z.object({ kind: z.enum(['visit', 'goods']).optional() }) }, ({ query: q }) =>
+  one(`SELECT count(*) "all", count(*) FILTER (WHERE status = 'published') published, count(*) FILTER (WHERE status = 'draft') draft, count(*) FILTER (WHERE status = 'archived') archived FROM services WHERE deleted_at IS NULL AND ($1::text IS NULL OR service_kind(id) = $1)`, [q.kind ?? null]));
 route('get', '/admin/services/export', { tag, summary: 'Export filtered services as CSV', auth: 'admin', perm: 'services.view', query }, async ({ query: q, res }) => {
   const w = filters(q);
   const data = await rows(`${listSelect} ${from} ${w.sql} ${orderBy(q.sort, sorts, 's.created_at DESC, s.id')}`, w.values);
@@ -231,7 +235,8 @@ route('post', '/admin/services/:id/duplicate', { tag, summary: 'Copy a service a
   return detail(copy.id);
 });
 /** Soft delete: past bookings keep their service, and the slug becomes free again. */
-async function remove(id: string, user: AuthUser, db: Db) {
+const remove = (id: string, user: AuthUser, db: Db) => removeService(id, user, db);
+export async function removeService(id: string, user: AuthUser, db: Db) {
   const s = await one(`UPDATE services SET deleted_at = now(), status = 'archived', slug = 'deleted-' || replace(id::text, '-', '') WHERE id = $1 AND deleted_at IS NULL RETURNING ${nameOf('service', 'services.id')} AS name`, [id], db);
   if (!s) throw notFound('Service');
   if (await one(`SELECT 1 FROM bookings WHERE service_id = $1 AND status NOT IN ('completed','cancelled','rejected') LIMIT 1`, [id], db)) throw new AppError(409, 'conflict', `"${s.name}" has open bookings. Archive it instead, or finish those bookings first`);

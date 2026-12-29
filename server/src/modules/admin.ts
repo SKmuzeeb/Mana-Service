@@ -12,13 +12,14 @@ import { getSettings, settingsSchema } from '../lib/settings.ts';
 route('get', '/admin/search', { tag: 'Search', summary: 'Search services, bookings, providers and customers at once', auth: 'admin', query: z.object({ q: z.string().trim().min(2).max(100) }) }, async ({ query, user }) => {
   const like = `%${query.q.replace(/[\\%_]/g, '\\$&')}%`;
   const find = (perm: string, sql: string) => (user.permissions.has(perm) ? rows(sql, [like]) : Promise.resolve([]));
-  const [services, bookings, providers, customers] = await Promise.all([
-    find('services.view', `SELECT s.id, ${nameOf('service', 's.id')} title, ${nameOf('category', 's.category_id')} subtitle FROM services s WHERE s.deleted_at IS NULL AND EXISTS (SELECT 1 FROM service_translations t WHERE t.service_id = s.id AND t.name ILIKE $1) ORDER BY title LIMIT 5`),
+  const [stalls, services, bookings, providers, customers] = await Promise.all([
+    find('services.view', `SELECT x.id, x.name title, ${nameOf('category', 'x.category_id')} subtitle FROM stalls x WHERE x.deleted_at IS NULL AND (x.name ILIKE $1 OR x.phone ILIKE $1) ORDER BY x.name LIMIT 5`),
+    find('services.view', `SELECT s.id, s.stall_id, ${nameOf('service', 's.id')} title, coalesce((SELECT name FROM stalls WHERE id = s.stall_id), ${nameOf('category', 's.category_id')}) subtitle FROM services s WHERE s.deleted_at IS NULL AND EXISTS (SELECT 1 FROM service_translations t WHERE t.service_id = s.id AND t.name ILIKE $1) ORDER BY title LIMIT 5`),
     find('bookings.view', `SELECT b.id, b.code title, c.full_name || ' · ' || ${jobNameOf()} subtitle FROM bookings b JOIN customers c ON c.id = b.customer_id WHERE b.code ILIKE $1 OR c.full_name ILIKE $1 OR c.phone ILIKE $1 ORDER BY b.created_at DESC LIMIT 5`),
     find('providers.view', `SELECT p.id, p.full_name title, ${placeOf('p.location_id')} subtitle FROM providers p WHERE p.full_name ILIKE $1 OR p.phone ILIKE $1 ORDER BY p.full_name LIMIT 5`),
     find('customers.view', `SELECT c.id, c.full_name title, coalesce(c.phone, c.email) subtitle FROM customers c WHERE c.full_name ILIKE $1 OR c.phone ILIKE $1 OR c.email ILIKE $1 ORDER BY c.full_name LIMIT 5`),
   ]);
-  return { services, bookings, providers, customers };
+  return { stalls, services, bookings, providers, customers };
 });
 route('get', '/admin/notifications', { tag: 'Notifications', summary: 'Latest notifications', auth: 'admin' }, async ({ user }) => ({
   unread: (await one('SELECT count(*) n FROM notifications WHERE user_id = $1 AND read_at IS NULL', [user.id]))!.n,
