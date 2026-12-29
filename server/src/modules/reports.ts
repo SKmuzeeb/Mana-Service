@@ -5,7 +5,7 @@ import { AppError, forbidden, invalid, notFound } from '../errors.ts';
 import { isoDate, route } from '../http.ts';
 import { audit } from '../lib/activity.ts';
 import { sendCsv } from '../lib/csv.ts';
-import { nameOf, placeOf } from '../lib/i18n.ts';
+import { jobNameOf, nameOf, placeOf } from '../lib/i18n.ts';
 import { getSettings } from '../lib/settings.ts';
 
 const tag = 'Reports';
@@ -45,7 +45,7 @@ const reports: Record<string, Report> = {
   services: {
     title: 'Popular services', columns: [['Service', 'name'], ['Category', 'category'], ['Bookings', 'bookings'], ['Completed', 'completed'], ['Cancelled', 'cancelled'], ['Rating', 'rating'], ['Revenue', 'revenue', 'money']],
     run: async (r) => ({ rows: await rows(`SELECT s.id, ${nameOf('service', 's.id')} AS name, ${nameOf('category', 's.category_id')} category, count(b.id) bookings, count(b.id) FILTER (WHERE b.status = 'completed') completed, count(b.id) FILTER (WHERE b.status IN ${CLOSED}) cancelled, s.rating_avg rating,
-      coalesce(sum((SELECT ${net} FROM payments y WHERE y.booking_id = b.id)), 0) revenue FROM bookings b JOIN services s ON s.id = b.service_id WHERE ${within('b.created_at')} GROUP BY s.id ORDER BY bookings DESC, name LIMIT 200`, [r.from, r.to]) }),
+      round(coalesce(sum(n.share * (SELECT ${net} FROM payments y WHERE y.booking_id = b.id)), 0), 2) revenue FROM bookings b JOIN booking_lines n ON n.booking_id = b.id JOIN services s ON s.id = n.service_id WHERE ${within('b.created_at')} GROUP BY s.id ORDER BY bookings DESC, name LIMIT 200`, [r.from, r.to]) }),
   },
   providers: {
     title: 'Provider performance', columns: [['Provider', 'name'], ['Place', 'place'], ['Assigned', 'assigned'], ['Completed', 'completed'], ['Cancelled', 'cancelled'], ['Completion %', 'completion_rate'], ['Rating', 'rating'], ['Reviews', 'reviews'], ['Revenue', 'revenue', 'money']],
@@ -114,9 +114,9 @@ route('get', '/admin/dashboard', { tag: 'Dashboard', summary: 'Everything on the
     only(can('bookings.view'), () => rows(`SELECT to_char(g, 'YYYY-MM-DD') period, count(b.id) bookings FROM generate_series(current_date - 29, current_date, '1 day') g LEFT JOIN bookings b ON b.created_at >= g AND b.created_at < g + interval '1 day' GROUP BY g ORDER BY g`)),
     only(can('bookings.view'), () => rows(`SELECT to_char(g, 'YYYY-MM-DD') period, count(b.id) FILTER (WHERE b.status = 'completed') completed, count(b.id) FILTER (WHERE b.status IN ${CLOSED}) cancelled FROM generate_series(date_trunc('month', current_date) - interval '7 months', date_trunc('month', current_date), '1 month') g LEFT JOIN bookings b ON b.created_at >= g AND b.created_at < g + interval '1 month' GROUP BY g ORDER BY g`)),
     only(can('services.view'), () => rows(`WITH RECURSIVE t AS (SELECT id, id root FROM service_categories WHERE parent_id IS NULL UNION ALL SELECT c.id, t.root FROM service_categories c JOIN t ON c.parent_id = t.id) SELECT t.root id, ${nameOf('category', 't.root')} AS name, count(s.id) services FROM t LEFT JOIN services s ON s.category_id = t.id AND s.deleted_at IS NULL GROUP BY t.root HAVING count(s.id) > 0 ORDER BY services DESC, name LIMIT 7`)),
-    only(can('bookings.view'), () => rows(`SELECT s.id, ${nameOf('service', 's.id')} AS name, ${nameOf('category', 's.category_id')} category, s.thumbnail_url, c.icon, s.rating_avg, s.rating_count, count(b.id) bookings FROM services s JOIN service_categories c ON c.id = s.category_id JOIN bookings b ON b.service_id = s.id AND b.created_at > now() - interval '90 days' WHERE s.deleted_at IS NULL GROUP BY s.id, c.icon ORDER BY bookings DESC, name LIMIT 5`)),
+    only(can('bookings.view'), () => rows(`SELECT s.id, ${nameOf('service', 's.id')} AS name, ${nameOf('category', 's.category_id')} category, s.thumbnail_url, c.icon, s.rating_avg, s.rating_count, count(b.id) bookings FROM services s JOIN service_categories c ON c.id = s.category_id JOIN booking_lines n ON n.service_id = s.id JOIN bookings b ON b.id = n.booking_id AND b.created_at > now() - interval '90 days' WHERE s.deleted_at IS NULL GROUP BY s.id, c.icon ORDER BY bookings DESC, name LIMIT 5`)),
     only(can('providers.view'), () => rows(`SELECT p.id, p.full_name AS name, p.photo_url, p.rating_avg, p.rating_count, count(b.id) completed FROM providers p JOIN bookings b ON b.provider_id = p.id AND b.status = 'completed' AND b.created_at > now() - interval '90 days' GROUP BY p.id ORDER BY completed DESC, p.rating_avg DESC LIMIT 5`)),
-    only(can('bookings.view'), () => rows(`SELECT b.id, b.code, b.status, b.scheduled_date, b.start_time, b.total, c.full_name customer_name, ${nameOf('service', 'b.service_id')} service_name FROM bookings b JOIN customers c ON c.id = b.customer_id ORDER BY b.created_at DESC LIMIT 6`)),
+    only(can('bookings.view'), () => rows(`SELECT b.id, b.code, b.status, b.scheduled_date, b.start_time, b.total, c.full_name customer_name, ${jobNameOf()} service_name FROM bookings b JOIN customers c ON c.id = b.customer_id ORDER BY b.created_at DESC LIMIT 6`)),
     only(can('services.view'), () => rows(`SELECT s.id, ${nameOf('service', 's.id')} AS name, ${nameOf('category', 's.category_id')} category, s.status, s.thumbnail_url, c.icon, s.created_at FROM services s JOIN service_categories c ON c.id = s.category_id WHERE s.deleted_at IS NULL ORDER BY s.created_at DESC LIMIT 5`)),
     only(can('providers.view'), () => rows(`SELECT p.id, p.full_name, p.photo_url, p.experience_years, p.created_at, ${placeOf('p.location_id')} place FROM providers p WHERE status = 'pending' ORDER BY created_at LIMIT 5`)),
     one(`SELECT (SELECT count(*) FROM customer_issues WHERE status <> 'resolved') open_issues, (SELECT count(*) FROM reviews WHERE status = 'flagged') flagged_reviews`),

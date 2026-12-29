@@ -1,9 +1,14 @@
+import type { Item } from '@/components/items';
 import type { Pricing, Slot } from '@/lib/types';
+
+export type { Item };
+/** Everything in a basket, with the rules and hours that all of it shares. */
+export interface InBasket extends Pick<Service, 'serviceType' | 'confirmationType' | 'requiredCustomerInfo' | 'rules' | 'availability'> { items: (Card & Pick<Service, 'fields'>)[] }
 
 export interface Me { id: string; fullName: string; phone: string | null; email: string | null; address: string; locationId: string | null; place: string | null }
 export interface Category { id: string; parentId: string | null; slug: string; icon: string; coverUrl: string | null; kind?: 'visit' | 'goods'; name: string; description: string | null; serviceCount: number }
 export interface Card {
-  id: string; slug: string; name: string; shortDescription: string | null; categoryId: string; categoryName: string; categoryIcon: string; serviceType: string; offeringType: string;
+  id: string; /** The group service it belongs to. */ groupId: string; slug: string; name: string; shortDescription: string | null; categoryId: string; categoryName: string; categoryIcon: string; serviceType: string; offeringType: string;
   durationMinutes: number | null; thumbnailUrl: string | null; onlineBooking: boolean; isFeatured: boolean; isPopular: boolean; ratingAvg: number; ratingCount: number; pricing: Pricing;
 }
 /** What a group asks when someone books. */
@@ -22,7 +27,7 @@ export interface Booking {
 }
 export interface Ticket { id: string; kind: string; subject: string; description: string; status: string; resolution: string | null; createdAt: string; bookingId: string | null; bookingCode: string | null; serviceName: string | null }
 export interface BookingDetail extends Booking {
-  quantity?: number | null; unit?: string | null; details?: { label: string; value: string }[]; contactName: string | null; contactPhone: string | null;
+  items?: Item[]; quantity?: number | null; unit?: string | null; details?: { label: string; value: string }[]; contactName: string | null; contactPhone: string | null;
   /** Rupees that can be paid online now. 0 when nothing is due or online payment is off. */ payNow: number; /** Rupees paid so far. */ paid: number; /** Phones of nearby providers are ringing. */ calling: boolean;
   provider: { name: string; photoUrl: string | null; ratingAvg: number; ratingCount: number; phone: string | null } | null; /** Given to the professional at the door, so that the work can start. */ startCode: string | null; /** Comes once the work has started and everything is paid. */ finishCode: string | null; /** Once the job is finished and paid. */ bill: { number: string; token: string } | null; /** False when the office sent the professional. */ needsCodes: boolean; onWayAt: string | null; reviewed: boolean; canCancel: boolean; cancelFee: number; canReschedule: boolean;
   review: { rating: number; comment: string; adminResponse: string | null } | null; issues: { id: string; subject: string; status: string; resolution: string | null }[];

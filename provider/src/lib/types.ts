@@ -1,3 +1,4 @@
+import type { Item } from '@/components/items';
 import type { Slot } from '@/lib/types';
 import type { Message } from '@/public/messages';
 
@@ -10,8 +11,8 @@ export interface Job {
   quantity?: number | null; unit?: string | null; details?: { label: string; value: string }[]; cancelReason: string | null; serviceName: string; place: string | null; service: { icon: string; thumbnailUrl: string | null };
 }
 /** A job that is ringing. Who the customer is comes only after accepting. */
-export interface Offer { quantity?: number | null; unit?: string | null; id: string; key: string; distanceKm: number | null; scheduledDate: string; startTime: string; endTime: string; total: number | null; providerEarning: number | null; serviceName: string; place: string | null }
+export interface Offer { items?: Item[]; quantity?: number | null; unit?: string | null; id: string; key: string; distanceKm: number | null; scheduledDate: string; startTime: string; endTime: string; total: number | null; providerEarning: number | null; serviceName: string; place: string | null }
 export interface MyReview { id: string; rating: number; comment: string; adminResponse: string | null; createdAt: string; customerName: string; serviceName: string }
 export interface JobIssue { id: string; kind: string; status: string; resolution: string | null }
 export interface Ticket extends JobIssue { description: string; createdAt: string; bookingCode: string | null; serviceName: string | null }
-export interface JobDetail extends Job { /** The customer has a code for the start. */ startNeedsCode: boolean; /** Paid in full. */ finishReady: boolean; /** The customer has a code for the end too. */ finishNeedsCode: boolean; canLeave: boolean; onWayAt: string | null; latitude: number | null; longitude: number | null; review: { rating: number; comment: string } | null; /** Rupees the customer has already paid online. */ paid: number; customer: { name: string; phone: string | null; bookedBy?: string | null }; history: { event: string; from: string | null; to: string; at: string }[]; messages: Message[]; /** What they reported about this job. */ issues?: JobIssue[] }
+export interface JobDetail extends Job { items?: Item[]; /** The customer has a code for the start. */ startNeedsCode: boolean; /** Paid in full. */ finishReady: boolean; /** The customer has a code for the end too. */ finishNeedsCode: boolean; canLeave: boolean; onWayAt: string | null; latitude: number | null; longitude: number | null; review: { rating: number; comment: string } | null; /** Rupees the customer has already paid online. */ paid: number; customer: { name: string; phone: string | null; bookedBy?: string | null }; history: { event: string; from: string | null; to: string; at: string }[]; messages: Message[]; /** What they reported about this job. */ issues?: JobIssue[] }

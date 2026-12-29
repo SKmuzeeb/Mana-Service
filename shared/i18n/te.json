@@ -1281,5 +1281,22 @@
  "bag": "బ్యాగ్",
  "plate": "ప్లేట్",
  "metre": "మీటర్",
- "You pay the remaining {amount} when it comes.": "మిగతా {amount} తెచ్చినప్పుడు కట్టండి."
+ "You pay the remaining {amount} when it comes.": "మిగతా {amount} తెచ్చినప్పుడు కట్టండి.",
+ "Add to basket": "బాస్కెట్‌లో వేయండి",
+ "{n} item": "{n} వస్తువు",
+ "{n} items": "{n} వస్తువులు",
+ "See basket": "బాస్కెట్ చూడండి",
+ "Your basket": "మీ బాస్కెట్",
+ "Your basket is empty": "మీ బాస్కెట్ ఖాళీగా ఉంది",
+ "See what we have": "మా దగ్గర ఏముందో చూడండి",
+ "Add what you need, and we bring all of it together.": "మీకు కావాల్సినవి వేయండి. అన్నీ ఒకేసారి తెస్తాం.",
+ "Sign in to place your order. Your basket stays as it is.": "ఆర్డర్ చేయడానికి సైన్ ఇన్ చేయండి. మీ బాస్కెట్ అలాగే ఉంటుంది.",
+ "What we bring": "మేము తెచ్చేవి",
+ "Add more": "ఇంకా వేయండి",
+ "Order again": "మళ్లీ ఆర్డర్ చేయండి",
+ "Up to 30 things fit in one order": "ఒక ఆర్డర్‌లో 30 వస్తువుల వరకు వేయవచ్చు",
+ "Something is in the basket twice": "ఒకే వస్తువు బాస్కెట్‌లో రెండుసార్లు ఉంది",
+ "Things from different groups need their own orders": "వేరే వేరే విభాగాల వస్తువులకు వేరే ఆర్డర్ చేయాలి",
+ "We cannot bring all of this at that time": "ఆ సమయానికి ఇవన్నీ తీసుకురాలేము",
+ "This has to be booked by itself": "దీన్ని విడిగా బుక్ చేయాలి"
 }

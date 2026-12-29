@@ -14,7 +14,7 @@ const PAID = `(SELECT coalesce(sum(CASE kind WHEN 'payment' THEN amount ELSE -am
 
 /** Makes the bill if the job is finished, paid in full and has none yet. Safe to call after every payment. `quiet` tells nobody, for jobs from before bills existed. */
 export async function issueBill(db: Db, bookingId: string, quiet = false) {
-  const b = await one(`SELECT b.id, b.code, b.customer_id, b.price, b.discount, b.total, b.scheduled_date, b.start_time, b.completed_at, b.quantity, b.unit, b.address, ${placeOf('b.location_id')} place, c.full_name customer, p.full_name provider,
+  const b = await one(`SELECT b.id, b.code, b.customer_id, b.price, b.discount, b.total, b.scheduled_date, b.start_time, b.completed_at, b.quantity, b.unit, b.more, (SELECT jsonb_agg(jsonb_build_object('names', (SELECT jsonb_object_agg(t.language, t.name) FROM service_translations t WHERE t.service_id = i.service_id AND t.name <> ''), 'quantity', i.quantity, 'unit', i.unit, 'price', i.price) ORDER BY i.position) FROM booking_items i WHERE i.booking_id = b.id) items, b.address, ${placeOf('b.location_id')} place, c.full_name customer, p.full_name provider,
     (SELECT jsonb_object_agg(t.language, t.name) FROM service_translations t WHERE t.service_id = b.service_id AND t.name <> '') services, (SELECT coalesce(cp.code, pr.name) FROM promotions pr LEFT JOIN coupons cp ON cp.promotion_id = pr.id WHERE pr.id = b.promotion_id LIMIT 1) offer
     FROM bookings b JOIN customers c ON c.id = b.customer_id LEFT JOIN providers p ON p.id = b.provider_id
     WHERE b.id = $1 AND b.status = 'completed' AND b.total IS NOT NULL AND ${PAID} >= b.total AND NOT EXISTS (SELECT 1 FROM bills x WHERE x.booking_id = b.id)`, [bookingId], db);
@@ -23,7 +23,7 @@ export async function issueBill(db: Db, bookingId: string, quiet = false) {
   await db.query(`SELECT pg_advisory_xact_lock(hashtext('bills'))`); // numbers follow each other without a gap
   const serial = Number((await one('SELECT coalesce(max(serial), 0) + 1 n FROM bills', [], db))!.n), number = `HW-${String(serial).padStart(5, '0')}`;
   const details = { business: { name: s.businessName, address: s.address, phone: s.supportPhone, email: s.supportEmail, gstin: s.gstin }, customer: { name: b.customer, address: [b.address, b.place].filter(Boolean).join(', ') },
-    code: b.code, date: b.scheduled_date, time: b.start_time, provider: b.provider, services: b.services ?? {}, quantity: b.quantity, unit: b.unit, price: Number(b.price), discount: Number(b.discount), offer: b.offer ?? null };
+    code: b.code, date: b.scheduled_date, time: b.start_time, provider: b.provider, services: b.services ?? {}, quantity: b.quantity, unit: b.unit, ...(b.more > 0 && { items: b.items }), price: Number(b.price), discount: Number(b.discount), offer: b.offer ?? null };
   await insert('bills', { serial, number, bookingId, token: randomBytes(24).toString('hex'), details: JSON.stringify(details), total: b.total, mailDue: !quiet, ...(quiet && { issuedAt: b.completed_at ?? undefined }) }, db);
   if (!quiet) await tellCustomer(b, 'bill', { number, amount: rupees(Number(b.total)) }, db);
 }
@@ -38,8 +38,11 @@ export async function readBill(where: { token: string } | { id: string }, lang: 
   const [col, v] = 'token' in where ? ['token', where.token] : ['id', where.id];
   const x = await one(`SELECT l.number, l.token, l.total, l.issued_at, l.details, l.mailed_at, (SELECT coalesce(jsonb_agg(jsonb_build_object('kind', y.kind, 'amount', y.amount, 'method', y.method, 'reference', y.reference, 'at', y.created_at) ORDER BY y.created_at), '[]') FROM payments y WHERE y.booking_id = l.booking_id) payments FROM bills l WHERE l.${col} = $1`, [v]);
   if (!x) return;
-  const { services, quantity, unit, ...d } = x.details as Row, much = await amountText(quantity ?? null, unit ?? null, lang), sum = (k: string) => x.payments.filter((p: Row) => p.kind === k).reduce((n: number, p: Row) => n + Number(p.amount), 0);
-  return { number: x.number, token: x.token, total: x.total, issued_at: x.issued_at, ...d, service: [services[lang] ?? (services.en && (await one('SELECT auto_text($1::text, $2) v', [services.en, lang]))?.v) ?? services.en ?? Object.values(services)[0] ?? '', much].filter(Boolean).join(' • '), payments: x.payments, paid: sum('payment'), refunded: sum('refund') };
+  const { services, quantity, unit, items: kept, ...d } = x.details as Row, sum = (k: string) => x.payments.filter((p: Row) => p.kind === k).reduce((n: number, p: Row) => n + Number(p.amount), 0);
+  const called = async (names: Row, n: number | null, u: string | null) => [names[lang] ?? (names.en && (await one('SELECT auto_text($1::text, $2) v', [names.en, lang]))?.v) ?? names.en ?? Object.values(names)[0] ?? '', await amountText(n, u, lang)].filter(Boolean).join(' • ');
+  const items: { name: string; price: number | null }[] = [], same = !!kept && Math.abs(kept.reduce((n: number, i: Row) => n + Number(i.price), 0) - Number(d.price)) < 0.005; // the office may have agreed another price for all of it
+  for (const i of kept ?? []) items.push({ name: await called(i.names ?? {}, i.quantity, i.unit), price: same ? Number(i.price) : null });
+  return { number: x.number, token: x.token, total: x.total, issued_at: x.issued_at, ...d, service: items.length ? items.map((i) => i.name).join(', ') : await called(services, quantity ?? null, unit ?? null), items, payments: x.payments, paid: sum('payment'), refunded: sum('refund') };
 }
 
 const WORDS = {
@@ -50,7 +53,7 @@ const WORDS = {
 export function billMail(to: string, b: NonNullable<Awaited<ReturnType<typeof readBill>>> & Row, lang: string, site: string) {
   const w = WORDS[lang as 'en'] ?? WORDS.en, fill = (s: string) => s.replace('{number}', b.number).replace('{business}', b.business.name).replace('{name}', b.customer.name), link = `${site}/bill/${b.token}`;
   const date = new Date(`${b.date}T00:00:00Z`).toLocaleDateString(`${lang}-IN`, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
-  const lines: [string, string, boolean?][] = [[w.number, b.number], [w.booking, b.code], [w.date, date], ...(b.provider ? [[w.by, b.provider] as [string, string]] : []), [b.service, rupees(b.price)], ...(b.discount > 0 ? [[w.discount, `− ${rupees(b.discount)}`] as [string, string]] : []), [w.total, rupees(Number(b.total)), true], [w.paid, rupees(b.paid - b.refunded)]];
+  const lines: [string, string, boolean?][] = [[w.number, b.number], [w.booking, b.code], [w.date, date], ...(b.provider ? [[w.by, b.provider] as [string, string]] : []), ...(b.items?.length ? [...b.items.map((i: Row) => [i.name, i.price == null ? '' : rupees(i.price)] as [string, string]), [w.price, rupees(b.price)] as [string, string]] : [[b.service, rupees(b.price)] as [string, string]]), ...(b.discount > 0 ? [[w.discount, `− ${rupees(b.discount)}`] as [string, string]] : []), [w.total, rupees(Number(b.total)), true], [w.paid, rupees(b.paid - b.refunded)]];
   return { to, subject: fill(w.subject), text: `${fill(w.hello)}\n\n${w.thanks}\n\n${lines.map(([k, v]) => `${k}: ${v}`).join('\n')}\n\n${w.open}: ${link}\n${w.keep}`,
     html: layout(`<p style="margin:0 0 8px;font-size:16px">${esc(fill(w.hello))}</p><p style="margin:0 0 16px;font-size:14px;line-height:21px;color:#494845">${w.thanks}</p><table role="presentation" width="100%" style="border-collapse:collapse;font-size:14px">${lines.map(([k, v, big]) => `<tr><td style="padding:8px 0;border-top:1px solid #EEEAE2;color:${big ? '#0F1E3A;font-weight:bold;font-size:17px' : '#494845'}">${esc(k)}</td><td align="right" style="padding:8px 0;border-top:1px solid #EEEAE2;${big ? 'color:#0F1E3A;font-weight:bold;font-size:17px' : ''}">${esc(v)}</td></tr>`).join('')}</table><div style="height:20px"></div>${button(link, w.open)}<p style="margin:0;font-size:12px;color:#6b6963">${w.keep}</p>`, { name: b.business.name, title: `${w.number} ${b.number}`, pre: `${w.total}: ${rupees(Number(b.total))}`, contact: { phone: b.business.phone, email: b.business.email, address: b.business.address }, note: b.business.gstin ? `GSTIN ${b.business.gstin}` : '' }) };
 }

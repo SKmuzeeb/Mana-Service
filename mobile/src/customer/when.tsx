@@ -9,7 +9,7 @@ import { C, R } from '../ui/theme';
 const mins = (x: string) => Number(x.slice(0, 2)) * 60 + Number(x.slice(3)), text = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 const PARTS = [['Morning', 0, 720], ['Afternoon', 720, 1020], ['Evening', 1020, 1440]] as const;
 /** The coming days in a row, then the start times that are still open. */
-export function When({ s, day, time, onChange, error }: { s: Service; day: string; time: string; onChange: (day: string, time: string) => void; error?: string }) {
+export function When({ s, day, time, onChange, error }: { s: Pick<Service, 'slug' | 'rules' | 'availability'>; day: string; time: string; onChange: (day: string, time: string) => void; error?: string }) {
   const t = useT(), days = Array.from({ length: Math.min(30, s.rules.maxAdvanceDays + 1) }, (_, i) => today(i)), soonest = Date.now() + s.rules.minAdvanceHours * 36e5;
   const q = useGet<{ startTime: string; endTime: string }[]>(`/public/services/${s.slug}/slots`, { date: day }, { on: !!day, fresh: 30_000 });
   const times = [...new Set((q.data ?? []).flatMap((x) => { const out: string[] = []; for (let m = mins(x.startTime); m < mins(x.endTime); m += 60) out.push(text(m)); return out; }))].filter((x) => new Date(`${day}T${x}:00+05:30`).getTime() >= soonest).sort();

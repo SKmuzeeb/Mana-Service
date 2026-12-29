@@ -11,6 +11,7 @@ import { Brand, goldButton } from '@/public/brand';
 import { inApp } from '@/public/get-app';
 import { PhoneLink } from '@/public/phone';
 import { LanguageMenu, Notifications } from '@/public/shell';
+import { BasketBar } from './basket';
 import { useAuth } from '~/lib/auth';
 import { useConfig } from '~/lib/site';
 
@@ -53,9 +54,9 @@ function Footer() {
 export function Layout() {
   const t = useT(), { pathname } = useLocation();
   useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
-  const focused = /^\/(services|book)\/[^/]+/.test(pathname);
+  const focused = /^\/((services|book)\/[^/]+|basket)/.test(pathname), shop = /^\/($|services)/.test(pathname);
   return <div className={cn('flex min-h-dvh flex-col', focused ? 'pb-24 lg:pb-0' : 'pb-16 md:pb-0')}>
     <a href="#main" className="sr-only z-50 rounded bg-white px-3 py-2 focus:not-sr-only focus:fixed focus:left-3 focus:top-3">{t('Skip to content')}</a>
-    <Header /><main id="main" className="flex-1"><Suspense fallback={<BrandLoader />}><Outlet /></Suspense></main><Footer />{!focused && <TabBar />}<PhoneLink />
+    <Header /><main id="main" className="flex-1"><Suspense fallback={<BrandLoader />}><Outlet /></Suspense></main><Footer />{shop && <BasketBar className={focused ? 'bottom-24 lg:bottom-6' : 'bottom-20 md:bottom-6'} />}{!focused && <TabBar />}<PhoneLink />
   </div>;
 }

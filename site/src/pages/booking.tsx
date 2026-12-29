@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { BellRing, Check, CircleCheck, PartyPopper, Phone, ReceiptText, SearchX, ShieldCheck, Star } from 'lucide-react';
 import { useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Avatar, DetailSkeleton, Empty, ErrorState, Info, Rating, Stars, Status } from '@/components/ui/display';
 import { Field, Input, Textarea } from '@/components/ui/fields';
@@ -12,7 +12,9 @@ import { useI18n, useT } from '@/lib/i18n';
 import { clock, cn, dateTime, inr, label, phoneText, weekdayDate } from '@/lib/utils';
 import { Messages } from '@/public/messages';
 import { PayNow } from '~/components/pay';
+import { Items } from '@/components/items';
 import { quantity } from '@/lib/units';
+import { basket } from '~/lib/basket';
 import { When } from '~/components/when';
 import { useConfig, useTitle } from '~/lib/site';
 import type { BookingDetail, Service } from '~/lib/types';
@@ -26,7 +28,7 @@ const STEPS = ['requested', 'confirmed', 'provider_assigned', 'in_progress', 'co
 /** A code that the customer reads out to the professional. */
 const Code = ({ title, code, children }: { title: string; code: string; children: string }) => <section className="on-navy relative overflow-hidden rounded-panel bg-gradient-to-br from-brand to-[#2b3d63] p-5 sm:p-6"><span aria-hidden className="absolute -right-12 -top-16 size-48 rounded-full border border-gold-bright/30" /><h2 className="flex items-center gap-2 text-lg font-semibold text-gold"><ShieldCheck className="size-5" />{title}</h2><p aria-label={code.split('').join(' ')} className="tnum mt-4 flex gap-2.5">{code.split('').map((x, i) => <span key={i} className="grid h-14 w-12 place-items-center rounded-xl border border-gold-bright/50 bg-white/10 text-[28px] font-semibold">{x}</span>)}</p><p className="mt-4 max-w-[52ch] text-sm text-white/80">{children}</p></section>;
 export default function BookingPage() {
-  const { id } = useParams(), { t, lang } = useI18n(), ask = useConfirm(), c = useConfig(), [params, setParams] = useSearchParams();
+  const { id } = useParams(), go = useNavigate(), { t, lang } = useI18n(), ask = useConfirm(), c = useConfig(), [params, setParams] = useSearchParams();
   const { data: b, error, refetch } = useQuery({ queryKey: ['/customer/bookings', id, lang], queryFn: () => api.get<BookingDetail>(`/customer/bookings/${id}?lang=${lang}`), refetchInterval: (q) => (['requested', 'pending_confirmation', 'confirmed'].includes(q.state.data?.status ?? '') ? 5000 : q.state.data?.status === 'in_progress' ? 10_000 : 30_000) });
   const [moving, setMoving] = useState(false), [problem, setProblem] = useState(false);
   const cancel = useAction((reason: string) => api.post(`/customer/bookings/${id}/cancel`, { reason }), { success: 'Booking cancelled' });
@@ -57,7 +59,7 @@ export default function BookingPage() {
       {b.status === 'completed' && <Review b={b} />}
       <Messages id={b.id} list={b.messages} />
     </div>
-    <aside className="space-y-6"><section className="rounded-panel border p-5"><h2 className="text-base font-semibold">{t('Details')}</h2><dl className="mt-2 text-sm">{!!b.quantity && <Info label={t('Quantity')}><b className="font-semibold">{quantity(b.quantity, b.unit, t)}</b></Info>}{b.details?.map((d) => <Info key={d.label} label={d.label}>{d.value}</Info>)}<Info label={t('Date')}>{weekdayDate(b.scheduledDate)}</Info><Info label={t('Time')}>{clock(b.startTime)}</Info>{(b.address || b.place) && <Info label={t('Address')}>{[b.address, b.place].filter(Boolean).join(', ')}</Info>}{b.contactName && <Info label={t('Booked for')}>{b.contactName}, {phoneText(b.contactPhone)}</Info>}{b.customerNotes && <Info label={t('Your notes')}><span className="whitespace-pre-line font-normal">{b.customerNotes}</span></Info>}</dl></section>
+    <aside className="space-y-6">{!!b.items?.length && <section className="rounded-panel border p-5"><h2 className="mb-3 text-base font-semibold">{t('What we bring')}</h2><Items list={b.items} prices />{b.items.some((x) => x.published) && ['completed', 'cancelled', 'rejected'].includes(b.status) && <Button variant="outline" className="mt-4 w-full" onClick={() => { const g = basket.again(b.items!); if (g) go(`/basket?group=${g}`); }}>{t('Order again')}</Button>}</section>}<section className="rounded-panel border p-5"><h2 className="text-base font-semibold">{t('Details')}</h2><dl className="mt-2 text-sm">{!!b.quantity && !b.items?.length && <Info label={t('Quantity')}><b className="font-semibold">{quantity(b.quantity, b.unit, t)}</b></Info>}{!b.items?.length && b.details?.map((d) => <Info key={d.label} label={d.label}>{d.value}</Info>)}<Info label={t('Date')}>{weekdayDate(b.scheduledDate)}</Info><Info label={t('Time')}>{clock(b.startTime)}</Info>{(b.address || b.place) && <Info label={t('Address')}>{[b.address, b.place].filter(Boolean).join(', ')}</Info>}{b.contactName && <Info label={t('Booked for')}>{b.contactName}, {phoneText(b.contactPhone)}</Info>}{b.customerNotes && <Info label={t('Your notes')}><span className="whitespace-pre-line font-normal">{b.customerNotes}</span></Info>}</dl></section>
       <section className="rounded-panel border p-5"><h2 className="text-base font-semibold">{t('Price')}</h2>{b.price == null ? <p className="mt-2 text-sm text-muted">{t('We send you a price after seeing the details.')}</p> : <dl className="mt-2 text-sm"><Info label={t('Price')}>{inr(b.price)}</Info>{b.discount > 0 && <Info label={t('Discount')}>−{inr(b.discount)}</Info>}<Info label={t('Total')}>{inr(b.total)}</Info>{b.paid > 0 && b.paid < (b.total ?? 0) && !ended && <><Info label={t('Advance paid')}>−{inr(b.paid)}</Info><Info label={t('Left to pay')}><b className="font-semibold">{inr(b.total! - b.paid)}</b></Info></>}{(b.status === 'completed' || b.paymentStatus !== 'unpaid') && <Info label={t('Payment')}><Status value={b.paymentStatus} /></Info>}</dl>}{b.bill && <Button asChild variant="soft" className="mt-4 w-full"><a href={`/bill/${b.bill.token}`} target="_blank" rel="noreferrer"><ReceiptText />{t('See your bill')}</a></Button>}{b.payNow > 0 && !b.advanceWaiting && <PayNow b={b} />}{['requested', 'pending_confirmation', 'confirmed', 'provider_assigned'].includes(b.status) && !b.advanceWaiting && b.price != null && b.paid < (b.total ?? 0) && <p className="mt-3 text-sm text-muted">{t('You pay the rest after the work has started.')}</p>}</section>
       <section className="rounded-panel border p-5"><h2 className="text-base font-semibold">{t('Something wrong?')}</h2>{b.issues.length > 0 && <ul className="mt-3 space-y-3">{b.issues.map((i) => <li key={i.id} className="text-sm"><div className="flex items-start justify-between gap-3"><span className="font-medium">{i.subject}</span><Status value={i.status} /></div>{i.resolution && <p className="mt-1 text-muted">{i.resolution}</p>}</li>)}</ul>}<Button variant="outline" className="mt-3 w-full" onClick={() => setProblem(true)}>{t('Report a problem')}</Button>{c?.supportPhone && <a href={`tel:${c.supportPhone}`} className="mt-3 flex items-center justify-center gap-2 text-sm text-muted hover:text-brand"><Phone className="size-4" />{c.supportPhone}</a>}</section></aside></div>
     {moving && <Move b={b} close={() => setMoving(false)} />}{problem && <Problem id={b.id} close={() => setProblem(false)} />}
@@ -65,10 +67,10 @@ export default function BookingPage() {
 }
 function Move({ b, close }: { b: BookingDetail; close: () => void }) {
   const { t, lang } = useI18n(), [date, setDate] = useState(''), [time, setTime] = useState(''), [err, setErr] = useState('');
-  const { data: s, error, refetch } = useGet<Service>(`/public/services/${b.service.slug}?lang=${lang}`);
+  const slugs = b.items && b.items.length > 1 ? b.items.map((x) => x.slug).join(',') : '', { data: s, error, refetch } = useGet<Pick<Service, 'rules' | 'availability'>>(slugs ? `/public/basket?slugs=${slugs}&lang=${lang}` : `/public/services/${b.service.slug}?lang=${lang}`);
   const save = useAction(() => api.post(`/customer/bookings/${b.id}/reschedule`, { scheduledDate: date, startTime: time }), { success: 'Visit moved', onSuccess: close, onError: (e) => { const m = Object.values(e.fields)[0]; if (m) setErr(m); return !!m; } });
   return <Dialog open onClose={close} title={t('Change time')} description={t('Now: {when}', { when: `${weekdayDate(b.scheduledDate)}, ${clock(b.startTime)}` })} className="max-w-2xl" footer={<><Button variant="outline" onClick={close}>{t('Keep current time')}</Button><Button disabled={!time} loading={save.isPending} onClick={() => save.mutate()}>{t('Move visit')}</Button></>}>
-    {error ? <ErrorState error={error} retry={() => refetch()} /> : !s ? <DetailSkeleton /> : <When slug={s.slug} availability={s.availability} rules={s.rules} date={date} time={time} timeError={err} onChange={(d, x) => { setDate(d); setTime(x); setErr(''); }} />}</Dialog>;
+    {error ? <ErrorState error={error} retry={() => refetch()} /> : !s ? <DetailSkeleton /> : <When slug={slugs || b.service.slug} availability={s.availability} rules={s.rules} date={date} time={time} timeError={err} onChange={(d, x) => { setDate(d); setTime(x); setErr(''); }} />}</Dialog>;
 }
 const KINDS = [['provider', 'The professional'], ['quality', 'Quality of the work'], ['payment', 'Payment'], ['app', 'The app'], ['other', 'Something else']] as const;
 function Problem({ id, close }: { id: string; close: () => void }) {

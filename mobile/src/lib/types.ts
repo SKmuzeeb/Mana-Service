@@ -8,7 +8,11 @@ export interface Pricing { model: string; amount: number | null; maxAmount: numb
 export interface Address { id: string; label: string; locationId: string; place: string; address: string; landmark: string; contactName: string | null; contactPhone: string | null; latitude: number | null; longitude: number | null }
 /** What a group asks when someone books. */
 export interface Ask { key: string; type: 'choice' | 'yesno' | 'number' | 'text'; required: boolean; label: string; options: { value: string; label: string }[] }
-interface Amount { quantity?: number | null; unit?: string | null; details?: { label: string; value: string }[] }
+/** One thing in an order. */
+export interface Item { serviceId: string; slug: string; groupId: string; name: string; thumbnailUrl: string | null; icon: string; published: boolean; quantity: number; unit: string; price: number; details: { label: string; value: string }[] }
+/** Everything in a basket, with the rules and hours that all of it shares. */
+export interface InBasket extends Pick<Service, 'serviceType' | 'confirmationType' | 'requiredCustomerInfo' | 'rules' | 'availability'> { items: (Card & Pick<Service, 'fields'>)[] }
+interface Amount { items?: Item[]; quantity?: number | null; unit?: string | null; details?: { label: string; value: string }[] }
 export interface Config { businessName: string; supportPhone: string; supportEmail: string; acceptNewProviders: boolean; googleClientId: string | null }
 export interface Message { id: string; senderType: string; senderName: string; body: string; createdAt: string }
 export interface Notice { id: string; type: string; title: string; body: string | null; link: string | null; readAt: string | null; createdAt: string }
@@ -16,7 +20,7 @@ interface Step { event: string; from: string | null; to: string; at: string }
 
 export interface Customer { id: string; fullName: string; phone: string | null; email: string | null; address: string | null; locationId: string | null; place: string | null }
 export interface Category { id: string; parentId: string | null; icon: string; coverUrl: string | null; kind?: 'visit' | 'goods'; name: string; serviceCount: number }
-export interface Card { id: string; slug: string; name: string; shortDescription: string | null; categoryId: string; categoryName: string; categoryIcon: string; serviceType: string; durationMinutes: number | null; thumbnailUrl: string | null; onlineBooking: boolean; ratingAvg: number; ratingCount: number; pricing: Pricing }
+export interface Card { id: string; /** The group service it belongs to. */ groupId: string; slug: string; name: string; shortDescription: string | null; categoryId: string; categoryName: string; categoryIcon: string; serviceType: string; durationMinutes: number | null; thumbnailUrl: string | null; onlineBooking: boolean; ratingAvg: number; ratingCount: number; pricing: Pricing }
 export interface Rules { cancellationAllowed: boolean; cancellationWindowHours: number; cancellationFeePercent: number; rescheduleAllowed: boolean; rescheduleWindowHours: number; minAdvanceHours: number; maxAdvanceDays: number }
 export interface Service extends Card {
   description: string | null; bookingRequirements: string | null; inclusions: string[] | null; requiredCustomerInfo: string[]; kind?: 'visit' | 'goods'; fields?: Ask[]; confirmationType: string; rules: Rules; gallery: string[]; availability: Slot[];

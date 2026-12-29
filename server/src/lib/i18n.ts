@@ -19,6 +19,9 @@ export async function requestLanguage(req: Request) {
 }
 
 /** SQL for one translated column. What the office typed comes first, then our own translation of the English, then the default language. Empty strings also fall back. `lang` is a bound placeholder. */
+/** What a booking is called: its service, and how many more things are in the basket. */
+export const jobName = (lang: string) => `(${tr('service', 'name', 'b.service_id', lang)} || CASE WHEN b.more > 0 THEN ' +' || b.more ELSE '' END)`;
+export const jobNameOf = () => `(${nameOf('service', 'b.service_id')} || CASE WHEN b.more > 0 THEN ' +' || b.more ELSE '' END)`;
 export const tr = (kind: 'service' | 'category', col: string, idSql: string, lang: string) =>
   `(SELECT CASE WHEN x.language = ${lang} THEN x.${col} ELSE coalesce(auto_text(x.${col}, ${lang}), x.${col}) END FROM ${kind}_translations x JOIN languages xl ON xl.code = x.language
     WHERE x.${kind}_id = ${idSql} AND x.${col}::text NOT IN ('', '{}') AND (x.language = ${lang} OR xl.is_default)

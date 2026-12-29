@@ -11,7 +11,7 @@ import { LanguageMenu } from '@/public/shell';
 import { useTitle } from '~/lib/site';
 
 interface Bill {
-  number: string; code: string; issuedAt: string; date: string; provider: string | null; service: string; price: number; discount: number; offer: string | null; total: number; paid: number; refunded: number;
+  number: string; code: string; issuedAt: string; date: string; provider: string | null; service: string; items?: { name: string; price: number | null }[]; price: number; discount: number; offer: string | null; total: number; paid: number; refunded: number;
   business: { name: string; address: string; phone: string; email: string; gstin: string }; customer: { name: string; address: string }; payments: { kind: 'payment' | 'refund'; amount: number; method: string; reference: string; at: string }[];
 }
 const METHODS: Record<string, string> = { cash: 'Cash', upi: 'UPI', card: 'Card', bank_transfer: 'Bank transfer', gateway: 'Online payment' };
@@ -31,8 +31,8 @@ export default function BillPage() {
         <div className="p-6 sm:p-8">
           <div className="grid gap-6 sm:grid-cols-2"><div><p className="text-xs text-muted">{t('Bill to')}</p><p className="mt-1 font-semibold">{b.customer.name}</p>{b.customer.address && <p className="mt-0.5 text-sm text-ink-soft">{b.customer.address}</p>}</div>
             <div className="text-sm"><Row name={t('Booking')}>{b.code}</Row><Row name={t('Date of the work')}>{date(b.date)}</Row>{b.provider && <Row name={t('Work done by')}>{b.provider}</Row>}</div></div>
-          <table className="mt-8 w-full text-sm"><thead><tr className="border-b-2 border-brand text-left"><th className="pb-2 font-semibold">{t('Service')}</th><th className="pb-2 text-right font-semibold">{t('Amount')}</th></tr></thead><tbody><tr className="border-b"><td className="py-3.5 pr-4 text-base">{b.service}</td><td className="tnum py-3.5 text-right text-base">{inr(b.price)}</td></tr></tbody></table>
-          <dl className="ml-auto mt-3 max-w-xs">{b.discount > 0 && <Row name={`${t('Discount')}${b.offer ? ` (${b.offer})` : ''}`}>{`−${inr(b.discount)}`}</Row>}<Row name={t('Total')} strong>{inr(b.total)}</Row></dl>
+          <table className="mt-8 w-full text-sm"><thead><tr className="border-b-2 border-brand text-left"><th className="pb-2 font-semibold">{t('Service')}</th><th className="pb-2 text-right font-semibold">{t('Amount')}</th></tr></thead><tbody>{(b.items?.length ? b.items : [{ name: b.service, price: b.price }]).map((x) => <tr key={x.name} className="border-b"><td className="py-3.5 pr-4 text-base">{x.name}</td><td className="tnum py-3.5 text-right text-base">{x.price == null ? '' : inr(x.price)}</td></tr>)}</tbody></table>
+          <dl className="ml-auto mt-3 max-w-xs">{!!b.items?.length && b.discount > 0 && <Row name={t('Price')}>{inr(b.price)}</Row>}{b.discount > 0 && <Row name={`${t('Discount')}${b.offer ? ` (${b.offer})` : ''}`}>{`−${inr(b.discount)}`}</Row>}<Row name={t('Total')} strong>{inr(b.total)}</Row></dl>
           <section className="mt-8 rounded-panel bg-canvas p-5 [print-color-adjust:exact]"><h2 className="text-sm font-semibold">{t('Payments')}</h2><ul className="mt-2 divide-y text-sm">{b.payments.map((p, i) => <li key={i} className="flex justify-between gap-4 py-2"><span>{t(p.kind === 'refund' ? 'Refund' : METHODS[p.method] ?? p.method)}<span className="block text-xs text-muted">{date(p.at)}{p.reference && ` · ${p.reference}`}</span></span><span className="tnum">{p.kind === 'refund' && '−'}{inr(p.amount)}</span></li>)}</ul>
             <p className="mt-2 border-t pt-3 text-sm font-semibold">{b.refunded > 0 ? t('Paid {paid}, refunded {refunded}', { paid: inr(b.paid), refunded: inr(b.refunded) }) : t('Paid in full. Thank you!')}</p></section>
           <p className="mt-6 text-xs text-muted">{t('This bill was made by computer and needs no signature.')}</p>

@@ -29,7 +29,7 @@ const select = `SELECT c.*, ${nameOf('category', 'c.id')} AS name,
   (SELECT count(*) FROM services s WHERE s.category_id = c.id AND s.deleted_at IS NULL) service_count,
   (SELECT count(*) FROM services s WHERE s.category_id = c.id AND s.deleted_at IS NULL AND s.status = 'published') live_count,
   (SELECT coalesce(jsonb_agg(DISTINCT ps.provider_id), '[]') FROM provider_services ps JOIN services s ON s.id = ps.service_id AND s.deleted_at IS NULL JOIN providers p ON p.id = ps.provider_id AND p.status IN ('approved','active','inactive') WHERE s.category_id = c.id AND ps.status = 'approved') provider_ids,
-  (SELECT count(*) FROM bookings b JOIN services s ON s.id = b.service_id WHERE s.category_id = c.id AND b.status NOT IN ('completed','cancelled','rejected')) open_bookings FROM service_categories c`;
+  (SELECT count(DISTINCT b.id) FROM bookings b JOIN booking_lines n ON n.booking_id = b.id JOIN services s ON s.id = n.service_id WHERE s.category_id = c.id AND b.status NOT IN ('completed','cancelled','rejected')) open_bookings FROM service_categories c`;
 
 async function checkParent(id: string | null, parentId: string | null | undefined, db: Db) {
   if (!parentId) return;

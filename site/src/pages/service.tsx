@@ -9,6 +9,8 @@ import { useGet } from '@/lib/hooks';
 import { useI18n } from '@/lib/i18n';
 import { clock, date, price } from '@/lib/utils';
 import { duration, useConfig, useTitle, useWhere } from '~/lib/site';
+import { Step } from '~/components/basket';
+import { inBasket } from '~/lib/basket';
 import type { Service } from '~/lib/types';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -26,7 +28,7 @@ export default function ServicePage() {
     !r.cancellationAllowed ? t('To cancel, please contact us.') : r.cancellationFeePercent > 0 ? t('Cancel free up to {h} hours before a confirmed visit. After that the fee is {p}% of the price.', { h: r.cancellationWindowHours, p: r.cancellationFeePercent }) : t('Cancel free at any time before work starts.'),
     s.confirmationType === 'instant' ? t('Confirmed as soon as you book.') : t('We confirm each booking ourselves, then assign someone.'),
   ];
-  const book = s.onlineBooking ? <Button asChild size="lg" className="w-full"><Link to={`/book/${s.slug}`}>{t(s.kind === 'goods' ? 'Order now' : 'Book this service')}</Link></Button>
+  const book = inBasket(s) ? <Step s={s} wide /> : s.onlineBooking ? <Button asChild size="lg" className="w-full"><Link to={`/book/${s.slug}`}>{t(s.kind === 'goods' ? 'Order now' : 'Book this service')}</Link></Button>
     : c?.supportPhone ? <Button asChild size="lg" className="w-full"><a href={`tel:${c.supportPhone}`}><Phone />{t('Call to book')}</a></Button> : <p className="text-sm text-muted">{t('This service cannot be booked online yet.')}</p>;
   return <div className="wrap pt-6">
     <nav aria-label={t('You are here')} className="text-xs text-muted"><Link to="/services" className="hover:text-brand">{t('Services')}</Link> / <Link to={`/services?categoryId=${s.categoryId}`} className="hover:text-brand">{s.categoryName}</Link></nav>

@@ -11,6 +11,7 @@ import { ArrowLeft, Search, SearchX, X } from '../ui/icons';
 import { Button, Chip, Empty, Failed, Head, Input, Skeleton, T } from '../ui/kit';
 import { C, R, row } from '../ui/theme';
 import { WhereSheet } from './address';
+import { BasketBar, useBaskets } from './basket';
 import { ServiceTile } from './bits';
 import { countIn } from './home';
 import { ComingSoon, usePlace } from './place';
@@ -29,7 +30,7 @@ export function Services({ tab }: { tab?: boolean }) {
   const [term, setTerm] = useState(''), [cat, setCat] = useState(p?.categoryId), [pulling, setPulling] = useState(false), [choose, setChoose] = useState(false), search = useDebounced(term.trim());
   const all = cats.data ?? [], current = all.find((c) => c.id === cat), root = current?.parentId ?? current?.id, full = (parent: string | null) => all.filter((c) => c.parentId === parent && countIn(all, c) > 0), roots = full(null), kids = root ? full(root) : [];
   const q = useEndless<Service>('/public/services', { search, categoryId: search ? undefined : cat, ids: p?.ids, locationId: place?.id });
-  const list = q.list ?? [], pairs = list.length % 2 ? [...list, null] : list;
+  const filled = Object.keys(useBaskets()).length > 0, list = q.list ?? [], pairs = list.length % 2 ? [...list, null] : list;
   // Nothing at all in their place, rather than nothing for this search.
   const away = soon ?? (place && q.list && !q.isPlaceholderData && !q.total && !search && !cat && !p?.ids ? { name: place.name, nearest: null } : null);
   return <View style={{ flex: 1, backgroundColor: C.bg }}><Head back={!tab} title={p?.ids ? p.name : t('Services')} right={<View style={[row, { backgroundColor: C.gold, borderRadius: R.pill, paddingLeft: 14, paddingRight: 4, minHeight: 34 }]}><Pressable accessibilityRole="button" accessibilityLabel={`${t('Your place')}: ${place?.name ?? t('All places')}`} onPress={() => setChoose(true)} style={{ minHeight: 34, justifyContent: 'center', paddingRight: place ? 2 : 10 }}><T s="small" w="semi" color={C.goldInk}>{place?.name ?? t('All places')}</T></Pressable>{place && <Pressable accessibilityRole="button" accessibilityLabel={t('Remove')} hitSlop={8} onPress={() => setPlace(null)} style={{ width: 28, height: 28, alignItems: 'center', justifyContent: 'center' }}><X size={16} color={C.goldInk} /></Pressable>}</View>}>
@@ -37,10 +38,11 @@ export function Services({ tab }: { tab?: boolean }) {
     {/* Only one row: the groups, and once inside a group what it holds. */}
     {!p?.ids && roots.length > 0 && !search && <View style={{ paddingTop: 16 }}>{kids.length > 1 ? <Chips back key={root} on={cat} onPick={setCat} items={[{ name: t('All') }, all.find((c) => c.id === root)!, ...kids]} /> : <Chips key="all" on={root} onPick={setCat} items={[{ name: t('All') }, ...roots]} />}</View>}
     {away ? <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 16, paddingBottom: i.bottom + 24 }}><ComingSoon key={away.name ?? 'x'} soon={away} /><Button kind="plain" onPress={() => setPlace(null)} style={{ marginTop: 8 }}>{t('See all services')}</Button></ScrollView> : q.error && !q.list ? <Failed error={q.error} retry={q.refetch} /> : !q.list ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, padding: 16 }}>{[1, 2, 3, 4, 5, 6].map((n) => <Skeleton key={n} style={{ width: '48.5%', height: 172, borderRadius: R.l }} />)}</View>
-      : <FlatList data={pairs} numColumns={2} keyExtractor={(s, n) => s?.id ?? `gap-${n}`} renderItem={({ item }) => (item ? <ServiceTile s={item} /> : <View style={{ flex: 1 }} />)} columnWrapperStyle={{ gap: 8 }} contentContainerStyle={{ padding: 16, gap: 8, paddingBottom: (tab ? 0 : i.bottom) + 24, flexGrow: 1 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}
+      : <FlatList data={pairs} numColumns={2} keyExtractor={(s, n) => s?.id ?? `gap-${n}`} renderItem={({ item }) => (item ? <ServiceTile s={item} /> : <View style={{ flex: 1 }} />)} columnWrapperStyle={{ gap: 8 }} contentContainerStyle={{ padding: 16, gap: 8, paddingBottom: (tab ? 0 : i.bottom) + (filled ? 96 : 24), flexGrow: 1 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}
         onEndReached={q.more} onEndReachedThreshold={0.8} initialNumToRender={8} windowSize={9} style={{ opacity: q.isPlaceholderData ? 0.5 : 1 }} refreshControl={<RefreshControl refreshing={pulling} colors={[C.navy]} onRefresh={() => { setPulling(true); void q.refetch().finally(() => setPulling(false)); }} />}
         ListFooterComponent={!list.length ? undefined : q.isFetchingNextPage ? <ActivityIndicator color={C.navy} style={{ padding: 18 }} /> : <T s="small" center color={C.soft} style={{ paddingVertical: 16 }}>{q.hasNextPage ? t('Showing {n} of {total} services • Scroll for more', { n: list.length, total: q.total }) : t('{n} services', { n: q.total })}</T>}
         ListEmptyComponent={<Empty icon={SearchX} title={t('No services match')} action={t('Clear filters')} onPress={() => { setTerm(''); setCat(undefined); setPlace(null); }}>{t('Try a different word, or remove a filter.')}</Empty>} />}
+    <BasketBar group={root} bottom={tab ? 0 : i.bottom} />
     <WhereSheet open={choose} onClose={() => setChoose(false)} />
   </View>;
 }

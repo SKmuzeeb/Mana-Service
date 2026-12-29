@@ -1281,5 +1281,22 @@
  "bag": "थैला",
  "plate": "प्लेट",
  "metre": "मीटर",
- "You pay the remaining {amount} when it comes.": "बाकी {amount} सामान आने पर दें।"
+ "You pay the remaining {amount} when it comes.": "बाकी {amount} सामान आने पर दें।",
+ "Add to basket": "बास्केट में डालें",
+ "{n} item": "{n} चीज़",
+ "{n} items": "{n} चीज़ें",
+ "See basket": "बास्केट देखें",
+ "Your basket": "आपकी बास्केट",
+ "Your basket is empty": "आपकी बास्केट खाली है",
+ "See what we have": "देखें हमारे पास क्या है",
+ "Add what you need, and we bring all of it together.": "जो चाहिए वह डालें, हम सब एक साथ लाएँगे।",
+ "Sign in to place your order. Your basket stays as it is.": "ऑर्डर करने के लिए साइन इन करें। आपकी बास्केट वैसी ही रहेगी।",
+ "What we bring": "हम क्या लाएँगे",
+ "Add more": "और डालें",
+ "Order again": "फिर से ऑर्डर करें",
+ "Up to 30 things fit in one order": "एक ऑर्डर में 30 चीज़ें तक आ सकती हैं",
+ "Something is in the basket twice": "एक चीज़ बास्केट में दो बार है",
+ "Things from different groups need their own orders": "अलग-अलग समूह की चीज़ों के लिए अलग ऑर्डर करें",
+ "We cannot bring all of this at that time": "उस समय हम यह सब नहीं ला सकते",
+ "This has to be booked by itself": "इसे अलग से बुक करना होगा"
 }

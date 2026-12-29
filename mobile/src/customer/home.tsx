@@ -16,6 +16,7 @@ import { Banners } from '../ui/banners';
 import { LogoSmall } from '../ui/logo';
 import { Slides } from '../ui/slides';
 import { C, lift, R, row, shadow } from '../ui/theme';
+import { BasketBar, useBaskets } from './basket';
 import { labelOf, lineOf, WhereSheet } from './address';
 import { OPEN, ServiceTile, State, when } from './bits';
 import { Glow, GroupTabs } from './group-tabs';
@@ -27,7 +28,7 @@ export function Home() {
   const cats = useCategories(place?.id), home = useGet<{ promotions: Promotion[] }>('/public/home'), mine = useEndless<Booking>('/customer/bookings', { status: OPEN, sort: 'soonest' }, { on: !!user, every: 20_000, size: 5 }), notices = useNotices(!!user), story = useStory();
   const here = useEndless<Service>('/public/services', { locationId: place?.id }, { on: !!place, size: 1 }), away = soon ?? (place && here.list && !here.isPlaceholderData && !here.total ? { name: place.name, nearest: null } : null);
   const all = cats.data ?? [], tops = all.filter((c) => !c.parentId), full = tops.filter((c) => countIn(all, c) > 0), groups = full.length ? full : tops, group = groups.find((g) => g.id === picked) ?? groups[0];
-  const next = user ? mine.list?.[0] : undefined, promos = (home.data?.promotions ?? []).filter((p) => p.type !== 'banner' || p.bannerUrl);
+  const baskets = useBaskets(), next = user ? mine.list?.[0] : undefined, promos = (home.data?.promotions ?? []).filter((p) => p.type !== 'banner' || p.bannerUrl);
   const slides = <View style={{ paddingHorizontal: 16 }}><Slides items={story} height={Math.round((width - 32) * 0.54)} style={[{ borderRadius: R.l }, lift]} /></View>;
   const pull = () => { setPulling(true); void Promise.all([cats.refetch(), home.refetch(), user ? mine.refetch() : null]).finally(() => setPulling(false)); };
   const pick = (id: string) => { setPicked(id); kept.group = id; phone.keep('group', id); }, title = address ? labelOf(address, t) : place?.name ?? t('Choose your place'), line = address ? lineOf(address) : t(place ? 'Add your full address' : 'To see what we do near you');
@@ -37,13 +38,14 @@ export function Home() {
         <IconButton icon={Bell} label={t('Notifications')} bg={C.glass} color={C.white} dot={!!user && notices.data?.some((n) => !n.readAt)} onPress={() => nav.navigate(user ? 'Notices' : 'SignIn')} /></View>
       {group ? <GroupTabs list={groups} value={group.id} onChange={pick} /> : <View style={{ height: 94 }} />}</View>
     <View><Glow /><View style={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: 10 }}><Pressable accessibilityRole="search" accessibilityLabel={t('Search services')} onPress={() => nav.navigate('Services', { search: true })} style={[row, { minHeight: 50, borderRadius: R.m, backgroundColor: C.white, paddingHorizontal: 16, gap: 10 }, edge, shadow]}><Search size={21} color={C.navy} /><T color={C.soft} numberOfLines={1} style={{ flex: 1 }}>{group ? t('Search in {name} and more', { name: group.name }) : t('Search services')}</T></Pressable></View></View>
-    <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: 8, gap: 24, paddingBottom: 32 }} refreshControl={<RefreshControl refreshing={pulling} onRefresh={pull} colors={[C.navy]} />}>
+    <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: 8, gap: 24, paddingBottom: Object.keys(baskets).length ? 96 : 32 }} refreshControl={<RefreshControl refreshing={pulling} onRefresh={pull} colors={[C.navy]} />}>
       {next && <View style={{ paddingHorizontal: 16 }}><Card label={`${t('Your next visit')}: ${next.serviceName}, ${when(next)}`} onPress={() => nav.navigate('Booking', { id: next.id })} style={[row, { gap: 14, borderLeftWidth: 4, borderLeftColor: C.bronze, paddingVertical: 12 }]}><View style={{ flex: 1, gap: 4 }}><View style={[row, { gap: 8, flexWrap: 'wrap' }]}><State b={next} /><T s="small" color={C.soft}>{when(next)}</T></View><T s="lead" w="semi" numberOfLines={1}>{next.serviceName}</T>{next.price != null && next.advance > 0 && !next.advanceWaiting && <T s="small" w="semi" color={C.bronze}>{`${inr(next.total)} • ${t('{amount} advance paid', { amount: inr(next.advance) })}`}</T>}</View><ChevronRight size={22} color={C.navy} /></Card></View>}
       {away && <View style={{ paddingHorizontal: 16 }}><ComingSoon key={away.name ?? 'x'} soon={away} /></View>}
       {promos.length > 0 && <Banners list={promos} width={width - 32} onOpen={(p) => nav.navigate('Services', { ids: p.allServices ? undefined : p.serviceIds.join(','), name: p.name })} />}
       {cats.error && !cats.data ? <Failed error={cats.error} retry={cats.refetch} /> : !group ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 16 }}>{[1, 2, 3, 4].map((n) => <Skeleton key={n} style={{ width: (width - 40) / 2, height: 172, borderRadius: R.l }} />)}</View> : <Inside key={group.id} g={group} all={all} place={place?.id} width={width} />}
       {(promos.length > 0 || !away) && slides}
     </ScrollView>
+    <BasketBar group={group?.id} />
     <WhereSheet open={choose} onClose={() => setChoose(false)} />
   </View>;
 }

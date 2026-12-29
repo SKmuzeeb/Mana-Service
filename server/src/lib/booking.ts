@@ -6,7 +6,7 @@ import { AppError, conflict, invalid, notFound } from '../errors.ts';
 import { notifyProfile, notifyTeam, tellCustomer } from './activity.ts';
 import { issueBill } from './bills.ts';
 import { checkAnswers, checkQuantity, type answers } from './groups.ts';
-import { nameOf } from './i18n.ts';
+import { jobNameOf, nameOf } from './i18n.ts';
 import { settle } from './wallet.ts';
 
 export const BOOKING_STATUSES = ['requested', 'pending_confirmation', 'confirmed', 'provider_assigned', 'in_progress', 'completed', 'cancelled', 'rejected'] as const;
@@ -16,7 +16,7 @@ export const TRANSITIONS: Record<BookingStatus, BookingStatus[]> = {
   confirmed: ['provider_assigned', 'cancelled'], provider_assigned: ['confirmed', 'in_progress', 'cancelled'], in_progress: ['completed', 'cancelled'], completed: [], cancelled: [], rejected: [],
 };
 export interface Actor { id: string | null; name: string; type: 'admin' | 'customer' | 'provider' | 'system' }
-const label = (s: string) => s.replaceAll('_', ' ');
+const label = (s: string) => s.replaceAll('_', ' '), cents = (n: number) => Math.round(n * 100) / 100;
 
 export const history = (db: Db, bookingId: string, actor: Actor, event: string, from: string | null, to: string | null, note = '') =>
   insert('booking_status_history', { bookingId, event, fromStatus: from, toStatus: to, note, actorId: actor.id, actorName: actor.name, actorType: actor.type }, db);
@@ -27,26 +27,31 @@ export async function lock(db: Db, id: string) {
 }
 
 /* ---------- discounts ---------- */
-const eligible = `p.is_active AND current_date BETWEEN p.starts_at AND p.ends_at AND p.discount_value IS NOT NULL AND (p.all_services OR EXISTS (SELECT 1 FROM promotion_services ps WHERE ps.promotion_id = p.id AND ps.service_id = $1))`;
+const eligible = `p.is_active AND current_date BETWEEN p.starts_at AND p.ends_at AND p.discount_value IS NOT NULL AND (p.all_services OR EXISTS (SELECT 1 FROM promotion_services ps WHERE ps.promotion_id = p.id AND ps.service_id = ANY($1::uuid[])))`;
+const HITS = `CASE WHEN p.all_services THEN NULL ELSE ARRAY(SELECT ps.service_id FROM promotion_services ps WHERE ps.promotion_id = p.id AND ps.service_id = ANY($1::uuid[])) END hits`;
+interface Part { serviceId: string; price: number | null }
+/** The part of the price that an offer counts for. In a basket some things may not belong to it. */
+const counted = (p: Row, parts: Part[]) => cents(parts.filter((x) => !p.hits || p.hits.includes(x.serviceId)).reduce((n, x) => n + Number(x.price ?? 0), 0));
 const amountOff = (p: Row, price: number) => {
   const raw = p.discount_type === 'percent' ? (price * p.discount_value) / 100 : p.discount_value;
   return Math.round(Math.min(raw, p.max_discount ?? Infinity, price) * 100) / 100;
 };
 /** A coupon, when given, is used alone. Otherwise the best running offer applies. Offers never stack. */
-export async function findDiscount(db: Db, serviceId: string, customerId: string | null, price: number | null, code?: string | null, ignoreBooking?: string) {
+export async function findDiscount(db: Db, parts: Part[], customerId: string | null, code?: string | null, ignoreBooking?: string) {
+  const ids = parts.map((x) => x.serviceId), price = parts.some((x) => x.price == null) ? null : 0;
   if (code) {
-    const c = await one(`SELECT c.id coupon_id, c.usage_limit, c.per_customer_limit, p.*, ${eligible} AS eligible FROM coupons c JOIN promotions p ON p.id = c.promotion_id WHERE c.code = $2 FOR UPDATE OF c`, [serviceId, code.trim().toUpperCase()], db);
+    const c = await one(`SELECT c.id coupon_id, c.usage_limit, c.per_customer_limit, p.*, ${eligible} AS eligible, ${HITS} FROM coupons c JOIN promotions p ON p.id = c.promotion_id WHERE c.code = $2 FOR UPDATE OF c`, [ids, code.trim().toUpperCase()], db);
     if (!c) throw invalid('couponCode', 'That coupon code does not exist');
     if (!c.eligible) throw invalid('couponCode', 'That coupon is not valid for this service right now');
     const used = await one(`SELECT count(*) n, count(*) FILTER (WHERE customer_id = $2) mine FROM bookings WHERE coupon_id = $1 AND status NOT IN ('cancelled','rejected') AND id IS DISTINCT FROM $3::uuid`, [c.coupon_id, customerId, ignoreBooking ?? null], db);
     if (c.usage_limit && used!.n >= c.usage_limit) throw invalid('couponCode', 'That coupon has been fully used');
     if (c.per_customer_limit && used!.mine >= c.per_customer_limit) throw invalid('couponCode', 'That coupon has already been used on this account');
-    if (price != null && price < c.min_order) throw invalid('couponCode', `That coupon needs a minimum price of ₹${c.min_order}`);
-    return { promotionId: c.id as string, couponId: c.coupon_id as string, name: c.name as string, discount: price == null ? 0 : amountOff(c, price) };
+    if (price != null && counted(c, parts) < c.min_order) throw invalid('couponCode', `That coupon needs a minimum price of ₹${c.min_order}`);
+    return { promotionId: c.id as string, couponId: c.coupon_id as string, name: c.name as string, discount: price == null ? 0 : amountOff(c, counted(c, parts)) };
   }
-  if (!price) return null;
-  const offers = await rows(`SELECT p.* FROM promotions p WHERE ${eligible} AND p.type IN ('campaign','service_offer') AND p.min_order <= $2`, [serviceId, price], db);
-  const best = offers.map((p) => ({ p, off: amountOff(p, price) })).sort((a, b) => b.off - a.off)[0];
+  if (price == null || !priceOf(parts)) return null;
+  const offers = await rows(`SELECT p.*, ${HITS} FROM promotions p WHERE ${eligible} AND p.type IN ('campaign','service_offer')`, [ids], db);
+  const best = offers.filter((p) => p.min_order <= counted(p, parts)).map((p) => ({ p, off: amountOff(p, counted(p, parts)) })).sort((a, b) => b.off - a.off)[0];
   return best ? { promotionId: best.p.id as string, couponId: null, name: best.p.name as string, discount: best.off } : null;
 }
 export function quote(p: Row | null | undefined, hours?: number | null, quantity?: number | null): number | null {
@@ -55,6 +60,48 @@ export function quote(p: Row | null | undefined, hours?: number | null, quantity
   if (p.model === 'hourly') return Math.round(p.amount * Math.max(hours ?? 0, p.minimum_hours ?? 1) * 100) / 100;
   if (p.model === 'unit') return Math.round(p.amount * (quantity ?? p.min_quantity) * 100) / 100;
   return p.amount;
+}
+
+/* ---------- several things in one order ---------- */
+export interface Wanted { serviceId?: string; hours?: number | null; quantity?: number | null; answers?: z.infer<typeof answers>; items?: { serviceId: string; quantity: number; answers?: z.infer<typeof answers> }[] }
+export interface OrderLine { serviceId: string; s: Row; quantity: number | null; details: Row[]; price: number | null }
+export const priceOf = (parts: Part[]) => (parts.some((x) => x.price == null) ? null : cents(parts.reduce((n, x) => n + Number(x.price), 0)));
+/** Checks everything they want and works out its price. In a basket, an error names the thing it is about: `items.<service>`. */
+export async function linesOf(db: Db, n: Wanted, strict: boolean): Promise<OrderLine[]> {
+  const want = n.items?.length ? n.items : [{ serviceId: n.serviceId!, quantity: n.quantity, answers: n.answers }], many = want.length > 1;
+  if (new Set(want.map((x) => x.serviceId)).size < want.length) throw invalid('items', 'Something is in the basket twice');
+  const found = new Map((await rows(`SELECT s.*, to_jsonb(p) pricing, category_fields(s.category_id) fields, category_live(s.category_id) open, g.id group_id, ${nameOf('category', 'g.id')} group_name, ${nameOf('service', 's.id')} AS name FROM services s JOIN service_categories g ON g.id = category_root(s.category_id) LEFT JOIN pricing_configurations p ON p.service_id = s.id WHERE s.id = ANY($1) AND s.deleted_at IS NULL AND s.status = 'published'`, [want.map((x) => x.serviceId)], db)).map((s) => [s.id as string, s]));
+  const list = want.map((x) => about(many, x.serviceId, () => {
+    const s = found.get(x.serviceId);
+    if (!s) throw invalid('serviceId', 'This service is not available for booking');
+    if (!s.open) throw invalid('serviceId', `${s.group_name} is switched off for now, so it cannot be booked`);
+    if (many && s.pricing?.model !== 'unit') throw invalid('serviceId', 'This has to be booked by itself');
+    const quantity = checkQuantity(s.pricing, x.quantity);
+    return { serviceId: x.serviceId, s, quantity, details: strict || x.answers?.length ? checkAnswers(s.fields, x.answers ?? [], strict) : [], price: quote(s.pricing, n.hours, quantity) };
+  }));
+  if (new Set(list.map((x) => x.s.group_id)).size > 1) throw invalid('items', 'Things from different groups need their own orders');
+  return list;
+}
+function about<X>(many: boolean, id: string, run: () => X): X {
+  try { return run(); } catch (e) { if (many && e instanceof AppError && e.fields) throw invalid(`items.${id}`, Object.values(e.fields)[0]!); throw e; }
+}
+/** The rules for one visit that brings several things: always the strictest of them. */
+export function together(list: Row[]): Row {
+  const max = (k: string) => Math.max(...list.map((s) => Number(s[k]))), min = (k: string) => Math.min(...list.map((s) => Number(s[k])));
+  if (list.length === 1) return list[0]!;
+  return { ...list[0], duration_minutes: Math.max(...list.map((s) => s.duration_minutes ?? 60)), min_advance_hours: max('min_advance_hours'), max_advance_days: min('max_advance_days'), advance_amount: max('advance_amount'), confirmation_type: list.every((s) => s.confirmation_type === 'instant') ? 'instant' : list.find((s) => s.confirmation_type !== 'instant')!.confirmation_type,
+    service_type: list.some((s) => s.service_type === 'home') ? 'home' : list[0]!.service_type, required_customer_info: [...new Set(list.flatMap((s) => s.required_customer_info ?? []))],
+    cancellation_allowed: list.every((s) => s.cancellation_allowed), cancellation_window_hours: max('cancellation_window_hours'), cancellation_fee_percent: max('cancellation_fee_percent'), reschedule_allowed: list.every((s) => s.reschedule_allowed), reschedule_window_hours: max('reschedule_window_hours'), max_reschedules: min('max_reschedules') };
+}
+export const servicesOf = (bookingId: string, db?: Db) => rows('SELECT s.* FROM services s WHERE s.id = ANY(booking_services($1)) ORDER BY array_position(booking_services($1), s.id)', [bookingId], db);
+interface Hours { start_time: string; end_time: string }
+/** The times that all of them share. */
+export const shared = (lists: Hours[][]) => lists.reduce((a, b) => a.flatMap((x) => b.map((y) => ({ start_time: x.start_time > y.start_time ? x.start_time : y.start_time, end_time: x.end_time < y.end_time ? x.end_time : y.end_time })).filter((z) => z.start_time < z.end_time)));
+/** What Homiwell keeps of a basket: each thing by its own rule. */
+function commissionOf(list: OrderLine[]) {
+  if (list.length === 1) return { commissionType: list[0]!.s.commission_type, commissionValue: list[0]!.s.commission_value };
+  const of = (x: OrderLine) => (x.s.commission_type === 'percent' ? (Number(x.price) * x.s.commission_value) / 100 : Number(x.s.commission_value)), sum = list.reduce((n, x) => n + of(x), 0), all = Number(priceOf(list));
+  return list.every((x) => x.s.commission_type === 'percent') ? { commissionType: 'percent', commissionValue: all ? cents((sum / all) * 100) : list[0]!.s.commission_value } : { commissionType: 'flat', commissionValue: cents(sum) };
 }
 
 /** What must be paid to book: never more than the whole price. */
@@ -69,12 +116,13 @@ export const hoursUntil = (date: string, t: string) => (startsAt(date, t).getTim
 export const endTime = (start: string, s: Row, hours?: number | null) => clock(minutes(start) + (hours ? hours * 60 : s.duration_minutes ?? 60));
 export const weekday = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay();
 
-/** Bookable windows for one service on one date. */
-export async function openSlots(service: Row, date: string, db?: Db) {
+/** Bookable windows on one date, for one service or for everything in a basket. */
+export async function openSlots(list: Row[], date: string, db?: Db) {
+  const service = together(list);
   const days = hoursUntil(date, '00:00') / 24;
   if (days > service.max_advance_days || days < -1) return [];
-  const list = await rows('SELECT start_time, end_time FROM service_availability WHERE service_id = $1 AND weekday = $2 ORDER BY start_time', [service.id, weekday(date)], db);
-  return list.filter((s) => hoursUntil(date, s.end_time) > service.min_advance_hours);
+  const open = (await rows('SELECT service_id, start_time, end_time FROM service_availability WHERE service_id = ANY($1) AND weekday = $2 ORDER BY start_time', [list.map((s) => s.id), weekday(date)], db)) as (Hours & Row)[];
+  return shared(list.map((s) => open.filter((x) => x.service_id === s.id).map(({ start_time, end_time }) => ({ start_time, end_time })))).filter((s) => hoursUntil(date, s.end_time) > service.min_advance_hours);
 }
 /** What the customer may still do themselves, using the same rules that cancelling and rescheduling enforce. */
 export function customerOptions(b: Row, s: Row) {
@@ -85,11 +133,12 @@ export function customerOptions(b: Row, s: Row) {
     can_reschedule: waiting && s.reschedule_allowed && b.reschedule_count < s.max_reschedules && left >= s.reschedule_window_hours,
   };
 }
-async function checkTime(service: Row, date: string, start: string, actor: Actor, db: Db) {
+async function checkTime(list: Row[], date: string, start: string, actor: Actor, db: Db) {
   if (hoursUntil(date, start) < 0) throw invalid('scheduledDate', 'Choose a time in the future');
   if (actor.type === 'admin') return; // staff may agree a time outside the published slots by phone
+  const service = together(list);
   if (hoursUntil(date, start) < service.min_advance_hours) throw invalid('startTime', `Book at least ${service.min_advance_hours} hours ahead`);
-  if (!(await openSlots(service, date, db)).some((s) => start >= s.start_time && start < s.end_time)) throw invalid('startTime', 'This service is not available at that time');
+  if (!(await openSlots(list, date, db)).some((s) => start >= s.start_time && start < s.end_time)) throw invalid('startTime', list.length > 1 ? 'We cannot bring all of this at that time' : 'This service is not available at that time');
 }
 /** Another job of theirs at that time. `way` also leaves them the time to get from one to the other. */
 async function busy(db: Db, providerId: string, date: string, start: string, end: string, ignore: string, way: boolean) {
@@ -97,41 +146,40 @@ async function busy(db: Db, providerId: string, date: string, start: string, end
 }
 
 /* ---------- actions ---------- */
-export interface NewBooking { customerId: string; serviceId: string; scheduledDate: string; startTime: string; hours?: number | null; quantity?: number | null; answers?: z.infer<typeof answers>; contactName?: string | null; contactPhone?: string | null; locationId?: string | null; address?: string; customerNotes?: string; couponCode?: string | null; price?: number | null; latitude?: number | null; longitude?: number | null; /** Online payment is on, so the service's advance is asked first. */ askAdvance?: boolean }
+export interface NewBooking extends Wanted { customerId: string; scheduledDate: string; startTime: string; contactName?: string | null; contactPhone?: string | null; locationId?: string | null; address?: string; customerNotes?: string; couponCode?: string | null; price?: number | null; latitude?: number | null; longitude?: number | null; /** Online payment is on, so the service's advance is asked first. */ askAdvance?: boolean }
 /** The same visit asked for twice, by a double tap or a slow connection. Requests of one customer wait for each other here. */
 export async function sameBooking(db: Db, n: NewBooking) {
   await db.query('SELECT 1 FROM customers WHERE id = $1 FOR UPDATE', [n.customerId]);
-  return one(`SELECT * FROM bookings WHERE customer_id = $1 AND service_id = $2 AND scheduled_date = $3 AND start_time = $4 AND location_id IS NOT DISTINCT FROM $5::uuid AND lower(address) = lower($6) AND quantity IS NOT DISTINCT FROM $7 AND status NOT IN ('completed','cancelled','rejected') LIMIT 1`, [n.customerId, n.serviceId, n.scheduledDate, n.startTime, n.locationId ?? null, n.address ?? '', n.quantity ?? null], db);
+  const want = n.items ?? (n.quantity == null ? [] : [{ serviceId: n.serviceId!, quantity: n.quantity }]);
+  return one(`SELECT * FROM bookings WHERE customer_id = $1 AND service_id = $2 AND scheduled_date = $3 AND start_time = $4 AND location_id IS NOT DISTINCT FROM $5::uuid AND lower(address) = lower($6) AND (SELECT coalesce(jsonb_object_agg(i.service_id, i.quantity), '{}') FROM booking_items i WHERE i.booking_id = bookings.id) = $7::jsonb AND status NOT IN ('completed','cancelled','rejected') LIMIT 1`, [n.customerId, n.items?.[0]?.serviceId ?? n.serviceId, n.scheduledDate, n.startTime, n.locationId ?? null, n.address ?? '', JSON.stringify(Object.fromEntries(want.map((x) => [x.serviceId, x.quantity])))], db);
 }
 export async function createBooking(db: Db, n: NewBooking, actor: Actor) {
-  const s = await one(`SELECT s.*, to_jsonb(p) pricing, category_fields(s.category_id) fields, category_live(s.category_id) open, ${nameOf('category', 'g.id')} group_name, ${nameOf('service', 's.id')} AS name FROM services s JOIN service_categories g ON g.id = category_root(s.category_id) LEFT JOIN pricing_configurations p ON p.service_id = s.id WHERE s.id = $1 AND s.deleted_at IS NULL AND s.status = 'published'`, [n.serviceId], db);
-  if (!s) throw invalid('serviceId', 'This service is not available for booking');
-  if (!s.open) throw invalid('serviceId', `${s.group_name} is switched off for now, so it cannot be booked`);
-  if (actor.type === 'customer' && !s.online_booking) throw invalid('serviceId', 'This service cannot be booked online. Please contact us');
+  const list = await linesOf(db, n, actor.type === 'customer'), s = together(list.map((x) => x.s)), many = list.length > 1, first = list[0]!;
+  if (actor.type === 'customer') for (const x of list) about(many, x.serviceId, () => { if (!x.s.online_booking) throw invalid('serviceId', 'This service cannot be booked online. Please contact us'); });
   const c = await one('SELECT * FROM customers WHERE id = $1', [n.customerId], db);
   if (!c) throw invalid('customerId', 'Choose a customer');
   if (c.status !== 'active') throw invalid('customerId', 'This customer account is not active');
-  await checkTime(s, n.scheduledDate, n.startTime, actor, db);
+  await checkTime(list.map((x) => x.s), n.scheduledDate, n.startTime, actor, db);
   if (s.service_type === 'home') {
     if (!n.locationId) throw invalid('locationId', 'Choose the service location');
     if (!n.address) throw invalid('address', 'Enter the address for the visit');
   }
   if (n.locationId) {
-    const l = await one(`SELECT NOT EXISTS (SELECT 1 FROM locations up WHERE up.id = ANY(l.path) AND NOT up.is_active) live, offered_at($3, $2, l.path) covered FROM locations l WHERE l.id = $1`, [n.locationId, s.all_locations, s.id], db);
+    const l = await one(`SELECT NOT EXISTS (SELECT 1 FROM locations up WHERE up.id = ANY(l.path) AND NOT up.is_active) live, (SELECT x.id FROM services x WHERE x.id = ANY($2) AND NOT offered_at(x.id, x.all_locations, l.path) LIMIT 1) missing FROM locations l WHERE l.id = $1`, [n.locationId, list.map((x) => x.serviceId)], db);
     if (!l?.live) throw invalid('locationId', 'Homiwell does not operate in this location yet');
-    if (!l.covered) throw invalid('locationId', 'This service is not offered in this location');
+    if (l.missing) throw invalid(many ? `items.${l.missing}` : 'locationId', 'This service is not offered in this location');
   }
-  const quantity = checkQuantity(s.pricing, n.quantity), details = checkAnswers(s.fields, n.answers ?? [], actor.type === 'customer');
-  const price = actor.type === 'admin' && n.price != null ? n.price : quote(s.pricing, n.hours, quantity);
-  const offer = await findDiscount(db, s.id, c.id, price, n.couponCode);
+  const price = actor.type === 'admin' && n.price != null ? n.price : priceOf(list);
+  const offer = await findDiscount(db, many ? list : [{ serviceId: first.serviceId, price }], c.id, n.couponCode);
   const advance = n.askAdvance ? advanceFor(s, price == null ? null : price - (offer?.discount ?? 0)) : 0;
   const status: BookingStatus = actor.type === 'admin' || (s.confirmation_type === 'instant' && !advance) ? 'confirmed' : 'requested';
   const b = await insert('bookings', {
-    customerId: c.id, serviceId: s.id, source: actor.type === 'admin' ? 'admin' : 'app', scheduledDate: n.scheduledDate, startTime: n.startTime, endTime: endTime(n.startTime, s, n.hours), hours: n.hours ?? null, quantity, unit: quantity == null ? null : s.pricing.unit, details: JSON.stringify(details), contactName: n.contactPhone ? n.contactName ?? null : null, contactPhone: n.contactName ? n.contactPhone ?? null : null,
-    locationId: n.locationId ?? null, address: n.address ?? '', latitude: n.latitude ?? null, longitude: n.longitude ?? null, customerNotes: n.customerNotes ?? '', price, discount: offer?.discount ?? 0, promotionId: offer?.promotionId ?? null, couponId: offer?.couponId ?? null, status, advance, advanceWaiting: advance > 0, rings: !advance, commissionType: s.commission_type, commissionValue: s.commission_value,
+    customerId: c.id, serviceId: first.serviceId, more: list.length - 1, source: actor.type === 'admin' ? 'admin' : 'app', scheduledDate: n.scheduledDate, startTime: n.startTime, endTime: endTime(n.startTime, s, n.hours), hours: n.hours ?? null, quantity: many ? null : first.quantity, unit: many || first.quantity == null ? null : first.s.pricing.unit, details: JSON.stringify(many ? [] : first.details), contactName: n.contactPhone ? n.contactName ?? null : null, contactPhone: n.contactName ? n.contactPhone ?? null : null,
+    locationId: n.locationId ?? null, address: n.address ?? '', latitude: n.latitude ?? null, longitude: n.longitude ?? null, customerNotes: n.customerNotes ?? '', price, discount: offer?.discount ?? 0, promotionId: offer?.promotionId ?? null, couponId: offer?.couponId ?? null, status, advance, advanceWaiting: advance > 0, rings: !advance, ...commissionOf(list),
   }, db);
+  for (const [i, x] of list.entries()) if (x.quantity != null) await insert('booking_items', { bookingId: b.id, position: i + 1, serviceId: x.serviceId, quantity: x.quantity, unit: x.s.pricing.unit, price: many ? x.price : price, details: JSON.stringify(x.details) }, db);
   await history(db, b.id, actor, 'created', null, status, offer?.discount ? `${offer.name}: ₹${offer.discount} off` : '');
-  if (!advance) await notifyTeam('bookings.manage', { type: 'booking', title: `New booking ${b.code}`, body: `${c.full_name} booked ${s.name}`, link: `/bookings/${b.id}` }, db, actor.type === 'admin' ? actor.id! : undefined);
+  if (!advance) await notifyTeam('bookings.manage', { type: 'booking', title: `New booking ${b.code}`, body: `${c.full_name} booked ${first.s.name}${many ? ` +${list.length - 1}` : ''}`, link: `/bookings/${b.id}` }, db, actor.type === 'admin' ? actor.id! : undefined);
   return b;
 }
 
@@ -174,7 +222,7 @@ async function askRefund(db: Db, b: Row, fee: number) {
 }
 async function cancelBooking(db: Db, b: Row, actor: Actor, reason: string) {
   if (!reason) throw invalid('note', 'Give a reason for cancelling');
-  const s = (await one('SELECT * FROM services WHERE id = $1', [b.service_id], db))!;
+  const s = together(await servicesOf(b.id, db));
   let fee = 0;
   if (actor.type === 'customer') {
     if (b.status === 'in_progress') throw conflict('Work has started, so this booking can no longer be cancelled in the app');
@@ -193,24 +241,24 @@ async function cancelBooking(db: Db, b: Row, actor: Actor, reason: string) {
 /** Providers who could take a booking, nearest first, with the reasons any of them cannot. Where they are now matters only for a visit in the next hours; for later ones their home does. */
 export async function candidates(db: Db, b: Row, providerId?: string) {
   const list = await rows(`SELECT p.id, p.full_name, p.phone, p.photo_url, p.status, p.rating_avg, p.rating_count, p.experience_years,
-      ps.status = 'approved' AS offers,
-      s.min_provider_rating IS NULL OR p.rating_count = 0 OR p.rating_avg >= s.min_provider_rating AS rated,
+      (SELECT count(*) FROM provider_services ps WHERE ps.provider_id = p.id AND ps.status = 'approved' AND ps.service_id = ANY(need.ids)) = cardinality(need.ids) AS offers,
+      p.rating_count = 0 OR NOT EXISTS (SELECT 1 FROM services s WHERE s.id = ANY(need.ids) AND s.min_provider_rating > p.rating_avg) AS rated,
       l.id IS NULL OR p.location_id = ANY(l.path) OR EXISTS (SELECT 1 FROM provider_areas pa WHERE pa.provider_id = p.id AND pa.location_id = ANY(l.path)) AS covers,
       NOT EXISTS (SELECT 1 FROM provider_availability a WHERE a.provider_id = p.id) OR EXISTS (SELECT 1 FROM provider_availability a WHERE a.provider_id = p.id AND a.weekday = $2 AND $3::time >= a.start_time AND $3::time < a.end_time) AS works,
       NOT EXISTS (SELECT 1 FROM bookings o WHERE o.provider_id = p.id AND o.scheduled_date = $4 AND o.status IN ('provider_assigned','in_progress') AND o.start_time < $5 AND o.end_time > $3 AND o.id <> $1) AS free,
       NOT EXISTS (SELECT 1 FROM bookings o WHERE o.provider_id = p.id AND o.scheduled_date = $4 AND o.status IN ('provider_assigned','in_progress') AND o.id <> $1 AND too_close(o.start_time, o.end_time, $3, $5, travel_minutes(o.id, $1))) AS reaches, p.travel_km,
       (SELECT count(*) FROM bookings o WHERE o.provider_id = p.id AND o.status = 'completed') completed, p.user_id,
       round(km_between(here.lat, here.lng, spot.lat, spot.lng)::numeric, 1) distance_km
-    FROM bookings b JOIN services s ON s.id = b.service_id LEFT JOIN locations l ON l.id = b.location_id CROSS JOIN providers p LEFT JOIN provider_services ps ON ps.provider_id = p.id AND ps.service_id = b.service_id LEFT JOIN locations hl ON hl.id = p.location_id
+    FROM bookings b CROSS JOIN LATERAL (SELECT booking_services(b.id) ids) need LEFT JOIN locations l ON l.id = b.location_id CROSS JOIN providers p LEFT JOIN locations hl ON hl.id = p.location_id
       -- where the work is, and where the provider is
       CROSS JOIN LATERAL (SELECT coalesce(b.latitude, l.latitude)::float8 lat, coalesce(b.longitude, l.longitude)::float8 lng) spot
       CROSS JOIN LATERAL (SELECT p.latitude IS NOT NULL AND p.located_at > now() - interval '12 hours' AND (hl.latitude IS NULL OR hl.longitude IS NULL OR b.scheduled_date + b.start_time < localtimestamp + interval '12 hours') seen) n
       CROSS JOIN LATERAL (SELECT (CASE WHEN n.seen THEN p.latitude ELSE hl.latitude END)::float8 lat, (CASE WHEN n.seen THEN p.longitude ELSE hl.longitude END)::float8 lng) here
-    WHERE b.id = $1 AND p.status IN ('approved','active') AND ($6::uuid IS NULL AND ps.provider_id IS NOT NULL OR p.id = $6)
+    WHERE b.id = $1 AND p.status IN ('approved','active') AND ($6::uuid IS NULL AND EXISTS (SELECT 1 FROM provider_services ps WHERE ps.provider_id = p.id AND ps.service_id = ANY(need.ids)) OR p.id = $6)
     ORDER BY distance_km NULLS LAST, p.rating_avg DESC, p.full_name`, [b.id, weekday(b.scheduled_date), b.start_time, b.scheduled_date, b.end_time, providerId ?? null], db);
   return list.map(({ offers, rated, covers, works, free, reaches, ...p }) => ({
     ...p,
-    blockers: [!offers && 'Not approved for this service', !free && 'Already booked at this time'].filter(Boolean) as string[],
+    blockers: [!offers && (b.more > 0 ? 'Does not sell everything in this order' : 'Not approved for this service'), !free && 'Already booked at this time'].filter(Boolean) as string[],
     // The distance decides. Their chosen areas count only where the map position of the work or of the provider is not known.
     warnings: [p.distance_km != null ? p.distance_km > p.travel_km && TOO_FAR : !covers && 'Outside their service area', free && !reaches && NO_TIME, !works && 'Outside their working hours', !rated && 'Below the minimum rating'].filter(Boolean) as string[],
   } as Row & { blockers: string[]; warnings: string[] })).sort((a, b2) => a.blockers.length - b2.blockers.length || a.warnings.length - b2.warnings.length);
@@ -241,13 +289,13 @@ export async function rescheduleBooking(db: Db, id: string, date: string, start:
   const b = await lock(db, id);
   if (!['requested', 'pending_confirmation', 'confirmed', 'provider_assigned'].includes(b.status)) throw conflict(`A booking that is ${label(b.status)} cannot be rescheduled`);
   if (b.scheduled_date === date && b.start_time === start) throw invalid('startTime', 'Choose a different date or time');
-  const s = (await one('SELECT * FROM services WHERE id = $1', [b.service_id], db))!;
+  const list = await servicesOf(id, db), s = together(list);
   if (actor.type === 'customer') {
     if (!s.reschedule_allowed) throw conflict('This service cannot be rescheduled in the app. Please contact support');
     if (b.reschedule_count >= s.max_reschedules) throw conflict('This booking has already been rescheduled the maximum number of times');
     if (hoursUntil(b.scheduled_date, b.start_time) < s.reschedule_window_hours) throw conflict(`Reschedule at least ${s.reschedule_window_hours} hours before the visit`);
   }
-  await checkTime(s, date, start, actor, db);
+  await checkTime(list, date, start, actor, db);
   const end = endTime(start, s, b.hours);
   if (b.provider_id) {
     await db.query('SELECT 1 FROM providers WHERE id = $1 FOR UPDATE', [b.provider_id]);
@@ -268,8 +316,8 @@ export async function setPrice(db: Db, id: string, price: number, actor: Actor, 
   if (['completed', 'cancelled', 'rejected'].includes(b.status)) throw conflict('The price of a closed booking cannot be changed');
   let discount = 0;
   if (b.promotion_id) { // keep the offer the customer booked with, recalculated on the new price
-    const p = await one('SELECT * FROM promotions WHERE id = $1', [b.promotion_id], db);
-    if (p && price >= p.min_order) discount = amountOff(p, price);
+    const p = await one(`SELECT p.*, coalesce((SELECT sum(n.share) FROM booking_lines n WHERE n.booking_id = $2 AND (p.all_services OR EXISTS (SELECT 1 FROM promotion_services ps WHERE ps.promotion_id = p.id AND ps.service_id = n.service_id))), 0) part FROM promotions p WHERE p.id = $1`, [b.promotion_id, id], db), base = p && cents(price * (b.more > 0 ? Number(p.part) : 1));
+    if (p && base! >= p.min_order) discount = amountOff(p, base!);
   }
   await update('bookings', id, { price, discount }, db);
   await history(db, id, actor, 'price_updated', b.status, b.status, `${b.price == null ? 'Quoted' : `₹${b.price} →`} ₹${price}${note ? `. ${note}` : ''}`);
@@ -352,8 +400,8 @@ export async function recordPayment(db: Db, id: string, p: { kind: 'payment' | '
 }
 /** From here on it is a real booking: the office sees it and the phones of nearby providers start to ring. */
 async function advancePaid(db: Db, b: Row) {
-  const x = (await one(`SELECT s.confirmation_type, c.full_name, ${nameOf('service', 's.id')} AS name FROM services s, customers c WHERE s.id = $1 AND c.id = $2`, [b.service_id, b.customer_id], db))!;
-  const now = b.status === 'requested' && x.confirmation_type === 'instant';
+  const x = (await one(`SELECT c.full_name, ${jobNameOf()} AS name FROM bookings b JOIN customers c ON c.id = b.customer_id WHERE b.id = $1`, [b.id], db))!;
+  const now = b.status === 'requested' && together(await servicesOf(b.id, db)).confirmation_type === 'instant';
   await update('bookings', b.id, { advanceWaiting: false, rings: true, ringNextAt: new Date(), status: now ? 'confirmed' : undefined }, db);
   if (now) await history(db, b.id, { id: null, name: 'Homiwell', type: 'system' }, 'status_changed', b.status, 'confirmed', 'Advance paid');
   await notifyTeam('bookings.manage', { type: 'booking', title: `New booking ${b.code}`, body: `${x.full_name} booked ${x.name}`, link: `/bookings/${b.id}` }, db);

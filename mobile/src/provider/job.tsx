@@ -13,6 +13,7 @@ import { Check, CircleCheck, MapPin, Phone, SearchX } from '../ui/icons';
 import { Avatar, Button, Card, Confirm, Empty, Failed, H, Head, IconButton, Info, Input, Line, Loading, Notice, Pill, Screen, Sheet, Stars, Status, T } from '../ui/kit';
 import { C, R, row } from '../ui/theme';
 import { JobStatus, useProvider } from './bits';
+import { Items } from '../shared/items';
 import { Report } from './report';
 
 export function JobPage() {
@@ -29,7 +30,8 @@ export function JobPage() {
     {open && <Steps j={j} />}
     {j.review && <Card style={{ gap: 8 }}><H>{t('The customer rated you')}</H><Stars value={j.review.rating} size={20} />{!!j.review.comment && <T>{j.review.comment}</T>}</Card>}
     {open && j.price == null && <Notice tone="amber">{t('Our office must set the final price before the customer can pay. Send them a message below.')}</Notice>}
-    {(!!j.quantity || !!j.details?.length) && <Card style={{ gap: 2 }}><H>{t(j.quantity ? 'What to bring' : 'What the customer chose')}</H>{!!j.quantity && <Info name={j.serviceName} strong>{qty(j.quantity, j.unit, t)}</Info>}{j.details?.map((d) => <Info key={d.label} name={d.label}>{d.value}</Info>)}</Card>}
+    <Items list={j.items} title="What to bring" />
+    {!j.items?.length && (!!j.quantity || !!j.details?.length) && <Card style={{ gap: 2 }}><H>{t(j.quantity ? 'What to bring' : 'What the customer chose')}</H>{!!j.quantity && <Info name={j.serviceName} strong>{qty(j.quantity, j.unit, t)}</Info>}{j.details?.map((d) => <Info key={d.label} name={d.label}>{d.value}</Info>)}</Card>}
     <Card><View style={[row, { gap: 16 }]}><Avatar name={j.customer.name} /><View style={{ flex: 1 }}><T s="lead" w="semi">{j.customer.name}</T><T s="small" color={C.soft}>{where || t('Customer')}</T>{!!j.customer.bookedBy && <T s="small" w="semi" color={C.bronze}>{t('Booked and paid by {name}', { name: j.customer.bookedBy })}</T>}</View>{open && j.customer.phone && <IconButton icon={Phone} bg={C.navy} color={C.white} label={`${t('Call')} ${j.customer.name}`} onPress={() => void Linking.openURL(`tel:+91${j.customer.phone}`)} />}</View>
       {open ? (!!j.address || j.latitude != null) && <Button small kind="line" icon={MapPin} style={{ marginTop: 14 }} onPress={() => void Linking.openURL(mapOf(j, where))}>{t('Open in Maps')}</Button> : <T s="small" color={C.faint} style={{ marginTop: 10 }}>{t('The address and phone number are hidden once a job is over.')}</T>}
       {!!j.customerNotes && <><Line /><T s="small" color={C.faint}>{t('What the customer told us')}</T><T style={{ marginTop: 3 }}>{j.customerNotes}</T></>}{!!j.cancelReason && <><Line /><T s="small" color={C.faint}>{t('Why it was cancelled')}</T><T style={{ marginTop: 3 }}>{j.cancelReason}</T></>}</Card>

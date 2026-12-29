@@ -2048,5 +2048,22 @@
  "You pay the remaining {amount} when it comes.": "You pay the remaining {amount} when it comes.",
  "For everything in it": "For everything in it",
  "Only for {name}": "Only for {name}",
- "What is it asked for?": "What is it asked for?"
+ "What is it asked for?": "What is it asked for?",
+ "Add to basket": "Add to basket",
+ "{n} item": "{n} item",
+ "{n} items": "{n} items",
+ "See basket": "See basket",
+ "Your basket": "Your basket",
+ "Your basket is empty": "Your basket is empty",
+ "See what we have": "See what we have",
+ "Add what you need, and we bring all of it together.": "Add what you need, and we bring all of it together.",
+ "Sign in to place your order. Your basket stays as it is.": "Sign in to place your order. Your basket stays as it is.",
+ "What we bring": "What we bring",
+ "Add more": "Add more",
+ "Order again": "Order again",
+ "Up to 30 things fit in one order": "Up to 30 things fit in one order",
+ "Something is in the basket twice": "Something is in the basket twice",
+ "Things from different groups need their own orders": "Things from different groups need their own orders",
+ "We cannot bring all of this at that time": "We cannot bring all of this at that time",
+ "This has to be booked by itself": "This has to be booked by itself"
 }

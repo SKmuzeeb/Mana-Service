@@ -4,7 +4,7 @@ import { conflict, notFound } from '../errors.ts';
 import { csvList, limit, listQuery, orderBy, Page, route, text, uuid } from '../http.ts';
 import { audit, notifyProfile } from '../lib/activity.ts';
 import { sendCsv } from '../lib/csv.ts';
-import { nameOf, requestLanguage, tr } from '../lib/i18n.ts';
+import { jobName, jobNameOf, nameOf, requestLanguage, tr } from '../lib/i18n.ts';
 import { getSettings } from '../lib/settings.ts';
 import { askWithdrawal, balanceOf, closeWithdrawal } from '../lib/wallet.ts';
 
@@ -25,7 +25,7 @@ route('get', '/provider/wallet', { tag: p, summary: 'Own balance, earnings, our 
   return { ...sums, ...money, coming: coming!.n, withdrawn: last!.n, waiting: waiting ?? null, bank: bank ?? null, min_withdrawal: minWithdrawal };
 });
 route('get', '/provider/wallet/entries', { tag: p, summary: 'Every amount in and out of the own wallet, newest first', auth: 'provider', query: listQuery.extend({ lang: z.string().optional() }) }, async ({ user, query: q, req }) => {
-  const [data, total] = await Promise.all([rows(`${lines(tr('service', 'name', 'b.service_id', '$2'))} WHERE e.provider_id = $1 ORDER BY e.id DESC ${limit(q)}`, [user.profileId, await requestLanguage(req)]), one('SELECT count(*) n FROM wallet_entries WHERE provider_id = $1', [user.profileId])]);
+  const [data, total] = await Promise.all([rows(`${lines(jobName('$2'))} WHERE e.provider_id = $1 ORDER BY e.id DESC ${limit(q)}`, [user.profileId, await requestLanguage(req)]), one('SELECT count(*) n FROM wallet_entries WHERE provider_id = $1', [user.profileId])]);
   return new Page(data, q, total!.n);
 });
 route('get', '/provider/services/split', { tag: p, summary: 'What the provider receives and what Homiwell keeps, for each own service', auth: 'provider' }, async ({ user, req }) => rows(`SELECT s.id, ${tr('service', 'name', 's.id', '$2')} AS name, s.commission_type, s.commission_value, c.model, c.amount FROM provider_services ps JOIN services s ON s.id = ps.service_id AND s.deleted_at IS NULL LEFT JOIN pricing_configurations c ON c.service_id = s.id WHERE ps.provider_id = $1 ORDER BY name`, [user.profileId, await requestLanguage(req)]));
@@ -64,7 +64,7 @@ route('get', '/admin/wallets', { tag, summary: 'Providers with their balance', a
 route('get', '/admin/wallets/:id', { tag, summary: 'One provider\'s balance and last 200 lines', auth: 'admin', perm: see }, async ({ params }) => {
   const x = await one(`SELECT p.id, p.full_name, d.bank_name, d.ifsc, d.account_holder, d.account_last4, d.upi_encrypted IS NOT NULL has_upi FROM providers p LEFT JOIN provider_payment_details d ON d.provider_id = p.id WHERE p.id = $1`, [params.id]);
   if (!x) throw notFound('Provider');
-  const [balance, entries] = await Promise.all([tx((db) => balanceOf(db, params.id!)), rows(`${lines(nameOf('service', 'b.service_id'))} WHERE e.provider_id = $1 ORDER BY e.id DESC LIMIT 200`, [params.id])]);
+  const [balance, entries] = await Promise.all([tx((db) => balanceOf(db, params.id!)), rows(`${lines(jobNameOf())} WHERE e.provider_id = $1 ORDER BY e.id DESC LIMIT 200`, [params.id])]);
   return { ...x, balance, entries };
 });
 route('post', '/admin/wallets/:id/adjust', { tag, summary: 'Add or take away money with a reason, for example a bonus or cash handed in', auth: 'admin', perm: 'wallet.manage', body: z.object({ amount: z.number('Enter an amount').min(-1_000_000).max(1_000_000).multipleOf(0.01, 'Use at most two decimals').refine((n) => n !== 0, 'Enter an amount'), note: text(200, 'Reason') }) }, ({ params, body: b, user }) => tx(async (db) => {

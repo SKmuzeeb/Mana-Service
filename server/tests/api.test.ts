@@ -925,13 +925,47 @@ describe('group services', () => {
     ok(await manager.put(`/admin/categories/${milk.id}`, { translations: { en: { name: 'Milk and meat' }, te: { name: 'పాలు' } } })); expect((await one('SELECT kind, units FROM service_categories WHERE id = $1', [milk.id]))).toEqual({ kind: 'goods', units: ['litre', 'kg'] });
     ok(await manager.put(`/admin/categories/${milk.id}`, { fields: [], translations: { en: { name: 'Milk and meat' }, te: { name: 'పాలు' } } })); expect(ok(await buyer.get(`/customer/bookings/${id}`)).details).toHaveLength(2);
   });
+  it('takes several things in one order, with one visit and one bill', async () => {
+    const add = async (name: string, over: object = {}, price = 100) => ok(await manager.post('/admin/services', service(dairy.id, { allLocations: true, availability: whole, pricing: { model: 'unit', amount: price, unit: 'kg', step: 0.5, maxQuantity: 5 }, translations: { en: { name, shortDescription: name, description: name } }, ...over })), 201);
+    const curd = await add('Curd', { availability: whole.map((d) => ({ ...d, startTime: '06:00', endTime: '12:00' })) }), ghee = await add('Ghee', { availability: whole.map((d) => ({ ...d, startTime: '09:00', endTime: '20:00' })), minAdvanceHours: 5 }, 600);
+    await one(`UPDATE services SET commission_type = 'percent', commission_value = CASE id WHEN $1 THEN 10 ELSE 20 END WHERE id IN ($1, $2, $3) RETURNING 1`, [ghee.id, curd.id, cow.id]);
+    const items = [{ serviceId: cow.id, quantity: 2 }, { serviceId: curd.id, quantity: 0.5 }, { serviceId: ghee.id, quantity: 1 }];
+    // The strictest rules and the hours that all of them share.
+    const basket = ok(await buyer.get(`/public/basket?slugs=${cow.slug},${curd.slug},${ghee.slug},nothing-like-this&lang=en`));
+    expect(basket.items.map((x: any) => [x.name, x.groupId, x.kind])).toEqual([['Cow milk', milk.id, 'goods'], ['Curd', milk.id, 'goods'], ['Ghee', milk.id, 'goods']]); expect(basket.rules.minAdvanceHours).toBe(5); expect(basket.availability[0]).toEqual({ weekday: 0, startTime: '09:00', endTime: '12:00' });
+    expect(ok(await buyer.get(`/public/services/${cow.slug},${curd.slug},${ghee.slug}/slots?date=${day(3)}`))).toEqual([{ startTime: '09:00', endTime: '12:00' }]); expect((await buyer.get(`/public/services/${cow.slug},nope/slots?date=${day(3)}`)).status).toBe(404);
+    expect(ok(await buyer.post('/customer/quote', { items }))).toMatchObject({ price: 778, total: 778, items: [{ price: 128 }, { price: 50 }, { price: 600 }] });
+    const order = (over: object = {}) => buyer.post('/customer/bookings', { items, scheduledDate: day(3), startTime: '10:00', locationId: town.id, address: '1 Milk street', ...over });
+    // An error says which thing it is about.
+    expect((await order({ items: [items[0], { ...items[1], quantity: 9 }] })).body.error.fields).toHaveProperty([`items.${curd.id}`]); expect((await order({ items: [items[0], items[0]] })).body.error.fields).toHaveProperty('items'); expect((await order({ items: [] })).status).toBe(422);
+    expect((await order({ startTime: '08:00' })).body.error.fields).toHaveProperty('startTime');
+    const lamp = await add('Lamp', { categoryId: (await one("SELECT id FROM service_categories WHERE parent_id IS NULL AND id <> $1 LIMIT 1", [milk.id]))!.id }); expect((await order({ items: [items[0]!, { serviceId: lamp.id, quantity: 1 }] })).body.error.fields).toHaveProperty('items');
+    // An offer counts only for the things it is about.
+    const offer = ok(await root.post('/admin/promotions', { name: 'Ghee days', type: 'service_offer', discountType: 'percent', discountValue: 10, startsAt: day(-1), endsAt: day(5), allServices: false, serviceIds: [ghee.id] }), 201);
+    expect(ok(await buyer.post('/customer/quote', { items })).discount).toBe(60); expect(ok(await buyer.post('/customer/quote', { items: items.slice(0, 2) })).discount).toBe(0);
+    const id = ok(await order(), 201).id; expect(ok(await order(), 201).id).toBe(id); // tapped twice
+    expect(ok(await buyer.get(`/customer/bookings/${id}`))).toMatchObject({ serviceName: 'Cow milk +2', quantity: null, price: 778, total: 718, items: [{ name: 'Cow milk', quantity: 2, unit: 'litre', price: 128, slug: cow.slug, groupId: milk.id }, { name: 'Curd', quantity: 0.5 }, { name: 'Ghee' }] });
+    expect(Number((await one('SELECT commission_value v FROM bookings WHERE id = $1', [id]))!.v)).toBe(12.29); // 20% of 178 and 10% of 600
+    ok(await root.post(`/admin/bookings/${id}/price`, { price: 1556 })); expect(ok(await root.get(`/admin/bookings/${id}`))).toMatchObject({ discount: 120, items: [{ name: 'Cow milk' }, {}, {}] }); ok(await root.post(`/admin/bookings/${id}/price`, { price: 778 }));
+    // Only someone who sells all of it can bring it.
+    expect((await root.post(`/admin/bookings/${id}/assign`, { providerId: sellerId, override: true })).body.error.message).toContain('Does not sell everything');
+    ok(await root.put(`/admin/providers/${sellerId}/services`, { serviceIds: [cow.id, curd.id, ghee.id] })); ok(await root.post(`/admin/bookings/${id}/assign`, { providerId: sellerId, override: true }));
+    expect(ok(await seller.get(`/provider/bookings/${id}`))).toMatchObject({ serviceName: 'Cow milk +2', items: [{ name: 'Cow milk', quantity: 2 }, { name: 'Curd', unit: 'kg' }, { name: 'Ghee' }] });
+    expect(ok(await root.get(`/admin/bookings?serviceId=${ghee.id}`))).toMatchObject([{ id, serviceName: 'Cow milk +2' }]);
+    ok(await buyer.post(`/customer/bookings/${id}/reschedule`, { scheduledDate: day(4), startTime: '11:00' }), 204); expect((await buyer.post(`/customer/bookings/${id}/reschedule`, { scheduledDate: day(4), startTime: '13:00' })).status).toBe(422);
+    ok(await root.post(`/admin/bookings/${id}/status`, { status: 'in_progress' })); ok(await root.post(`/admin/bookings/${id}/payments`, { kind: 'payment', amount: 718, method: 'upi' }), 201); ok(await root.post(`/admin/bookings/${id}/status`, { status: 'completed' }));
+    const bill = ok(await buyer.get(`/public/bills/${(await one('SELECT token FROM bills WHERE booking_id = $1', [id]))!.token}`));
+    expect(bill).toMatchObject({ price: 778, discount: 60, service: 'Cow milk • 2 litre, Curd • 500 gram, Ghee • 1 kg', items: [{ name: 'Cow milk • 2 litre', price: 128 }, { name: 'Curd • 500 gram', price: 50 }, { name: 'Ghee • 1 kg', price: 600 }] });
+    ok(await root.get(`/admin/reports/services?from=${day(-5)}&to=${day(9)}`)); await one('DELETE FROM promotions WHERE id = $1 RETURNING 1', [offer.id]);
+    ok(await root.put(`/admin/providers/${sellerId}/services`, { serviceIds: [cow.id] }));
+  });
   it('hides everything in a group that is switched off, and tells its providers', async () => {
     const news = async () => (ok(await seller.get('/provider/notifications')) as any[]).map((n) => n.title), listed = async () => ok(await buyer.get('/public/services?pageSize=100')).some((s: any) => s.id === cow.id);
     expect(await listed()).toBe(true);
     ok(await manager.patch(`/admin/categories/${milk.id}/status`, { isActive: false })); ok(await manager.patch(`/admin/categories/${milk.id}/status`, { isActive: false }));
     expect(await listed()).toBe(false); expect(ok(await buyer.get('/public/categories')).some((c: any) => [milk.id, dairy.id].includes(c.id))).toBe(false);
     for (const p of [`/public/services/${cow.slug}`, `/public/services/${cow.slug}/slots?date=${day(2)}`]) expect((await buyer.get(p)).status).toBe(404);
-    expect((await buyer.post('/customer/quote', { serviceId: cow.id, quantity: 1 })).status).toBe(404); expect((await buy({ startTime: '12:00' })).body.error.message).toBe('Milk and meat is switched off for now, so it cannot be booked');
+    expect((await buyer.post('/customer/quote', { serviceId: cow.id, quantity: 1 })).status).toBe(422); expect((await buy({ startTime: '12:00' })).body.error.message).toBe('Milk and meat is switched off for now, so it cannot be booked');
     expect((await news()).filter((x) => x === 'Milk and meat is switched off for now')).toHaveLength(1);
     expect(ok(await seller.get('/provider/me')).services).toMatchObject([{ id: cow.id, on: false, group: 'Milk and meat' }]);
     ok(await seller.put('/provider/services', { serviceIds: [] })); expect(ok(await seller.get('/provider/me')).services).toHaveLength(1); // their list does not show it, so saving the list keeps it

@@ -2,10 +2,10 @@
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import { config } from '../config.ts';
-import { insert, one, rows, Where } from '../db.ts';
+import { insert, one, rows, Where, type Row } from '../db.ts';
 import { conflict, notFound } from '../errors.ts';
 import { csvList, flag, isoDate, limit, listQuery, orderBy, Page, phone, route, text, uuid } from '../http.ts';
-import { openSlots } from '../lib/booking.ts';
+import { openSlots, shared, together } from '../lib/booking.ts';
 import { siteUrls } from '../lib/addresses.ts';
 import { fieldsIn } from '../lib/groups.ts';
 import { requestLanguage, tr } from '../lib/i18n.ts';
@@ -18,7 +18,7 @@ const tag = 'Public catalogue';
 /** A category is visible only while it and all of its parents are active. */
 const liveCategories = `live AS (SELECT id, parent_id FROM service_categories WHERE parent_id IS NULL AND is_active UNION ALL SELECT c.id, c.parent_id FROM service_categories c JOIN live ON c.parent_id = live.id WHERE c.is_active)`;
 const card = (lang: string) => `s.id, s.slug, ${tr('service', 'name', 's.id', lang)} AS name, ${tr('service', 'short_description', 's.id', lang)} short_description, s.category_id, ${tr('category', 'name', 's.category_id', lang)} category_name, c.icon category_icon,
-  s.service_type, s.offering_type, s.duration_minutes, s.thumbnail_url, s.online_booking, s.is_featured, s.is_popular, s.rating_avg, s.rating_count, jsonb_build_object('model', p.model, 'amount', p.amount, 'max_amount', p.max_amount, 'minimum_hours', p.minimum_hours, 'currency', p.currency, 'unit', p.unit, 'step', p.step, 'min_quantity', p.min_quantity, 'max_quantity', p.max_quantity) pricing`;
+  s.service_type, s.offering_type, s.duration_minutes, s.thumbnail_url, category_root(s.category_id) group_id, s.online_booking, s.is_featured, s.is_popular, s.rating_avg, s.rating_count, jsonb_build_object('model', p.model, 'amount', p.amount, 'max_amount', p.max_amount, 'minimum_hours', p.minimum_hours, 'currency', p.currency, 'unit', p.unit, 'step', p.step, 'min_quantity', p.min_quantity, 'max_quantity', p.max_quantity) pricing`;
 const from = `FROM services s JOIN live ON live.id = s.category_id JOIN service_categories c ON c.id = s.category_id LEFT JOIN pricing_configurations p ON p.service_id = s.id`;
 const published = `s.status = 'published' AND s.deleted_at IS NULL`;
 
@@ -58,9 +58,17 @@ route('get', '/public/services/:slug', { tag, summary: 'One published service in
   return s;
 });
 route('get', '/public/services/:slug/slots', { tag, summary: 'Bookable time windows on a date', query: z.object({ date: isoDate }) }, async ({ params, query: q }) => {
-  const s = await one(`SELECT s.* FROM services s WHERE ${published} AND s.slug = $1 AND s.online_booking AND category_live(s.category_id)`, [params.slug]);
-  if (!s) throw notFound('Service');
-  return openSlots(s, q.date);
+  const slugs = [...new Set(params.slug!.split(','))].slice(0, 30), list = await rows(`SELECT s.* FROM services s WHERE ${published} AND s.slug = ANY($1) AND s.online_booking AND category_live(s.category_id)`, [slugs]); // several, separated by commas, for a basket
+  if (list.length < slugs.length) throw notFound('Service');
+  return openSlots(list, q.date);
+});
+route('get', '/public/basket', { tag, summary: 'What is in a basket, and the rules and hours that all of it shares', query: z.object({ slugs: z.string().max(4000), lang: z.string().optional() }) }, async ({ query: q, req }) => {
+  const slugs = [...new Set(q.slugs.split(',').filter(Boolean))].slice(0, 30);
+  const items = await rows(`WITH RECURSIVE ${liveCategories} SELECT ${card('$2')}, g.kind, ${fieldsIn('category_fields(s.category_id)', '$2')} fields ${from} JOIN service_categories g ON g.id = category_root(s.category_id) WHERE ${published} AND s.online_booking AND s.slug = ANY($1) ORDER BY array_position($1::text[], s.slug)`, [slugs, await requestLanguage(req)]);
+  if (!items.length) return { items };
+  const list = await rows('SELECT s.* FROM services s WHERE s.id = ANY($1)', [items.map((x) => x.id)]), s = together(list), hours = await rows('SELECT service_id, weekday, start_time, end_time FROM service_availability WHERE service_id = ANY($1) ORDER BY start_time', [items.map((x) => x.id)]) as (Row & { start_time: string; end_time: string })[];
+  return { items, service_type: s.service_type, confirmation_type: s.confirmation_type, required_customer_info: s.required_customer_info, rules: Object.fromEntries(['cancellation_allowed', 'cancellation_window_hours', 'cancellation_fee_percent', 'reschedule_allowed', 'reschedule_window_hours', 'max_reschedules', 'min_advance_hours', 'max_advance_days'].map((k) => [k, s[k]])),
+    availability: [0, 1, 2, 3, 4, 5, 6].flatMap((d) => shared(list.map((x) => hours.filter((h) => h.service_id === x.id && h.weekday === d))).map(({ start_time, end_time }) => ({ weekday: d, start_time, end_time }))) };
 });
 route('get', '/public/locations', { tag, summary: 'Places where Homiwell operates. Browse with parentId, or search by name or PIN code.', query: listQuery.extend({ parentId: uuid.optional(), type: csvList }) }, async ({ query: q }) => {
   const w = new Where().add(liveLocation('l')).search(q.search, 'l.name', 'l.pincode').when(q.parentId, 'l.parent_id = ?', q.parentId).when(q.type?.length, 'l.type = ANY(?)', q.type);

@@ -7,13 +7,15 @@ import { clock, dateTime, inr, phoneText, qty, weekdayDate } from '../lib/format
 import { useAction, useConfig, useGet } from '../lib/hooks';
 import { useT } from '../lib/i18n';
 import { origin } from '../lib/phone';
-import type { BookingDetail, Service } from '../lib/types';
+import type { BookingDetail, InBasket, Service } from '../lib/types';
 import { Messages } from '../shared/messages';
 import { useGo, type Pages } from '../shared/nav';
 import { BellRing, CircleCheck, CircleEmpty, PartyPopper, Phone, SearchX, type Icon } from '../ui/icons';
 import { Avatar, Button, Card, Confirm, Empty, Failed, H, Head, IconButton, Info, Input, Line, Loading, Notice, Pill, Screen, Sheet, Stars, Status, T } from '../ui/kit';
 import { CodeCard } from '../ui/code';
 import { C, R, row } from '../ui/theme';
+import { Items } from '../shared/items';
+import { basket } from './basket';
 import { Problem } from './tickets';
 import { When } from './when';
 
@@ -49,18 +51,24 @@ export function BookingPage() {
     {!ended && <Card style={{ gap: 8 }}><H>{t('Progress')}</H>{STEPS.map(([s, name], n) => { const done = n <= at && !b.advanceWaiting, I = done ? CircleCheck : CircleEmpty; return <View key={s} style={[row, { gap: 8 }]}><I size={20} color={done ? C.navy : C.soft} /><T s={done ? 'small' : 'body'} w={done ? 'semi' : 'regular'} color={done ? C.navy : C.soft} style={{ flex: 1 }}>{t(name)}</T>{done && !!when(s) && <T s="small" color={C.faint}>{dateTime(when(s))}</T>}</View>; })}</Card>}
     <Card style={{ gap: 2 }}><H>{t('Bill')}</H>{b.price == null ? <T color={C.soft}>{t('We send you a price after seeing the details.')}</T> : <>{b.discount > 0 && <><Info name={t('Price')}>{inr(b.price)}</Info><Info bronze name={t('Discount')}>{`−${inr(b.discount)}`}</Info></>}<Info name={t('Total')}>{inr(b.total)}</Info>{b.paid > 0 && <Info bronze name={t(left > 0 ? 'Advance paid' : 'Paid')}>{`−${inr(b.paid)}`}</Info>}{!ended && <><Line style={{ marginVertical: 4 }} /><Info name={t('Left to pay')} strong>{inr(Math.max(0, left))}</Info></>}</>}{!!b.bill && <View style={{ gap: 8, marginTop: 10 }}><T s="small" color={C.soft}>{t('Bill number: {number}', { number: b.bill.number })}</T><View style={{ flexDirection: 'row', gap: 8 }}><Button small style={{ flex: 1 }} onPress={() => void Linking.openURL(billUrl(b.bill!.token))}>{t('See your bill')}</Button><Button small kind="line" style={{ flex: 1 }} onPress={() => void Share.share({ message: `${t('Bill')} ${b.bill!.number}: ${billUrl(b.bill!.token)}` })}>{t('Share')}</Button></View></View>}</Card>
     {(b.canReschedule && b.service.published || b.canCancel) && <View style={{ flexDirection: 'row', gap: 8 }}>{b.canReschedule && b.service.published && <Button small kind="line" style={{ flex: 1 }} onPress={() => setAsk('move')}>{t('Change time')}</Button>}{b.canCancel && <Button small kind="bad" style={{ flex: 1 }} onPress={() => setAsk('cancel')}>{t('Cancel booking')}</Button>}</View>}
-    <Card style={{ gap: 2 }}><H>{t('Your visit')}</H><Info name={t('When')}>{`${weekdayDate(b.scheduledDate)}, ${clock(b.startTime)}`}</Info>{!!(b.address || b.place) && <Info name={t('Address')}>{[b.address, b.place].filter(Boolean).join(', ')}</Info>}{!!b.contactName && <Info name={t('Booked for')}>{`${b.contactName}, ${phoneText(b.contactPhone)}`}</Info>}{!!b.quantity && <Info name={t('Quantity')} strong>{qty(b.quantity, b.unit, t)}</Info>}{b.details?.map((d) => <Info key={d.label} name={d.label}>{d.value}</Info>)}{!!b.customerNotes && <Info name={t('Your notes')}>{b.customerNotes}</Info>}</Card>
+    <Card style={{ gap: 2 }}><H>{t('Your visit')}</H><Info name={t('When')}>{`${weekdayDate(b.scheduledDate)}, ${clock(b.startTime)}`}</Info>{!!(b.address || b.place) && <Info name={t('Address')}>{[b.address, b.place].filter(Boolean).join(', ')}</Info>}{!!b.contactName && <Info name={t('Booked for')}>{`${b.contactName}, ${phoneText(b.contactPhone)}`}</Info>}{!!b.quantity && !b.items?.length && <Info name={t('Quantity')} strong>{qty(b.quantity, b.unit, t)}</Info>}{!b.items?.length && b.details?.map((d) => <Info key={d.label} name={d.label}>{d.value}</Info>)}{!!b.customerNotes && <Info name={t('Your notes')}>{b.customerNotes}</Info>}</Card>
+    <Items list={b.items} title="What we bring" prices />
     <Messages id={b.id} list={b.messages} who={ended ? undefined : first} />
     {b.issues.length > 0 && <Card style={{ gap: 10 }}><H>{t('Reported problems')}</H>{b.issues.map((x) => <View key={x.id} style={{ gap: 4 }}><View style={[row, { gap: 10 }]}><T style={{ flex: 1 }}>{x.subject}</T><Status value={x.status} /></View>{!!x.resolution && <T s="small" color={C.soft}>{x.resolution}</T>}</View>)}</Card>}
-    <View style={[row, { justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }]}>{c?.supportPhone && text(t('Call us'), () => void Linking.openURL(`tel:${c.supportPhone}`), Phone)}{text(t('Report a problem'), () => setAsk('problem'), undefined, true)}{b.service.published && text(t('Book again'), () => nav.navigate('Book', { slug: b.service.slug }))}</View>
+    <View style={[row, { justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }]}>{c?.supportPhone && text(t('Call us'), () => void Linking.openURL(`tel:${c.supportPhone}`), Phone)}{text(t('Report a problem'), () => setAsk('problem'), undefined, true)}{(b.items && b.items.length > 1 ? b.items.some((x) => x.published) : b.service.published) && text(t(b.items?.length ? 'Order again' : 'Book again'), () => { const g = b.items?.length ? basket.again(b.items) : undefined; if (g) nav.navigate('Basket', { group: g }); else nav.navigate('Book', { slug: b.service.slug }); })}</View>
     <Confirm open={ask === 'cancel'} onClose={() => setAsk(null)} title={t('Cancel this booking?')} body={b.cancelFee > 0 ? t('It is close to the visit, so a late cancellation fee of {fee} applies.', { fee: inr(b.cancelFee) }) : t('There is no fee for cancelling now.')} reason="Why are you cancelling?" yes={t('Cancel booking')} no={t('Keep booking')} danger busy={cancel.isPending} onYes={(r) => cancel.mutate(r)} />
     {ask === 'move' && <Move b={b} close={() => setAsk(null)} />}{ask === 'problem' && <Problem id={id} close={() => setAsk(null)} />}
   </Screen>;
 }
 /** Opens in the phone's browser, which can also save it as a PDF. */
 const billUrl = (token: string) => `${origin}/bill/${token}`;
+/** The times that suit all of the order. */
+function useSlugs(b: BookingDetail) {
+  const slugs = b.items?.map((x) => x.slug).join(',') ?? '', many = (b.items?.length ?? 0) > 1, one = useGet<Service>(`/public/services/${b.service.slug}`, {}, { on: !many }), all = useGet<InBasket>('/public/basket', { slugs }, { on: many });
+  return many ? { ...all, data: all.data && { slug: slugs, rules: all.data.rules, availability: all.data.availability } } : one;
+}
 function Move({ b, close }: { b: BookingDetail; close: () => void }) {
-  const t = useT(), [day, setDay] = useState(''), [time, setTime] = useState(''), { data: s, error, refetch } = useGet<Service>(`/public/services/${b.service.slug}`), save = useAction(() => api.post(`/customer/bookings/${b.id}/reschedule`, { scheduledDate: day, startTime: time }), { success: 'Visit moved', done: close });
+  const t = useT(), [day, setDay] = useState(''), [time, setTime] = useState(''), { data: s, error, refetch } = useSlugs(b), save = useAction(() => api.post(`/customer/bookings/${b.id}/reschedule`, { scheduledDate: day, startTime: time }), { success: 'Visit moved', done: close });
   return <Sheet open onClose={close} title={t('Change time')} footer={<Button disabled={!time} busy={save.isPending} onPress={() => save.mutate()}>{t('Move visit')}</Button>}><View style={{ gap: 16 }}><T color={C.soft}>{t('Now: {when}', { when: `${weekdayDate(b.scheduledDate)}, ${clock(b.startTime)}` })}</T>{error && !s ? <Failed error={error} retry={refetch} /> : !s ? <Loading rows={2} /> : <When s={s} day={day} time={time} onChange={(d, x) => { setDay(d); setTime(x); }} />}</View></Sheet>;
 }
 function Review({ b }: { b: BookingDetail }) {
