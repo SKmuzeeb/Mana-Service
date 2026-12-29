@@ -6,7 +6,7 @@ import { csvList, email, limit, listQuery, optText, optUpload, orderBy, Page, ph
 import { audit, diff, notifyProfile } from '../lib/activity.ts';
 import { decrypt, encrypt } from '../lib/crypto.ts';
 import { sendCsv } from '../lib/csv.ts';
-import { nameOf, placeOf } from '../lib/i18n.ts';
+import { nameOf, placeOf, tr } from '../lib/i18n.ts';
 import { freeEmail, invite, inviteAgain, inviteState, sendInvites } from '../lib/invites.ts';
 import { getSettings } from '../lib/settings.ts';
 import { slots } from './services.ts';
@@ -33,15 +33,15 @@ function filters(q: z.infer<typeof query>) {
 }
 const sorts = { name: 'p.full_name', rating: 'p.rating_avg', createdAt: 'p.created_at', bookings: 'completed_bookings', experience: 'p.experience_years', status: 'p.status' };
 
-export async function providerDetail(id: string, db?: Db) {
+export async function providerDetail(id: string, db?: Db, lang = 'en') {
   const p = await one(`SELECT p.*, ${placeOf('p.location_id')} place,
     jsonb_build_object('status', coalesce(i.status, 'not_submitted'), 'document_type', i.document_type, 'document_last4', i.document_last4, 'verified_at', i.verified_at) identity,
     CASE WHEN d.provider_id IS NOT NULL THEN jsonb_build_object('account_holder', d.account_holder, 'bank_name', d.bank_name, 'ifsc', d.ifsc, 'account_last4', d.account_last4, 'has_upi', d.upi_encrypted IS NOT NULL) END payment_details,
-    (SELECT coalesce(jsonb_agg(jsonb_build_object('id', ps.service_id, 'name', ${nameOf('service', 'ps.service_id')}, 'status', ps.status, 'source', ps.source)), '[]') FROM provider_services ps JOIN services s ON s.id = ps.service_id AND s.deleted_at IS NULL WHERE ps.provider_id = p.id) services,
+    (SELECT coalesce(jsonb_agg(jsonb_build_object('id', ps.service_id, 'name', ${nameOf('service', 'ps.service_id')}, 'status', ps.status, 'source', ps.source, 'on', category_live(s.category_id), 'group', ${tr('category', 'name', 'category_off(s.category_id)', '$2')})), '[]') FROM provider_services ps JOIN services s ON s.id = ps.service_id AND s.deleted_at IS NULL WHERE ps.provider_id = p.id) services,
     (SELECT coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'name', l.name, 'type', l.type, 'place', ${placeOf('l.id')}) ORDER BY l.name), '[]') FROM provider_areas pa JOIN locations l ON l.id = pa.location_id WHERE pa.provider_id = p.id) areas,
     (SELECT coalesce(jsonb_agg(jsonb_build_object('weekday', a.weekday, 'start_time', to_char(a.start_time, 'HH24:MI'), 'end_time', to_char(a.end_time, 'HH24:MI')) ORDER BY a.weekday, a.start_time), '[]') FROM provider_availability a WHERE a.provider_id = p.id) availability,
     (SELECT jsonb_build_object('total', count(*), 'completed', count(*) FILTER (WHERE status = 'completed'), 'cancelled', count(*) FILTER (WHERE status = 'cancelled'), 'upcoming', count(*) FILTER (WHERE status IN ('provider_assigned','in_progress'))) FROM bookings b WHERE b.provider_id = p.id) stats
-    ${from} LEFT JOIN provider_payment_details d ON d.provider_id = p.id WHERE p.id = $1`, [id], db);
+    ${from} LEFT JOIN provider_payment_details d ON d.provider_id = p.id WHERE p.id = $1`, [id, lang], db);
   if (!p) throw notFound('Provider');
   return { ...p, next_statuses: NEXT[p.status as Status] };
 }

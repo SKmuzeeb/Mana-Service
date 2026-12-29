@@ -10,6 +10,7 @@ import { keys } from '../src/lib/google.ts';
 import { ringJobs } from '../src/lib/offers.ts';
 import { pushed } from '../src/lib/push.ts';
 import { checkRefunds } from '../src/lib/refunds.ts';
+import { pieces, translateNew } from '../src/lib/translate.ts';
 import { watchVisits } from '../src/lib/visits.ts';
 import { clearUnpaid } from '../src/modules/payments.ts';
 import { checkSpace } from '../src/lib/space.ts';
@@ -892,6 +893,69 @@ describe('invitations and reports by providers', () => {
     ok(await root.patch(`/admin/issues/${i.id}`, { status: 'resolved', resolution: 'We called the customer' }));
     expect(ok(await worker.get('/provider/issues'))[0]).toMatchObject({ status: 'resolved', resolution: 'We called the customer', bookingId: b.id });
     expect(JSON.stringify(ok(await guest.get('/customer/notifications')))).not.toContain('misbehaved'); expect(JSON.stringify(ok(await worker.get('/provider/notifications')))).toContain('We called the customer');
+  });
+});
+
+describe('group services', () => {
+  const day2 = { startTime: '00:00', endTime: '23:59' }, whole = Array.from({ length: 7 }, (_, weekday) => ({ weekday, ...day2 }));
+  let milk: any, dairy: any, cow: any, buyer: Client, seller: Client, sellerId: string, town: any;
+  const buy = (over: object = {}) => buyer.post('/customer/bookings', { serviceId: cow.id, scheduledDate: day(2), startTime: '10:00', quantity: 1.5, locationId: town.id, address: '1 Milk street', ...over });
+  beforeAll(async () => {
+    milk = ok(await manager.post('/admin/categories', { kind: 'goods', units: ['litre', 'kg'], fields: [{ type: 'choice', required: true, label: { en: 'Pack', te: 'ప్యాక్' }, options: [{ en: 'Bottle', te: 'బాటిల్' }, { en: 'Can' }] }, { type: 'yesno', label: { en: 'Ring the bell?' } }], translations: { en: { name: 'Milk and meat' }, te: { name: 'పాలు' } } }), 201);
+    dairy = ok(await manager.post('/admin/categories', { parentId: milk.id, translations: { en: { name: 'Dairy' } } }), 201);
+    cow = ok(await manager.post('/admin/services', service(dairy.id, { allLocations: true, availability: whole, pricing: { model: 'unit', amount: 64, unit: 'litre', step: 0.5, maxQuantity: 10 }, translations: { en: { name: 'Cow milk', shortDescription: 'Milk', description: 'Milk.' } } })), 201);
+    town = await one(`INSERT INTO locations (parent_id, type, name) VALUES ($1, 'town', 'Milk town') RETURNING *`, [await stateId('Telangana')]);
+    buyer = await app_('customer', '9800000071'); seller = await app_('provider', '9810000071');
+    sellerId = ok(await seller.get('/provider/me')).id;
+    ok(await root.put(`/admin/providers/${sellerId}/services`, { serviceIds: [cow.id] })); ok(await root.post(`/admin/providers/${sellerId}/status`, { status: 'approved' }));
+  });
+  it('sells by quantity, in steps, and asks the questions of the group', async () => {
+    expect(cow.pricing).toMatchObject({ unit: 'litre', step: 0.5, minQuantity: 0.5, maxQuantity: 10 });
+    const shown = ok(await buyer.get(`/public/services/${cow.slug}?lang=te`));
+    expect(shown).toMatchObject({ kind: 'goods', fields: [{ type: 'choice', required: true, label: 'ప్యాక్', options: [{ value: 'Bottle', label: 'బాటిల్' }, { value: 'Can', label: 'Can' }] }, { label: 'Ring the bell?' }] });
+    expect(ok(await buyer.post('/customer/quote', { serviceId: cow.id, quantity: 1.5 })).price).toBe(96);
+    const key = shown.fields[0].key, bell = shown.fields[1].key;
+    for (const [over, field] of [[{ quantity: 0.75 }, 'quantity'], [{ quantity: 11 }, 'quantity'], [{ quantity: null }, 'quantity'], [{}, `answers.${key}`], [{ answers: [{ key, value: 'Bag' }] }, `answers.${key}`]] as const) { const r = await buy(over); expect(r.status).toBe(422); expect(r.body.error.fields).toHaveProperty([field]); }
+    const id = ok(await buy({ answers: [{ key, value: 'Bottle' }, { key: bell, value: 'no' }], contactName: 'Amma', contactPhone: '9800000072' }), 201).id;
+    expect(ok(await buyer.get(`/customer/bookings/${id}?lang=te`))).toMatchObject({ quantity: 1.5, unit: 'litre', price: 96, contactName: 'Amma', details: [{ label: 'ప్యాక్', value: 'బాటిల్' }, { label: 'Ring the bell?', value: 'కాదు' }] });
+    ok(await root.post(`/admin/bookings/${id}/assign`, { providerId: sellerId, override: true }));
+    // The provider meets the person at the address, and learns who booked.
+    expect(ok(await seller.get(`/provider/bookings/${id}`))).toMatchObject({ quantity: 1.5, unit: 'litre', customerName: 'Amma', customer: { name: 'Amma', phone: '9800000072' }, details: [{ label: 'Pack', value: 'Bottle' }, { value: 'No' }] });
+    // The answers stay with the booking when the group changes, and a form that does not know the group fields leaves them alone.
+    ok(await manager.put(`/admin/categories/${milk.id}`, { translations: { en: { name: 'Milk and meat' }, te: { name: 'పాలు' } } })); expect((await one('SELECT kind, units FROM service_categories WHERE id = $1', [milk.id]))).toEqual({ kind: 'goods', units: ['litre', 'kg'] });
+    ok(await manager.put(`/admin/categories/${milk.id}`, { fields: [], translations: { en: { name: 'Milk and meat' }, te: { name: 'పాలు' } } })); expect(ok(await buyer.get(`/customer/bookings/${id}`)).details).toHaveLength(2);
+  });
+  it('hides everything in a group that is switched off, and tells its providers', async () => {
+    const news = async () => (ok(await seller.get('/provider/notifications')) as any[]).map((n) => n.title), listed = async () => ok(await buyer.get('/public/services?pageSize=100')).some((s: any) => s.id === cow.id);
+    expect(await listed()).toBe(true);
+    ok(await manager.patch(`/admin/categories/${milk.id}/status`, { isActive: false })); ok(await manager.patch(`/admin/categories/${milk.id}/status`, { isActive: false }));
+    expect(await listed()).toBe(false); expect(ok(await buyer.get('/public/categories')).some((c: any) => [milk.id, dairy.id].includes(c.id))).toBe(false);
+    for (const p of [`/public/services/${cow.slug}`, `/public/services/${cow.slug}/slots?date=${day(2)}`]) expect((await buyer.get(p)).status).toBe(404);
+    expect((await buyer.post('/customer/quote', { serviceId: cow.id, quantity: 1 })).status).toBe(404); expect((await buy({ startTime: '12:00' })).body.error.message).toBe('Milk and meat is switched off for now, so it cannot be booked');
+    expect((await news()).filter((x) => x === 'Milk and meat is switched off for now')).toHaveLength(1);
+    expect(ok(await seller.get('/provider/me')).services).toMatchObject([{ id: cow.id, on: false, group: 'Milk and meat' }]);
+    ok(await seller.put('/provider/services', { serviceIds: [] })); expect(ok(await seller.get('/provider/me')).services).toHaveLength(1); // their list does not show it, so saving the list keeps it
+    ok(await manager.patch(`/admin/categories/${milk.id}/status`, { isActive: true }));
+    expect(await listed()).toBe(true); expect(await news()).toContain('Milk and meat is on again');
+  });
+  it('translates English by itself, once, and keeps what the office typed', async () => {
+    const asked: string[] = [], fake = async (x: string, to: string) => { asked.push(`${to}:${x}`); return `${to === 'te' ? 'తె' : 'हि'} ${x}`; };
+    for (let i = 0; i < 12; i++) await translateNew(fake);
+    const name = async (lang: string) => { const s = ok(await buyer.get(`/public/services/${cow.slug}?lang=${lang}`)); return [s.name, s.categoryName, s.description]; };
+    expect(await name('te')).toEqual(['తె Cow milk', 'తె Dairy', 'తె Milk.']); expect(await name('hi')).toEqual(['हि Cow milk', 'हि Dairy', 'हि Milk.']); expect(await name('en')).toEqual(['Cow milk', 'Dairy', 'Milk.']);
+    expect(ok(await buyer.get('/public/categories?lang=te')).find((c: any) => c.id === milk.id).name).toBe('పాలు'); expect(asked).not.toContain('te:Milk and meat');
+    const n = asked.length; await translateNew(fake); expect(asked).toHaveLength(n);
+    expect(pieces(`${'One two. '.repeat(100)}`).every((p) => p.length <= 450)).toBe(true); expect(pieces('One. Two.\nThree').join(' ')).toBe('One. Two. Three');
+  });
+  it('keeps addresses of the customer and of others they book for', async () => {
+    const one_ = { label: 'Home', locationId: town.id, address: '1 Milk street' }, other = await app_('customer', '9800000073');
+    const a = ok(await buyer.post('/customer/addresses', one_), 201); ok(await buyer.post('/customer/addresses', one_), 201);
+    expect((await buyer.post('/customer/addresses', { ...one_, label: 'Parents', contactName: 'Amma' })).body.error.fields).toHaveProperty('contactPhone');
+    ok(await buyer.post('/customer/addresses', { ...one_, label: 'Parents', address: '2 Milk street', contactName: 'Amma', contactPhone: '9800000072' }), 201);
+    expect(ok(await buyer.get('/customer/addresses'))).toMatchObject([{ label: 'Home', place: 'Milk town', contactName: null }, { label: 'Parents', contactPhone: '9800000072' }]);
+    expect(ok(await other.get('/customer/addresses'))).toEqual([]); expect((await other.put(`/customer/addresses/${a.id}`, one_)).status).toBe(404); expect((await other.del(`/customer/addresses/${a.id}`)).status).toBe(404);
+    ok(await buyer.put(`/customer/addresses/${a.id}`, { ...one_, label: 'Work' })); ok(await buyer.del(`/customer/addresses/${a.id}`), 204);
+    expect(ok(await buyer.get('/customer/addresses'))).toHaveLength(1);
   });
 });
 

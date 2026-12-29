@@ -53,6 +53,7 @@ export const api = {
   page: async <T = any>(p: string) => (await send('GET', p)) as Paged<T>,
   post: async <T = any>(p: string, b?: unknown) => (await send('POST', p, b ?? {})).data as T,
   put: async <T = any>(p: string, b?: unknown) => (await send('PUT', p, b ?? {})).data as T,
+  del: async (p: string) => { await send('DELETE', p); },
   patch: async <T = any>(p: string, b?: unknown) => (await send('PATCH', p, b ?? {})).data as T,
 };
 export const qs = (o: Record<string, unknown>) => {

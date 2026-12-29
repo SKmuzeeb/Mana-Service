@@ -33,7 +33,7 @@ export const slugify = (s: string) => s.toLowerCase().replace(/&/g, ' and ').rep
 export const phoneText = (p?: string | null) => (p && p.length === 10 ? `+91 ${p.slice(0, 5)} ${p.slice(5)}` : p ?? '–');
 /** Today in India, as YYYY-MM-DD, plus an optional number of days. */
 export const today = (plus = 0) => new Date(Date.now() + 5.5 * 36e5 + plus * 864e5).toISOString().slice(0, 10);
-export function price(p: { model: string; amount: number | null; maxAmount: number | null } | null | undefined, t: (k: string) => string) {
+export function price(p: { model: string; amount: number | null; maxAmount: number | null; unit?: string | null } | null | undefined, t: (k: string) => string) {
   if (!p) return t('Not set');
   switch (p.model) {
     case 'free': return t('Free');
@@ -41,6 +41,7 @@ export function price(p: { model: string; amount: number | null; maxAmount: numb
     case 'starting': return `${t('From')} ${inr(p.amount)}`;
     case 'range': return `${inr(p.amount)} – ${inr(p.maxAmount)}`;
     case 'hourly': return `${inr(p.amount)} / ${t('hr')}`;
+    case 'unit': return `${inr(p.amount)} / ${t(p.unit ?? '')}`;
     default: return inr(p.amount);
   }
 }

@@ -7,7 +7,7 @@ import type { Customer, Ref } from '../lib/types';
 import { phoneText } from '../lib/format';
 import { Common, Detail, Item, Who } from '../shared/account';
 import { useGo } from '../shared/nav';
-import { Ticket } from '../ui/icons';
+import { MapPin, Ticket } from '../ui/icons';
 import { Button, Card, H, Head, Input, Notice, Screen, T } from '../ui/kit';
 import { PlacePick } from '../ui/place';
 import { C, row } from '../ui/theme';
@@ -19,7 +19,7 @@ export function Account() {
   return <Screen head={<Head back={false} over={t('Member profile')} title={t('Account')}>{user && <Who name={user.fullName} phone={user.phone} email={user.email} />}</Head>}>
     {user ? <Pressable accessibilityRole="button" accessibilityLabel={t('Your details')} onPress={() => nav.navigate('Details')}><Card><View style={[row, { justifyContent: 'space-between', marginBottom: 2 }]}><H>{t('Your details')}</H><T s="small" w="semi" color={C.bronze}>{t('Edit')}</T></View><Detail name={t('Name')}>{user.fullName}</Detail><Detail name={t('Mobile number')} empty={!user.phone}>{user.phone ? phoneText(user.phone) : t('Add mobile number')}</Detail><Detail name={t('Email')} empty={!user.email}>{user.email || t('Add email')}</Detail><Detail name={t('Place')} empty={!user.place}>{user.place?.split(', ')[0] ?? t('Add place')}</Detail><Detail last name={t('Address')} empty={!user.address}>{user.address || t('Add address')}</Detail></Card></Pressable>
       : <Card style={{ gap: 12, padding: 22 }}><H>{t('Welcome to Homiwell')}</H><T color={C.soft}>{t('Sign in to book and to follow your visits.')}</T><Button next onPress={() => nav.navigate('SignIn')}>{t('Sign in')}</Button><Button kind="line" onPress={() => nav.navigate('SignUp')}>{t('Create account')}</Button></Card>}
-    <Common signedIn={!!user}>{user && <Item icon={Ticket} first onPress={() => nav.navigate('Tickets')}>{t('Your tickets')}</Item>}</Common></Screen>;
+    <Common signedIn={!!user}>{user && <><Item icon={MapPin} first onPress={() => nav.navigate('Addresses')}>{t('Saved addresses')}</Item><Item icon={Ticket} onPress={() => nav.navigate('Tickets')}>{t('Your tickets')}</Item></>}</Common></Screen>;
 }
 export function Details() {
   const { t, lang } = useI18n(), me = useMe(), { setUser } = useSession(), { setPlace } = usePlace(), nav = useGo();

@@ -1,21 +1,29 @@
 import { createContext, use, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Animated, Pressable, View } from 'react-native';
 import { api } from '../lib/api';
-import { cleanPhone, need, phoneError, useForm } from '../lib/hooks';
+import { cleanPhone, need, phoneError, useForm, useGet } from '../lib/hooks';
 import { useT } from '../lib/i18n';
-import { kept, phone } from '../lib/phone';
+import { isProvider, kept, phone } from '../lib/phone';
 import { useSession } from '../lib/session';
-import type { Ref, Soon } from '../lib/types';
+import type { Address, Ref, Soon } from '../lib/types';
 import { ArrowRight, CircleCheck, MapPin } from '../ui/icons';
 import { Button, Dot, Input, T } from '../ui/kit';
 import { C, lift, R, row } from '../ui/theme';
 
-const Ctx = createContext<{ place: Ref | null; setPlace: (p: Ref | null) => void; /** Set while they are somewhere we do not work yet. */ soon: Soon | null; setSoon: (s: Soon | null) => void }>(null!);
+const Ctx = createContext<{ /** The saved address they chose, if any. Its place is `place`. */ address: Address | null; choose: (a: Address) => void; place: Ref | null; setPlace: (p: Ref | null) => void; /** Set while they are somewhere we do not work yet. */ soon: Soon | null; setSoon: (s: Soon | null) => void }>(null!);
 const first = (): Ref | null => { try { return JSON.parse(kept.place ?? 'null'); } catch { return null; } };
 /** The place they want help in. Kept on this phone. */
 export function PlaceProvider({ children }: { children: ReactNode }) {
   const [place, set] = useState(first), [soon, setSoon] = useState<Soon | null>(null);
-  return <Ctx value={useMemo(() => { const put = (p: Ref | null) => { phone.keep('place', p && JSON.stringify(p)); set(p); }; return { place, soon, setPlace: (p) => { put(p); setSoon(null); }, setSoon: (s) => { if (s) put(null); setSoon(s); } }; }, [place, soon])}>{children}</Ctx>;
+  const { user } = useSession(), [chosen, setChosen] = useState<Address | null>(() => { try { return JSON.parse(kept.address ?? 'null'); } catch { return null; } }), list = useGet<Address[]>('/customer/addresses', {}, { on: !!user && !isProvider }).data;
+  const address = user ? (list ? list.find((a) => a.id === chosen?.id) ?? null : chosen) : null;
+  const tools = useMemo(() => {
+    const put = (p: Ref | null) => { phone.keep('place', p && JSON.stringify(p)); set(p); }, mark = (a: Address | null) => { phone.keep('address', a && JSON.stringify(a)); setChosen(a); };
+    return { choose: (a: Address) => { mark(a); put({ id: a.locationId, name: a.place }); setSoon(null); }, setPlace: (p: Ref | null) => { mark(null); put(p); setSoon(null); }, setSoon: (s: Soon | null) => { if (s) { mark(null); put(null); } setSoon(s); } };
+  }, []);
+  // Their own address fits where they are, so it is chosen for them.
+  useEffect(() => { if (!list?.length || address || soon) return; const fit = list.filter((a) => !place || a.locationId === place.id), a = fit.find((x) => !x.contactName) ?? (place ? undefined : fit[0]); if (a) tools.choose(a); }, [list, address, place, soon, tools]);
+  return <Ctx value={useMemo(() => ({ address, place, soon, ...tools }), [address, place, soon, tools])}>{children}</Ctx>;
 }
 export const usePlace = () => use(Ctx);
 

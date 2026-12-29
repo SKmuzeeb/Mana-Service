@@ -3,6 +3,7 @@ import { useList } from '@/lib/hooks';
 import { useT } from '@/lib/i18n';
 import type { BookingRow } from '@/lib/types';
 import { useState } from 'react';
+import { quantity } from '@/lib/units';
 import { clock, inr, shortDate } from '@/lib/utils';
 import { DataTable, type Column } from './data-table';
 import { Empty, Status } from './ui/display';
@@ -10,7 +11,7 @@ import { Empty, Status } from './ui/display';
 export function useBookingColumns(): Column<BookingRow>[] {
   const t = useT();
   return [
-    { key: 'code', label: t('Booking'), sort: 'code', className: 'min-w-52 max-w-72', cell: (b) => <div className="min-w-0"><Link to={`/bookings/${b.id}`} className="block truncate font-medium hover:text-brand">{b.serviceName}</Link><div className="tnum text-xs text-muted">{b.code}</div></div> },
+    { key: 'code', label: t('Booking'), sort: 'code', className: 'min-w-52 max-w-72', cell: (b) => <div className="min-w-0"><Link to={`/bookings/${b.id}`} className="block truncate font-medium hover:text-brand">{b.serviceName}</Link><div className="tnum text-xs text-muted">{[b.code, quantity(b.quantity, b.unit)].filter(Boolean).join(' · ')}</div></div> },
     { key: 'customer', label: t('Customer'), sort: 'customer', cell: (b) => <span className="whitespace-nowrap">{b.customerName}</span> },
     { key: 'provider', label: t('Provider'), from: 'lg', cell: (b) => b.providerName ? <span className="whitespace-nowrap">{b.providerName}</span> : <span className="text-muted">{t('Not assigned')}</span> },
     { key: 'when', label: t('Scheduled'), sort: 'scheduled', cell: (b) => <span className="tnum whitespace-nowrap">{shortDate(b.scheduledDate)}, {clock(b.startTime)}</span> },

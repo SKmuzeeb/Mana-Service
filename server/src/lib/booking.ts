@@ -1,9 +1,11 @@
 // Booking rules shared by the admin console and the customer and provider apps.
 import { randomInt } from 'node:crypto';
+import type { z } from 'zod';
 import { insert, one, rows, update, type Db, type Row } from '../db.ts';
 import { AppError, conflict, invalid, notFound } from '../errors.ts';
 import { notifyProfile, notifyTeam, tellCustomer } from './activity.ts';
 import { issueBill } from './bills.ts';
+import { checkAnswers, checkQuantity, type answers } from './groups.ts';
 import { nameOf } from './i18n.ts';
 import { settle } from './wallet.ts';
 
@@ -47,10 +49,11 @@ export async function findDiscount(db: Db, serviceId: string, customerId: string
   const best = offers.map((p) => ({ p, off: amountOff(p, price) })).sort((a, b) => b.off - a.off)[0];
   return best ? { promotionId: best.p.id as string, couponId: null, name: best.p.name as string, discount: best.off } : null;
 }
-export function quote(p: Row | null | undefined, hours?: number | null): number | null {
+export function quote(p: Row | null | undefined, hours?: number | null, quantity?: number | null): number | null {
   if (!p || p.model === 'quote') return null;
   if (p.model === 'free') return 0;
   if (p.model === 'hourly') return Math.round(p.amount * Math.max(hours ?? 0, p.minimum_hours ?? 1) * 100) / 100;
+  if (p.model === 'unit') return Math.round(p.amount * (quantity ?? p.min_quantity) * 100) / 100;
   return p.amount;
 }
 
@@ -94,15 +97,16 @@ async function busy(db: Db, providerId: string, date: string, start: string, end
 }
 
 /* ---------- actions ---------- */
-export interface NewBooking { customerId: string; serviceId: string; scheduledDate: string; startTime: string; hours?: number | null; locationId?: string | null; address?: string; customerNotes?: string; couponCode?: string | null; price?: number | null; latitude?: number | null; longitude?: number | null; /** Online payment is on, so the service's advance is asked first. */ askAdvance?: boolean }
+export interface NewBooking { customerId: string; serviceId: string; scheduledDate: string; startTime: string; hours?: number | null; quantity?: number | null; answers?: z.infer<typeof answers>; contactName?: string | null; contactPhone?: string | null; locationId?: string | null; address?: string; customerNotes?: string; couponCode?: string | null; price?: number | null; latitude?: number | null; longitude?: number | null; /** Online payment is on, so the service's advance is asked first. */ askAdvance?: boolean }
 /** The same visit asked for twice, by a double tap or a slow connection. Requests of one customer wait for each other here. */
 export async function sameBooking(db: Db, n: NewBooking) {
   await db.query('SELECT 1 FROM customers WHERE id = $1 FOR UPDATE', [n.customerId]);
-  return one(`SELECT * FROM bookings WHERE customer_id = $1 AND service_id = $2 AND scheduled_date = $3 AND start_time = $4 AND location_id IS NOT DISTINCT FROM $5::uuid AND lower(address) = lower($6) AND status NOT IN ('completed','cancelled','rejected') LIMIT 1`, [n.customerId, n.serviceId, n.scheduledDate, n.startTime, n.locationId ?? null, n.address ?? ''], db);
+  return one(`SELECT * FROM bookings WHERE customer_id = $1 AND service_id = $2 AND scheduled_date = $3 AND start_time = $4 AND location_id IS NOT DISTINCT FROM $5::uuid AND lower(address) = lower($6) AND quantity IS NOT DISTINCT FROM $7 AND status NOT IN ('completed','cancelled','rejected') LIMIT 1`, [n.customerId, n.serviceId, n.scheduledDate, n.startTime, n.locationId ?? null, n.address ?? '', n.quantity ?? null], db);
 }
 export async function createBooking(db: Db, n: NewBooking, actor: Actor) {
-  const s = await one(`SELECT s.*, to_jsonb(p) pricing, ${nameOf('service', 's.id')} AS name FROM services s LEFT JOIN pricing_configurations p ON p.service_id = s.id WHERE s.id = $1 AND s.deleted_at IS NULL AND s.status = 'published'`, [n.serviceId], db);
+  const s = await one(`SELECT s.*, to_jsonb(p) pricing, category_fields(s.category_id) fields, category_live(s.category_id) open, ${nameOf('category', 'g.id')} group_name, ${nameOf('service', 's.id')} AS name FROM services s JOIN service_categories g ON g.id = category_root(s.category_id) LEFT JOIN pricing_configurations p ON p.service_id = s.id WHERE s.id = $1 AND s.deleted_at IS NULL AND s.status = 'published'`, [n.serviceId], db);
   if (!s) throw invalid('serviceId', 'This service is not available for booking');
+  if (!s.open) throw invalid('serviceId', `${s.group_name} is switched off for now, so it cannot be booked`);
   if (actor.type === 'customer' && !s.online_booking) throw invalid('serviceId', 'This service cannot be booked online. Please contact us');
   const c = await one('SELECT * FROM customers WHERE id = $1', [n.customerId], db);
   if (!c) throw invalid('customerId', 'Choose a customer');
@@ -117,12 +121,13 @@ export async function createBooking(db: Db, n: NewBooking, actor: Actor) {
     if (!l?.live) throw invalid('locationId', 'Homiwell does not operate in this location yet');
     if (!l.covered) throw invalid('locationId', 'This service is not offered in this location');
   }
-  const price = actor.type === 'admin' && n.price != null ? n.price : quote(s.pricing, n.hours);
+  const quantity = checkQuantity(s.pricing, n.quantity), details = checkAnswers(s.fields, n.answers ?? [], actor.type === 'customer');
+  const price = actor.type === 'admin' && n.price != null ? n.price : quote(s.pricing, n.hours, quantity);
   const offer = await findDiscount(db, s.id, c.id, price, n.couponCode);
   const advance = n.askAdvance ? advanceFor(s, price == null ? null : price - (offer?.discount ?? 0)) : 0;
   const status: BookingStatus = actor.type === 'admin' || (s.confirmation_type === 'instant' && !advance) ? 'confirmed' : 'requested';
   const b = await insert('bookings', {
-    customerId: c.id, serviceId: s.id, source: actor.type === 'admin' ? 'admin' : 'app', scheduledDate: n.scheduledDate, startTime: n.startTime, endTime: endTime(n.startTime, s, n.hours), hours: n.hours ?? null,
+    customerId: c.id, serviceId: s.id, source: actor.type === 'admin' ? 'admin' : 'app', scheduledDate: n.scheduledDate, startTime: n.startTime, endTime: endTime(n.startTime, s, n.hours), hours: n.hours ?? null, quantity, unit: quantity == null ? null : s.pricing.unit, details: JSON.stringify(details), contactName: n.contactPhone ? n.contactName ?? null : null, contactPhone: n.contactName ? n.contactPhone ?? null : null,
     locationId: n.locationId ?? null, address: n.address ?? '', latitude: n.latitude ?? null, longitude: n.longitude ?? null, customerNotes: n.customerNotes ?? '', price, discount: offer?.discount ?? 0, promotionId: offer?.promotionId ?? null, couponId: offer?.couponId ?? null, status, advance, advanceWaiting: advance > 0, rings: !advance, commissionType: s.commission_type, commissionValue: s.commission_value,
   }, db);
   await history(db, b.id, actor, 'created', null, status, offer?.discount ? `${offer.name}: ₹${offer.discount} off` : '');

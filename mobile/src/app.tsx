@@ -16,6 +16,7 @@ import { go, type Pages } from './shared/nav';
 import { DeleteAccount } from './shared/delete';
 import { UpdateGate } from './shared/update';
 import { Account as MyAccount, Details as MyDetails } from './customer/account';
+import { Addresses, AddressPage } from './customer/address';
 import { BookPage } from './customer/book';
 import { BookingPage } from './customer/booking';
 import { Bookings } from './customer/bookings';
@@ -71,7 +72,7 @@ function Root() {
   const outside = <><Stack.Screen name="Welcome" component={Welcome} /><Stack.Screen name="SignIn" component={SignIn} /><Stack.Screen name="SignUp" component={SignUp} /><Stack.Screen name="Reset" component={Reset} /></>, both = <><Stack.Screen name="Notices" component={Notices} /><Stack.Screen name="Password" component={PasswordPage} /><Stack.Screen name="DeleteAccount" component={DeleteAccount} /></>;
   return <NavigationContainer ref={go} theme={theme} onReady={open}><Stack.Navigator initialRouteName={isProvider ? undefined : user || kept.seen ? 'Tabs' : 'Welcome'} screenOptions={{ headerShown: false, animation: 'slide_from_right', contentStyle: { backgroundColor: C.bg } }}>
     {isProvider ? user ? <><Stack.Screen name="Tabs" component={Tabs} /><Stack.Screen name="Job" component={JobPage} /><Stack.Screen name="Hours" component={Hours} /><Stack.Screen name="Reviews" component={Reviews} /><Stack.Screen name="Tickets" component={Reports} /><Stack.Screen name="Details" component={WorkDetails} />{both}</> : outside
-      : <><Stack.Screen name="Tabs" component={Tabs} />{outside}<Stack.Screen name="Services" component={Services} /><Stack.Screen name="Service" component={ServicePage} /><Stack.Screen name="Book" component={BookPage} /><Stack.Screen name="Booking" component={BookingPage} />{user && <><Stack.Screen name="Pay" component={PayPage} /><Stack.Screen name="Tickets" component={Tickets} /><Stack.Screen name="Details" component={MyDetails} />{both}</>}</>}
+      : <><Stack.Screen name="Tabs" component={Tabs} />{outside}<Stack.Screen name="Services" component={Services} /><Stack.Screen name="Service" component={ServicePage} /><Stack.Screen name="Book" component={BookPage} /><Stack.Screen name="Booking" component={BookingPage} />{user && <><Stack.Screen name="Pay" component={PayPage} /><Stack.Screen name="Tickets" component={Tickets} /><Stack.Screen name="Details" component={MyDetails} /><Stack.Screen name="Address" component={AddressPage} /><Stack.Screen name="Addresses" component={Addresses} />{both}</>}</>}
   </Stack.Navigator></NavigationContainer>;
 }
 /** If a page breaks, this one offers a way back. The app never closes by itself. */

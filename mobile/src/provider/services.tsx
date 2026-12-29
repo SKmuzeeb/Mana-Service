@@ -8,7 +8,7 @@ import { Check, ChevronRight, Clock, Plus, Search, SearchX } from '../ui/icons';
 import { Button, edge, Empty, Failed, Head, Input, Loading, Mark, markInk, Photo, Pill, T } from '../ui/kit';
 import { C, R, row, shadow } from '../ui/theme';
 import { toast } from '../ui/toast';
-import { useProvider } from './bits';
+import { offGroups, useProvider } from './bits';
 
 interface Group { id: string; name: string; icon: string; photo: string | null; all: Service[]; list: Service[] }
 /** A picture of the work, its name, and in words whether they do it. */
@@ -24,7 +24,7 @@ const Offer = memo(function Offer({ s, on, state, press, wide }: { s: Service; o
 export function MyServices() {
   const t = useT(), { width } = useWindowDimensions(), { me, error, refetch } = useProvider(), q = useEndless<Service>('/public/services', { sort: 'name' }, { size: 100 }), [term, setTerm] = useState(''), [picked, setPicked] = useState<string[] | null>(null), [open, setOpen] = useState<string | null>(null), cats = useCategories(), covers = new Map((cats.data ?? []).map((c) => [c.id, c.coverUrl]));
   useEffect(() => { q.more(); }, [q.hasNextPage, q.isFetchingNextPage]); // eslint-disable-line -- the whole list is needed to group it
-  const mine = me?.services ?? [], ids = mine.map((s) => s.id).join(), now = picked ?? mine.map((s) => s.id), changed = !!picked && (picked.length !== mine.length || mine.some((s) => !picked.includes(s.id))), find = term.trim().toLowerCase();
+  const off = me ? offGroups(me) : [], mine = me?.services ?? [], ids = mine.map((s) => s.id).join(), now = picked ?? mine.map((s) => s.id), changed = !!picked && (picked.length !== mine.length || mine.some((s) => !picked.includes(s.id))), find = term.trim().toLowerCase();
   const save = useAction(() => api.put<{ added: number; waiting: number }>('/provider/services', { serviceIds: now }), { success: (r) => (r.waiting ? 'Saved. Our office approves new services before jobs ring.' : 'Changes saved'), done: () => { void refetch().then(() => setPicked(null)); } });
   const press = useCallback((id: string) => setPicked((o) => { const l = o ?? (ids ? ids.split(',') : []); return l.includes(id) ? l.filter((x) => x !== id) : [...l, id]; }), [ids]);
   const groups = useMemo(() => {
@@ -49,6 +49,7 @@ export function MyServices() {
   return <View style={{ flex: 1, backgroundColor: C.bg }}><Head back={false} title={t('Services you offer')} right={me ? <Pill>{t('{n} chosen', { n: now.length })}</Pill> : undefined}><Input plain round icon={Search} placeholder={t('Search services')} value={term} onChangeText={setTerm} /></Head>
     {bad && (!me || !q.list) ? <Failed error={bad} retry={() => Promise.all([refetch(), q.refetch()])} /> : !me || !q.list ? <View style={{ padding: 16 }}><Loading rows={5} height={108} /></View>
       : <FlatList ref={list} onScrollToIndexFailed={() => {}} data={groups} keyExtractor={(g) => g.id} extraData={[now, mine, open]} renderItem={card} keyboardShouldPersistTaps="handled" initialNumToRender={6} showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 16, gap: 12, flexGrow: 1 }}
+        ListHeaderComponent={off.length && !find ? <View style={{ gap: 8 }}>{off.map(([g, list]) => <View key={g} style={[{ backgroundColor: C.low, borderRadius: R.l, padding: 14, gap: 6 }, edge]}><View style={[row, { gap: 8, flexWrap: 'wrap', justifyContent: 'space-between' }]}><T s="lead" w="bold" color={C.soft}>{g}</T><Mark tone="gray">{t('Switched off for now')}</Mark></View><T s="small" color={C.soft}>{list.join(', ')}</T><T s="small" color={C.soft}>{t('You keep these services. Jobs ring again when our office switches this on.')}</T></View>)}</View> : undefined}
         ListFooterComponent={groups.length ? <T s="small" color={C.soft} center style={{ paddingVertical: 4 }}>{t('Our office approves each service before sending you jobs for it.')}</T> : undefined}
         ListEmptyComponent={<Empty icon={SearchX} title={t('No matches')} />} />}
     {me && q.list && <View style={[row, { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 12, gap: 8 }]}>{changed && <Button kind="line" disabled={save.isPending} onPress={() => setPicked(null)}>{t('Undo')}</Button>}<Button style={{ flex: 1 }} busy={save.isPending} onPress={() => (changed ? save.mutate() : toast('Nothing has changed yet'))}>{t('Save changes')}</Button></View>}

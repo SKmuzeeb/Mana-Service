@@ -18,7 +18,7 @@ export function ServiceCard({ s }: { s: Card }) {
     <div className="flex flex-1 flex-col p-3 sm:p-4"><h3 className="text-sm font-semibold leading-snug group-hover:text-brand sm:text-base">{s.name}</h3>
       {s.shortDescription && <p className="mt-1.5 line-clamp-2 text-sm text-muted max-sm:hidden">{s.shortDescription}</p>}
       <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 pt-2.5 text-xs text-muted"><span className="tnum mr-auto text-sm font-semibold text-ink">{price(s.pricing, t)}</span>
-        {s.ratingCount > 0 && <Rating value={s.ratingAvg} count={s.ratingCount} />}{s.durationMinutes && <span className="inline-flex items-center gap-1"><Clock className="size-3.5" />{duration(s.durationMinutes, t)}</span>}</div></div>
+        {s.ratingCount > 0 && <Rating value={s.ratingAvg} count={s.ratingCount} />}{s.durationMinutes && s.pricing?.model !== 'unit' && <span className="inline-flex items-center gap-1"><Clock className="size-3.5" />{duration(s.durationMinutes, t)}</span>}</div></div>
   </Link>;
 }
 export const Grid = ({ list, className = 'lg:grid-cols-3' }: { list?: Card[]; className?: string }) => <ul className={cn('grid grid-cols-2 gap-3 sm:gap-4', className)}>{list ? list.map((s) => <li key={s.id} className="min-w-0"><ServiceCard s={s} /></li>)

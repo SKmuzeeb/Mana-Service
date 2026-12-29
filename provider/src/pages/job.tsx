@@ -12,6 +12,7 @@ import { useI18n } from '@/lib/i18n';
 import { clock, dateTime, inr, phoneText, today, weekdayDate } from '@/lib/utils';
 import { Messages } from '@/public/messages';
 import { useTitle } from '@/public/shell';
+import { quantity } from '@/lib/units';
 import { AccountNotice, JobStatus } from '~/components/job-bits';
 import { Report } from '~/components/report';
 import { useMe } from '~/lib/me';
@@ -41,8 +42,9 @@ export default function JobPage() {
     <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]"><div className="min-w-0 space-y-6">
       <section className="rounded-panel border p-5 sm:p-6"><p className="tnum text-lg font-semibold">{weekdayDate(j.scheduledDate)}</p><p className="tnum text-base">{clock(j.startTime)} – {clock(j.endTime)}</p>
         {can && j.canLeave && <Button className="mt-4 w-full" variant="soft" loading={leave.isPending} onClick={() => leave.mutate()}><MapPin />{t('I am on the way')}</Button>}{todo && j.onWayAt && <p role="status" className="mt-4 rounded-panel bg-brand-soft p-3 text-sm text-brand-deep"><b className="font-semibold">{t('You are on the way')}.</b> {t('The customer knows that you are coming.')}</p>}
-        <div className="mt-5 border-t pt-5"><p className="text-xs text-muted">{t('Customer')}</p><p className="text-base font-semibold">{j.customer.name}</p>{where && <p className="mt-1 text-sm">{where}</p>}
+        <div className="mt-5 border-t pt-5"><p className="text-xs text-muted">{t('Customer')}</p><p className="text-base font-semibold">{j.customer.name}</p>{j.customer.bookedBy && <p className="text-sm text-muted">{t('Booked and paid by {name}', { name: j.customer.bookedBy })}</p>}{where && <p className="mt-1 text-sm">{where}</p>}
           {open && <div className="mt-4 flex flex-wrap gap-2">{j.customer.phone && <Button asChild variant="soft"><a href={`tel:+91${j.customer.phone}`}><Phone />{phoneText(j.customer.phone)}</a></Button>}{(j.address || j.latitude != null) && <Button asChild variant="outline"><a href={j.latitude != null && j.longitude != null ? `https://www.google.com/maps/dir/?api=1&destination=${j.latitude},${j.longitude}` : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(where)}`} target="_blank" rel="noreferrer"><MapPin />{t('Open in Maps')}</a></Button>}</div>}</div>
+        {(!!j.quantity || !!j.details?.length) && <div className="mt-5 border-t pt-5"><p className="text-xs text-muted">{t(j.quantity ? 'What to bring' : 'What the customer chose')}</p><dl className="mt-1 space-y-1 text-sm">{!!j.quantity && <div className="flex justify-between gap-4 text-base font-semibold"><dt>{j.serviceName}</dt><dd className="tnum">{quantity(j.quantity, j.unit, t)}</dd></div>}{j.details?.map((d) => <div key={d.label} className="flex justify-between gap-4"><dt className="text-muted">{d.label}</dt><dd>{d.value}</dd></div>)}</dl></div>}
         {j.customerNotes && <div className="mt-5 border-t pt-5"><p className="text-xs text-muted">{t('What the customer told us')}</p><p className="mt-1 whitespace-pre-line text-sm [overflow-wrap:anywhere]">{j.customerNotes}</p></div>}
         {j.cancelReason && <div className="mt-5 border-t pt-5"><p className="text-xs text-muted">{t('Why it was cancelled')}</p><p className="mt-1 text-sm">{j.cancelReason}</p></div>}
         {!open && <p className="mt-5 border-t pt-5 text-sm text-muted">{t('The address and phone number are hidden once a job is over.')}</p>}</section>

@@ -1,56 +1,62 @@
 import { useState } from 'react';
 import { FlatList, Pressable, RefreshControl, ScrollView, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { inr } from '../lib/format';
 import { useCategories, useEndless, useGet } from '../lib/hooks';
 import { useT } from '../lib/i18n';
+import { kept, phone } from '../lib/phone';
 import { useSession } from '../lib/session';
 import type { Booking, Card as Service, Category, Promotion } from '../lib/types';
 import { useNotices } from '../shared/account';
 import { useGo } from '../shared/nav';
 import { useStory } from '../shared/story';
-import { Bell, ChevronDown, ChevronRight, MapPin, Search } from '../ui/icons';
-import { Card, edge, Failed, Head, Heading, IconButton, Photo, Skeleton, T } from '../ui/kit';
+import { Bell, ChevronDown, ChevronRight, Search } from '../ui/icons';
+import { Card, edge, Failed, Heading, IconButton, Photo, Skeleton, T } from '../ui/kit';
 import { Banners } from '../ui/banners';
-import { PlaceSheet } from '../ui/place';
 import { LogoSmall } from '../ui/logo';
 import { Slides } from '../ui/slides';
 import { C, lift, R, row, shadow } from '../ui/theme';
+import { labelOf, lineOf, WhereSheet } from './address';
 import { OPEN, ServiceTile, State, when } from './bits';
+import { Glow, GroupTabs } from './group-tabs';
 import { ComingSoon, usePlace } from './place';
 
 export const countIn = (all: Category[], c: Category): number => c.serviceCount + all.filter((x) => x.parentId === c.id).reduce((n, x) => n + countIn(all, x), 0);
-/** Six kinds of work for the first page: one from every group first, then the next ones. */
-function six(all: Category[]) {
-  const kids = all.filter((c) => !c.parentId).map((r) => { const k = all.filter((c) => c.parentId === r.id && countIn(all, c) > 0); return k.length ? k : countIn(all, r) > 0 ? [r] : []; }), out: Category[] = [];
-  for (let n = 0; out.length < 6 && kids.some((k) => k[n]); n++) for (const k of kids) if (k[n] && out.length < 6) out.push(k[n]!);
-  return out;
-}
 export function Home() {
-  const t = useT(), nav = useGo(), { width } = useWindowDimensions(), { user } = useSession(), { place, setPlace, soon, setSoon } = usePlace(), [choose, setChoose] = useState(false), [pulling, setPulling] = useState(false);
-  const cats = useCategories(place?.id), home = useGet<{ promotions: Promotion[] }>('/public/home'), popular = useEndless<Service>('/public/services', { popular: true, locationId: place?.id }, { size: 10 }), mine = useEndless<Booking>('/customer/bookings', { status: OPEN, sort: 'soonest' }, { on: !!user, every: 20_000, size: 5 }), notices = useNotices(!!user), story = useStory();
+  const t = useT(), nav = useGo(), i = useSafeAreaInsets(), { width } = useWindowDimensions(), { user } = useSession(), { place, address, soon } = usePlace(), [choose, setChoose] = useState(false), [pulling, setPulling] = useState(false), [picked, setPicked] = useState(kept.group ?? '');
+  const cats = useCategories(place?.id), home = useGet<{ promotions: Promotion[] }>('/public/home'), mine = useEndless<Booking>('/customer/bookings', { status: OPEN, sort: 'soonest' }, { on: !!user, every: 20_000, size: 5 }), notices = useNotices(!!user), story = useStory();
   const here = useEndless<Service>('/public/services', { locationId: place?.id }, { on: !!place, size: 1 }), away = soon ?? (place && here.list && !here.isPlaceholderData && !here.total ? { name: place.name, nearest: null } : null);
-  const third = (width - 32 - 16) / 3, next = user ? mine.list?.[0] : undefined, promos = (home.data?.promotions ?? []).filter((p) => p.type !== 'banner' || p.bannerUrl);
+  const all = cats.data ?? [], tops = all.filter((c) => !c.parentId), full = tops.filter((c) => countIn(all, c) > 0), groups = full.length ? full : tops, group = groups.find((g) => g.id === picked) ?? groups[0];
+  const next = user ? mine.list?.[0] : undefined, promos = (home.data?.promotions ?? []).filter((p) => p.type !== 'banner' || p.bannerUrl);
   const slides = <View style={{ paddingHorizontal: 16 }}><Slides items={story} height={Math.round((width - 32) * 0.54)} style={[{ borderRadius: R.l }, lift]} /></View>;
-  const pull = () => { setPulling(true); void Promise.all([cats.refetch(), home.refetch(), popular.refetch(), user ? mine.refetch() : null]).finally(() => setPulling(false)); };
-  return <View style={{ flex: 1, backgroundColor: C.bg }}><Head big>
-      <View style={[row, { justifyContent: 'space-between', gap: 12 }]}><LogoSmall /><View style={{ flex: 1, alignItems: 'flex-start' }}><Pressable accessibilityRole="button" accessibilityLabel={`${t('Your place')}: ${place?.name ?? t('Choose your place')}`} hitSlop={6} onPress={() => setChoose(true)} style={[row, { gap: 5, backgroundColor: C.glass, borderWidth: 1, borderColor: C.glassLine, borderRadius: R.pill, paddingHorizontal: 16, minHeight: 38, flexShrink: 1 }]}><MapPin size={18} color={C.gold} /><T s="small" w="semi" color={C.white} numberOfLines={1} style={{ flexShrink: 1 }}>{place?.name ?? t('Choose your place')}</T><ChevronDown size={18} color={C.white} /></Pressable></View>
+  const pull = () => { setPulling(true); void Promise.all([cats.refetch(), home.refetch(), user ? mine.refetch() : null]).finally(() => setPulling(false)); };
+  const pick = (id: string) => { setPicked(id); kept.group = id; phone.keep('group', id); }, title = address ? labelOf(address, t) : place?.name ?? t('Choose your place'), line = address ? lineOf(address) : t(place ? 'Add your full address' : 'To see what we do near you');
+  return <View style={{ flex: 1, backgroundColor: C.bg }}><View style={{ backgroundColor: C.navy, paddingTop: i.top + 10 }}>
+      <View style={[row, { paddingHorizontal: 16, gap: 12, paddingBottom: 12 }]}><LogoSmall />
+        <Pressable accessibilityRole="button" accessibilityLabel={`${t('Your place')}: ${title}, ${line}`} hitSlop={6} onPress={() => setChoose(true)} style={({ pressed }) => ({ flex: 1, opacity: pressed ? 0.7 : 1 })}><View style={[row, { gap: 2 }]}><T s="lead" w="bold" color={C.white} numberOfLines={1} style={{ flexShrink: 1 }}>{title}</T><ChevronDown size={22} color={C.goldBright} /></View><T s="small" color={C.onNavy} numberOfLines={1}>{line}</T></Pressable>
         <IconButton icon={Bell} label={t('Notifications')} bg={C.glass} color={C.white} dot={!!user && notices.data?.some((n) => !n.readAt)} onPress={() => nav.navigate(user ? 'Notices' : 'SignIn')} /></View>
-      <View><T color={C.gold}>{user ? t('Hello, {name}', { name: user.fullName.split(' ')[0]! }) : t('Welcome to Homiwell')}</T><T s="big" w="bold" color={C.white} accessibilityRole="header">{t('What do you need done?')}</T></View>
-      <Pressable accessibilityRole="search" accessibilityLabel={t('Search services')} onPress={() => nav.navigate('Services', { search: true })} style={[row, { minHeight: 48, borderRadius: R.m, backgroundColor: C.white, paddingHorizontal: 16, gap: 8 }]}><Search size={20} color={C.navy} /><T color={C.soft} style={{ flex: 1 }}>{t('Search cleaning, plumber, AC…')}</T></Pressable>
-    </Head>
-    <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingVertical: 16, gap: 24, paddingBottom: 32 }} refreshControl={<RefreshControl refreshing={pulling} onRefresh={pull} colors={[C.navy]} />}>
-      {next && <View style={{ paddingHorizontal: 16 }}><Heading action={t('All bookings')} onPress={() => nav.navigate('Tabs', { screen: 'Bookings' })}>{t('Your next visit')}</Heading>
-        <Card label={`${next.serviceName}, ${when(next)}`} onPress={() => nav.navigate('Booking', { id: next.id })} style={[row, { gap: 16, borderLeftWidth: 4, borderLeftColor: C.bronze }]}><View style={{ flex: 1, gap: 4 }}><View style={[row, { gap: 8, flexWrap: 'wrap' }]}><State b={next} /><T s="small" color={C.soft}>{when(next)}</T></View><T s="lead" w="semi">{next.serviceName}</T>{next.price != null && <T s="small" w="semi" color={C.bronze}>{inr(next.total)}{next.advance > 0 && !next.advanceWaiting ? ` • ${t('{amount} advance paid', { amount: inr(next.advance) })}` : ''}</T>}</View><View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: C.low, alignItems: 'center', justifyContent: 'center' }}><ChevronRight size={20} color={C.navy} /></View></Card></View>}
+      {group ? <GroupTabs list={groups} value={group.id} onChange={pick} /> : <View style={{ height: 94 }} />}</View>
+    <View><Glow /><View style={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: 10 }}><Pressable accessibilityRole="search" accessibilityLabel={t('Search services')} onPress={() => nav.navigate('Services', { search: true })} style={[row, { minHeight: 50, borderRadius: R.m, backgroundColor: C.white, paddingHorizontal: 16, gap: 10 }, edge, shadow]}><Search size={21} color={C.navy} /><T color={C.soft} numberOfLines={1} style={{ flex: 1 }}>{group ? t('Search in {name} and more', { name: group.name }) : t('Search services')}</T></Pressable></View></View>
+    <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: 8, gap: 24, paddingBottom: 32 }} refreshControl={<RefreshControl refreshing={pulling} onRefresh={pull} colors={[C.navy]} />}>
+      {next && <View style={{ paddingHorizontal: 16 }}><Card label={`${t('Your next visit')}: ${next.serviceName}, ${when(next)}`} onPress={() => nav.navigate('Booking', { id: next.id })} style={[row, { gap: 14, borderLeftWidth: 4, borderLeftColor: C.bronze, paddingVertical: 12 }]}><View style={{ flex: 1, gap: 4 }}><View style={[row, { gap: 8, flexWrap: 'wrap' }]}><State b={next} /><T s="small" color={C.soft}>{when(next)}</T></View><T s="lead" w="semi" numberOfLines={1}>{next.serviceName}</T>{next.price != null && next.advance > 0 && !next.advanceWaiting && <T s="small" w="semi" color={C.bronze}>{`${inr(next.total)} • ${t('{amount} advance paid', { amount: inr(next.advance) })}`}</T>}</View><ChevronRight size={22} color={C.navy} /></Card></View>}
       {away && <View style={{ paddingHorizontal: 16 }}><ComingSoon key={away.name ?? 'x'} soon={away} /></View>}
       {promos.length > 0 && <Banners list={promos} width={width - 32} onOpen={(p) => nav.navigate('Services', { ids: p.allServices ? undefined : p.serviceIds.join(','), name: p.name })} />}
-      {!promos.length && !away && slides}
-      <View style={{ paddingHorizontal: 16 }}><Heading action={t('See all')} onPress={() => nav.navigate('Tabs', { screen: 'Explore' })}>{t('Services')}</Heading>
-        {cats.error && !cats.data ? <Failed error={cats.error} retry={cats.refetch} /> : <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{!cats.data ? [1, 2, 3, 4, 5, 6].map((n) => <Skeleton key={n} style={{ width: third, height: 116, borderRadius: R.l }} />)
-          : six(cats.data).map((x) => <Pressable key={x.id} accessibilityRole="button" onPress={() => nav.navigate('Services', { categoryId: x.id, name: x.name })} style={({ pressed }) => [{ width: third, backgroundColor: C.white, borderRadius: R.l, padding: 4, opacity: pressed ? 0.8 : 1 }, edge, shadow]}><Photo src={x.coverUrl} icon={x.icon} style={{ width: '100%', height: 80 }} /><View style={{ flex: 1, minHeight: 30, justifyContent: 'center', paddingVertical: 4 }}><T s="small" w="semi" center {...(x.name.includes(' ') ? { numberOfLines: 2 } : { fit: true })} style={{ lineHeight: 17 }}>{x.name}</T></View></Pressable>)}</View>}</View>
-      {(promos.length > 0 || away) && slides}
-      {(!popular.list || popular.list.length > 0) && !popular.error && <View><View style={{ paddingHorizontal: 16 }}><Heading>{place ? t('Often booked in {place}', { place: place.name }) : t('Often booked')}</Heading></View>
-        {!popular.list ? <View style={[row, { gap: 8, paddingHorizontal: 16 }]}><Skeleton style={{ width: 200, height: 172, borderRadius: R.l }} /><Skeleton style={{ width: 200, height: 172, borderRadius: R.l }} /></View> : <FlatList horizontal data={popular.list} keyExtractor={(s) => s.id} renderItem={({ item }) => <ServiceTile s={item} width={202} />} onEndReached={popular.more} showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 6, gap: 8 }} />}</View>}
+      {cats.error && !cats.data ? <Failed error={cats.error} retry={cats.refetch} /> : !group ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 16 }}>{[1, 2, 3, 4].map((n) => <Skeleton key={n} style={{ width: (width - 40) / 2, height: 172, borderRadius: R.l }} />)}</View> : <Inside key={group.id} g={group} all={all} place={place?.id} width={width} />}
+      {(promos.length > 0 || !away) && slides}
     </ScrollView>
-    <PlaceSheet open={choose} onClose={() => setChoose(false)} value={place} onPick={setPlace} onAway={setSoon} />
+    <WhereSheet open={choose} onClose={() => setChoose(false)} />
   </View>;
+}
+/** What the chosen group holds: its kinds of work first, then what people book most, or simply everything it sells. */
+function Inside({ g, all, place, width }: { g: Category; all: Category[]; place?: string; width: number }) {
+  const t = useT(), nav = useGo(), kids = all.filter((c) => c.parentId === g.id && countIn(all, c) > 0), cols = kids.length === 2 || kids.length === 4 ? 2 : 3, third = Math.floor((width - 32 - 8 * (cols - 1)) / cols), goods = g.kind === 'goods';
+  const q = useEndless<Service>('/public/services', { categoryId: g.id, locationId: place }, { size: 20 }), list = q.isPlaceholderData ? undefined : q.list, seeAll = () => nav.navigate('Services', { categoryId: g.id, name: g.name });
+  const show = (list ?? []).slice(0, goods || !kids.length ? 8 : 6), grid = goods || kids.length < 2;
+  return <>
+    {kids.length > 1 && <View style={{ paddingHorizontal: 16 }}><Heading action={t('See all')} onPress={seeAll}>{g.name}</Heading><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{kids.slice(0, 6).map((x) => <Pressable key={x.id} accessibilityRole="button" onPress={() => nav.navigate('Services', { categoryId: x.id, name: x.name })} style={({ pressed }) => [{ width: third, backgroundColor: C.white, borderRadius: R.l, padding: 4, opacity: pressed ? 0.8 : 1 }, edge, shadow]}><Photo src={x.coverUrl} icon={x.icon} style={{ width: '100%', height: cols === 2 ? 104 : 80 }} /><View style={{ flex: 1, minHeight: 30, justifyContent: 'center', paddingVertical: 4 }}><T s="small" w="semi" center {...(x.name.includes(' ') ? { numberOfLines: 2 } : { fit: true })} style={{ lineHeight: 17 }}>{x.name}</T></View></Pressable>)}</View></View>}
+    {q.error && !list ? <Failed error={q.error} retry={q.refetch} /> : !list || show.length > 0 ? <View><View style={{ paddingHorizontal: 16 }}><Heading action={grid && q.total > show.length ? t('See all') : undefined} onPress={seeAll}>{kids.length > 1 ? t(goods ? 'Choose what you need' : 'Often booked') : g.name}</Heading></View>
+      {!list ? <View style={[row, { gap: 8, paddingHorizontal: 16 }]}><Skeleton style={{ flex: 1, height: 172, borderRadius: R.l }} /><Skeleton style={{ flex: 1, height: 172, borderRadius: R.l }} /></View>
+        : grid ? <View style={{ paddingHorizontal: 16, gap: 8 }}>{Array.from({ length: Math.ceil(show.length / 2) }, (_, r) => <View key={r} style={{ flexDirection: 'row', gap: 8 }}><ServiceTile s={show[r * 2]!} />{show[r * 2 + 1] ? <ServiceTile s={show[r * 2 + 1]!} /> : <View style={{ flex: 1 }} />}</View>)}</View>
+        : <FlatList horizontal data={list} keyExtractor={(s) => s.id} renderItem={({ item }) => <ServiceTile s={item} width={202} />} onEndReached={q.more} showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 6, gap: 8 }} />}</View> : null}
+  </>;
 }

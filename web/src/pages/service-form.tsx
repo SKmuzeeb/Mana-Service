@@ -1,7 +1,7 @@
 import { Building2, CalendarCheck, Check, CircleAlert, CircleDollarSign, FileText, HardHat, House, MapPin, Package, SearchCheck, SlidersHorizontal, Wrench, Video } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { FormProvider, useForm, useFormContext } from 'react-hook-form';
-import { Link, useBlocker, useNavigate, useParams } from 'react-router';
+import { Link, useBlocker, useNavigate, useParams, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { FormField } from '@/components/form-field';
 import { categoryOptions, GalleryField, ImageField, Picker } from '@/components/pickers';
@@ -16,6 +16,7 @@ import { useCan } from '@/lib/auth';
 import { useAction, useGet } from '@/lib/hooks';
 import { LANGUAGES, useT } from '@/lib/i18n';
 import type { Category, Pricing, Ref, Slot } from '@/lib/types';
+import { quantity, steps, UNITS } from '@/lib/units';
 import { cn, inr, slugify } from '@/lib/utils';
 import { PRICING } from './services';
 
@@ -50,20 +51,20 @@ const SECTIONS = [
 const INFO = { address: 'Address', landmark: 'Landmark', alternate_phone: 'Alternate phone', problem_description: 'Description of the problem', photos: 'Photos', preferred_language: 'Preferred language' };
 
 export default function ServiceForm() {
-  const { id } = useParams();
+  const { id } = useParams(), [query] = useSearchParams();
   const { data, error, refetch } = useGet(id ? `/admin/services/${id}` : null, { staleTime: Infinity });
   if (error) return <ErrorState error={error} retry={refetch} />;
   if (id && !data) return <DetailSkeleton />;
-  return <Editor key={id ?? 'new'} service={data} />;
+  return <Editor key={id ?? 'new'} service={data} categoryId={query.get('categoryId') ?? ''} />;
 }
 
 function Section({ id, title, hint, children }: { id: string; title: string; hint: string; children: ReactNode }) {
   return <Panel id={id} className="scroll-mt-20" aria-labelledby={`${id}-h`}><div className="border-b px-5 py-4 sm:px-6"><h2 id={`${id}-h`} className="text-base font-semibold">{title}</h2><p className="mt-0.5 text-sm text-muted">{hint}</p></div><div className="space-y-6 px-5 py-6 sm:px-6">{children}</div></Panel>;
 }
 
-function Editor({ service }: { service?: any }) {
+function Editor({ service, categoryId }: { service?: any; categoryId: string }) {
   const t = useT(); const go = useNavigate(); const can = useCan(); const confirm = useConfirm();
-  const start = useMemo(() => (service ? fromApi(service) : fresh()), [service]);
+  const start = useMemo(() => (service ? fromApi(service) : { ...fresh(), categoryId }), [service, categoryId]);
   const form = useForm<Values>({ defaultValues: start, mode: 'onTouched' });
   const { formState: { errors, isDirty }, watch, setError, clearErrors } = form;
   const [lang, setLang] = useState('en'), [active, setActive] = useState('basics');
@@ -123,7 +124,7 @@ function Basics({ lang, setLang, errors }: { lang: string; setLang: (l: string) 
   const options = categoryOptions(cats); const chosen = cats?.find((c) => c.id === cat); const top = chosen?.parentId ? cats?.find((c) => c.id === chosen.parentId) : undefined;
   return <Section id="basics" title={t('Basic information')} hint={t('What the service is, in the words customers use.')}>
     <div className="flex flex-wrap items-center justify-between gap-3"><div role="tablist" aria-label={t('Language')} className="inline-flex rounded-control bg-[#f1ede7] p-0.5">{LANGUAGES.map((l) => { const x = tr[l.code]!, full = x.name && x.shortDescription && x.description; return <button key={l.code} type="button" role="tab" aria-selected={lang === l.code} onClick={() => setLang(l.code)} className={cn('flex items-center gap-1.5 rounded-md px-3 py-1 text-sm transition-colors', lang === l.code ? 'bg-white font-medium shadow-sm' : 'text-muted hover:text-ink')}>{l.native}{errors.translations?.[l.code] ? <CircleAlert className="size-3.5 text-danger" /> : <span className={cn('size-1.5 rounded-full', full ? 'bg-brand' : 'bg-[#c9c3b7]')} title={t(full ? 'Complete' : 'Incomplete')} />}</button>; })}</div>
-      {!main && <span className="text-xs text-muted">{t('Anything left empty is shown in English.')}</span>}</div>
+      {!main && <span className="text-xs text-muted">{t('Leave this empty: we write it from the English by ourselves. What you type here is used instead.')}</span>}</div>
     <div lang={lang} key={lang} className="space-y-5">
       <FormField name={`${p}.name`} label={t('Service name')} required={main} hint={!main && tr.en!.name ? tr.en!.name : undefined}>{(f, a) => <Input {...a} {...f} maxLength={120} placeholder={main ? t('For example, Tap and pipe repair') : ''} />}</FormField>
       <FormField name={`${p}.shortDescription`} label={t('Short description')} hint={main ? t('One line, shown on cards and in search. {n} of 200 characters.', { n: tr[lang]!.shortDescription.length }) : tr.en!.shortDescription}>{(f, a) => <Input {...a} {...f} maxLength={200} />}</FormField>
@@ -145,15 +146,22 @@ function Setup() {
   </Section>;
 }
 function PricingSection() {
-  const t = useT(); const { watch, setValue, clearErrors, formState: { errors } } = useFormContext<Values>(); const { model, amount, maxAmount, minimumHours } = watch('pricing'), advance = watch('advanceAmount');
-  const hints: Record<string, string> = { fixed: 'One price for everyone', starting: 'Final price is agreed on site', range: 'A minimum and a maximum', hourly: 'Charged by time', quote: 'You send a price after looking at the job', free: 'No charge' };
-  const names: Record<string, string> = { fixed: 'Price', starting: 'Starts from', range: 'Minimum price', hourly: 'Price per hour' };
-  const preview = model === 'free' ? t('Free') : model === 'quote' ? t('On quotation') : amount == null ? null : model === 'starting' ? `${t('From')} ${inr(amount)}` : model === 'range' ? `${inr(amount)} – ${inr(maxAmount)}` : model === 'hourly' ? `${inr(amount)} / ${t('hr')}, ${t('minimum {n}', { n: inr(amount * (minimumHours ?? 1)) })}` : inr(amount);
+  const t = useT(); const { watch, setValue, clearErrors, formState: { errors } } = useFormContext<Values>(); const { model, amount, maxAmount, minimumHours, unit, step, minQuantity, maxQuantity } = watch('pricing'), cats = useGet<Category[]>('/admin/categories').data ?? [], rootOf = (id?: string | null): Category | undefined => { const c = cats.find((x) => x.id === id); return c?.parentId ? rootOf(c.parentId) : c; }, group = rootOf(watch('categoryId')), units = [...new Set([...(group?.units.length ? group.units : UNITS), ...(unit ? [unit] : [])])], advance = watch('advanceAmount');
+  const hints: Record<string, string> = { fixed: 'One price for everyone', starting: 'Final price is agreed on site', range: 'A minimum and a maximum', hourly: 'Charged by time', unit: 'Per litre, kilo, piece and so on', quote: 'You send a price after looking at the job', free: 'No charge' };
+  const names: Record<string, string> = { fixed: 'Price', starting: 'Starts from', range: 'Minimum price', hourly: 'Price per hour', unit: 'Price for one unit' };
+  const preview = model === 'free' ? t('Free') : model === 'quote' ? t('On quotation') : amount == null ? null : model === 'starting' ? `${t('From')} ${inr(amount)}` : model === 'range' ? `${inr(amount)} – ${inr(maxAmount)}` : model === 'hourly' ? `${inr(amount)} / ${t('hr')}, ${t('minimum {n}', { n: inr(amount * (minimumHours ?? 1)) })}` : model === 'unit' ? `${inr(amount)} / ${unit ?? '…'}` : inr(amount);
+  // Something in a group that is sold by quantity starts with that kind of price.
+  useEffect(() => { if (group?.kind === 'goods' && model === 'fixed' && amount == null) setValue('pricing.model', 'unit'); }, [group?.id]); // eslint-disable-line
+  useEffect(() => { if (model !== 'unit') return; if (!unit && units[0]) setValue('pricing.unit', units[0]); if (!step) setValue('pricing.step', steps(unit ?? units[0]).includes(0.5) ? 0.5 : 1); }, [model, unit]); // eslint-disable-line
   return <Section id="pricing" title={t('Pricing')} hint={t('Choose how this service is charged. All prices are in rupees.')}>
     <FormField name="pricing.model" label={t('Pricing model')}>{(f) => <Choice label={t('Pricing model')} value={f.value} onChange={f.onChange} options={Object.entries(PRICING).map(([value, l]) => ({ value, label: t(l), hint: t(hints[value]!) }))} />}</FormField>
     {names[model] && <div className="grid gap-5 sm:grid-cols-2"><FormField name="pricing.amount" label={t(names[model])} required>{(f, a) => <NumberInput {...a} value={f.value} onChange={f.onChange} prefix="₹" />}</FormField>
       {model === 'range' && <FormField name="pricing.maxAmount" label={t('Maximum price')} required>{(f, a) => <NumberInput {...a} value={f.value} onChange={f.onChange} prefix="₹" />}</FormField>}
-      {model === 'hourly' && <FormField name="pricing.minimumHours" label={t('Minimum hours')}>{(f, a) => <NumberInput {...a} value={f.value} onChange={f.onChange} suffix={t('hours')} step={0.5} />}</FormField>}</div>}
+      {model === 'hourly' && <FormField name="pricing.minimumHours" label={t('Minimum hours')}>{(f, a) => <NumberInput {...a} value={f.value} onChange={f.onChange} suffix={t('hours')} step={0.5} />}</FormField>}
+      {model === 'unit' && <><FormField name="pricing.unit" label={t('Unit')} required hint={group && <Link to="/groups" className="hover:text-brand">{t('Units come from the group {name}', { name: group.name })}</Link>}>{(f, a) => <Select {...a} value={f.value} onChange={(x) => { f.onChange(x); setValue('pricing.step', steps(x).includes(0.5) ? 0.5 : 1); setValue('pricing.minQuantity', null); setValue('pricing.maxQuantity', null); }} options={units.map((u) => ({ value: u, label: t(u) }))} />}</FormField>
+        <FormField name="pricing.step" label={t('Customers choose in steps of')}>{(f, a) => <Select {...a} value={String(f.value ?? 1)} onChange={(x) => { f.onChange(Number(x)); setValue('pricing.minQuantity', null); setValue('pricing.maxQuantity', null); }} options={[...new Set([...steps(unit), ...(step ? [step] : [])])].sort((x, y) => x - y).map((n) => ({ value: String(n), label: quantity(n, unit) }))} />}</FormField>
+        <FormField name="pricing.minQuantity" label={t('Smallest order')} hint={minQuantity ? quantity(minQuantity, unit) : t('Empty means one step')}>{(f, a) => <NumberInput {...a} value={f.value} onChange={f.onChange} step={step ?? 1} suffix={t(unit ?? '')} />}</FormField>
+        <FormField name="pricing.maxQuantity" label={t('Largest order')} hint={maxQuantity ? quantity(maxQuantity, unit) : t('Empty means {n}', { n: quantity((step ?? 1) * 20, unit) })}>{(f, a) => <NumberInput {...a} value={f.value} onChange={f.onChange} step={step ?? 1} suffix={t(unit ?? '')} />}</FormField></>}</div>}
     {preview && <p className="rounded-control bg-canvas px-4 py-3 text-sm"><span className="text-muted">{t('Customers will see')}:</span> <b className="tnum font-semibold">{preview}</b></p>}
     {model !== 'free' && <div className="grid gap-5 sm:grid-cols-2"><FormField name="advanceAmount" label={t('Advance to book')} hint={advance ? t('Customers pay this online when they book. It is taken off their final bill.') : t('Customers book without paying first.')}>{(f, a) => <NumberInput {...a} value={f.value} onChange={f.onChange} prefix="₹" />}</FormField></div>}
     {model !== 'free' && <div className="border-t pt-6"><h3 className="font-semibold">{t('Who gets what')}</h3><p className="mb-4 mt-0.5 text-sm text-muted">{t('Taken from what the customer pays after any discount. A change applies to new bookings only.')}</p><SplitField value={{ type: watch('commissionType'), value: watch('commissionValue') }} onChange={(x) => { setValue('commissionType', x.type, { shouldDirty: true }); setValue('commissionValue', x.value, { shouldDirty: true }); clearErrors('commissionValue'); }} price={amount} error={errors.commissionValue?.message as string | undefined} /></div>}

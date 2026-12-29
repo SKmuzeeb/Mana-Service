@@ -18,7 +18,7 @@ import type { Category, ServiceRow } from '@/lib/types';
 import { date, inr, price } from '@/lib/utils';
 
 export const SERVICE_TYPES = { home: 'Home service', online: 'Online service', at_location: 'At-location service' } as Record<string, string>;
-export const PRICING = { fixed: 'Fixed price', starting: 'Starting price', range: 'Price range', hourly: 'Hourly pricing', quote: 'Custom quotation', free: 'Free service' } as Record<string, string>;
+export const PRICING = { fixed: 'Fixed price', starting: 'Starting price', range: 'Price range', hourly: 'Hourly pricing', unit: 'By quantity', quote: 'Custom quotation', free: 'Free service' } as Record<string, string>;
 
 /** Actions shared by the table and the details page. */
 export function useServiceActions() {

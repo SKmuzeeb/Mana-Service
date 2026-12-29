@@ -16,7 +16,9 @@ export function AccountNotice({ me }: { me: Me }) {
     suspended: ['Your account is on hold', 'You cannot start or finish jobs. Please call our office.'],
     inactive: ['You are not taking new jobs', 'You can still finish the jobs you have. Turn new jobs on again in your profile.'],
   };
-  const s = says[me.status]; if (!s) return null;
+  const s = says[me.status], off = [...new Set(me.services.filter((x) => x.on === false).map((x) => x.group ?? x.name))];
+  if (!s && off.length) return <div role="status" className="mt-5 flex items-start gap-3 rounded-panel bg-warn-soft p-4 text-sm text-warn"><TriangleAlert className="mt-0.5 size-5 shrink-0" /><div><p className="font-semibold">{t('{name} is switched off for now', { name: off.join(', ') })}</p><p className="mt-0.5">{t('You will not get new jobs for it. Jobs you already have stay yours. We tell you when it is on again.')}</p></div></div>;
+  if (!s) return null;
   const bad = ['rejected', 'suspended'].includes(me.status), I = bad ? TriangleAlert : Clock3;
   return <div role="status" className={`mt-5 flex items-start gap-3 rounded-panel p-4 text-sm ${bad ? 'bg-danger-soft text-danger' : 'bg-warn-soft text-warn'}`}><I className="mt-0.5 size-5 shrink-0" /><div><p className="font-semibold">{t(s[0])}</p>{bad && me.statusReason && <p className="mt-0.5">{me.statusReason}</p>}<p className="mt-0.5">{t(s[1])}</p></div></div>;
 }

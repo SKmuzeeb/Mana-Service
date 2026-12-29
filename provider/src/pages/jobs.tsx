@@ -9,6 +9,7 @@ import { useI18n, useT, type T } from '@/lib/i18n';
 import { clock, cn, inr, today, weekdayDate } from '@/lib/utils';
 import { useTitle } from '@/public/shell';
 import { AlertSetup } from '~/components/calls';
+import { quantity } from '@/lib/units';
 import { AccountNotice, JobStatus } from '~/components/job-bits';
 import { useMe } from '~/lib/me';
 import type { Job } from '~/lib/types';
@@ -43,5 +44,5 @@ function Row({ j, when }: { j: Job; when: string }) {
   const t = useT();
   const where = [j.address, j.place].filter(Boolean).join(', ');
   return <li><Link to={`/jobs/${j.id}`} className={cn('group flex items-center gap-4 rounded-panel border p-4 transition-colors hover:border-brand/50', j.status === 'in_progress' && 'border-brand')}><div className="min-w-0 flex-1"><p className="tnum text-base font-semibold">{when}</p>
-    <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm"><span className="font-medium group-hover:text-brand">{j.serviceName}</span><JobStatus value={j.status} /></p><p className="mt-1 text-sm text-muted">{j.customerName}{j.price != null && <b className="tnum font-semibold text-ink"> · {j.providerEarning != null ? t('You earn {amount}', { amount: inr(j.providerEarning) }) : inr(j.total)}</b>}</p>{j.rating != null && <div className="mt-1"><Stars value={j.rating} /></div>}{where && <p className="mt-1 flex items-start gap-1.5 text-sm text-muted"><MapPin className="mt-0.5 size-4 shrink-0" /><span className="min-w-0">{where}</span></p>}</div><ChevronRight className="size-5 shrink-0 text-muted" /></Link></li>;
+    <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm"><span className="font-medium group-hover:text-brand">{[j.serviceName, quantity(j.quantity, j.unit, t)].filter(Boolean).join(' • ')}</span><JobStatus value={j.status} /></p><p className="mt-1 text-sm text-muted">{j.customerName}{j.price != null && <b className="tnum font-semibold text-ink"> · {j.providerEarning != null ? t('You earn {amount}', { amount: inr(j.providerEarning) }) : inr(j.total)}</b>}</p>{j.rating != null && <div className="mt-1"><Stars value={j.rating} /></div>}{where && <p className="mt-1 flex items-start gap-1.5 text-sm text-muted"><MapPin className="mt-0.5 size-4 shrink-0" /><span className="min-w-0">{where}</span></p>}</div><ChevronRight className="size-5 shrink-0 text-muted" /></Link></li>;
 }

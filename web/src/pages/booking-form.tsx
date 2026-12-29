@@ -14,17 +14,18 @@ import { useCan } from '@/lib/auth';
 import { useApiForm, useDebounced, useGet } from '@/lib/hooks';
 import { useT } from '@/lib/i18n';
 import type { Ref, Slot } from '@/lib/types';
+import { quantity } from '@/lib/units';
 import { clock, inr, today } from '@/lib/utils';
 import { CustomerForm } from './customers';
 
 export default function BookingForm() {
   const t = useT(); const go = useNavigate(); const can = useCan(); const [params] = useSearchParams(); const [adding, setAdding] = useState(false);
-  const { form, onSubmit, pending } = useApiForm<any>(null, { customerId: null, serviceId: null, scheduledDate: today(1), startTime: '10:00', hours: null, locationId: null, address: '', customerNotes: '', couponCode: '', price: null },
+  const { form, onSubmit, pending } = useApiForm<any>(null, { customerId: null, serviceId: null, scheduledDate: today(1), startTime: '10:00', hours: null, quantity: null, locationId: null, address: '', customerNotes: '', couponCode: '', price: null },
     (v) => api.post('/admin/bookings', { ...v, customerId: v.customerId?.id, serviceId: v.serviceId?.id, locationId: v.locationId?.id ?? null, couponCode: v.couponCode || null }), { success: 'Booking created. Now assign a provider.', onSuccess: (b) => go(`/bookings/${b.id}`) });
   const v = form.watch(); const service = useGet(v.serviceId ? `/admin/services/${v.serviceId.id}` : null).data; const model = service?.pricing?.model;
   const useCustomer = async (id: string) => { const c = await api.get(`/admin/customers/${id}`); form.setValue('customerId', { id: c.id, name: c.fullName } as Ref); form.clearErrors('customerId'); if (c.locationId) form.setValue('locationId', { id: c.locationId, name: c.place }); if (c.address) form.setValue('address', c.address); };
   useEffect(() => { const id = params.get('customer'); if (id) useCustomer(id).catch(() => {}); }, []); // eslint-disable-line
-  const ask = useDebounced(JSON.stringify({ serviceId: v.serviceId?.id, customerId: v.customerId?.id ?? null, hours: v.hours, couponCode: v.couponCode || null, price: v.price }), 400);
+  const ask = useDebounced(JSON.stringify({ serviceId: v.serviceId?.id, customerId: v.customerId?.id ?? null, hours: v.hours, quantity: v.quantity, couponCode: v.couponCode || null, price: v.price }), 400);
   const q = useQuery<any, ApiError>({ queryKey: ['quote', ask], enabled: !!v.serviceId, retry: false, queryFn: () => api.post('/admin/bookings/quote', JSON.parse(ask)) });
   const slots = (service?.availability as Slot[] | undefined)?.filter((s) => s.weekday === new Date(`${v.scheduledDate}T00:00:00Z`).getUTCDay());
   const outside = v.scheduledDate && slots && !slots.some((s) => v.startTime >= s.startTime && v.startTime < s.endTime);
@@ -39,6 +40,7 @@ export default function BookingForm() {
         <FormField name="scheduledDate" label={t('Date')} required>{(f, a) => <Input {...a} {...f} type="date" min={today()} />}</FormField>
         <FormField name="startTime" label={t('Start time')} required hint={slots && (outside ? <span className="text-warn">{t('Outside the usual hours for this service. You can still book it.')}</span> : `${t(DAYS[slots[0]!.weekday]!)}: ${slots.map((s) => `${clock(s.startTime)} – ${clock(s.endTime)}`).join(', ')}`)}>{(f, a) => <Input {...a} {...f} type="time" />}</FormField>
         {model === 'hourly' && <FormField name="hours" label={t('Hours')} hint={t('Minimum {n}', { n: service.pricing.minimumHours ?? 1 })}>{(f, a) => <NumberInput {...a} value={f.value} onChange={f.onChange} step={0.5} suffix={t('hours')} />}</FormField>}
+        {model === 'unit' && <FormField name="quantity" label={t('How much?')} required hint={t('{min} to {max}, in steps of {step}', { min: quantity(service.pricing.minQuantity, service.pricing.unit), max: quantity(service.pricing.maxQuantity, service.pricing.unit), step: quantity(service.pricing.step, service.pricing.unit) })}>{(f, a) => <NumberInput {...a} value={f.value} onChange={f.onChange} step={service.pricing.step} suffix={t(service.pricing.unit)} />}</FormField>}
         <FormField name="locationId" label={t('Village, town or city')} required={home} className="sm:col-start-1">{(f, a) => <Picker {...a} source="location" params={{ type: 'village,town,city,locality', active: 'true' }} value={f.value} onChange={f.onChange} placeholder={t('Search locations')} />}</FormField>
         <FormField name="address" label={t('Address')} required={home}>{(f, a) => <Input {...a} {...f} placeholder={t('House number, street and landmark')} />}</FormField>
         <FormField name="customerNotes" label={t('What the customer needs')} className="sm:col-span-2">{(f, a) => <Textarea {...a} {...f} />}</FormField></Panel></div>

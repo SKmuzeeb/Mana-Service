@@ -5,7 +5,7 @@ import { config } from '../config.ts';
 import { one, rows } from '../db.ts';
 import { getSettings } from './settings.ts';
 
-export const LIVE = `s.status = 'published' AND s.deleted_at IS NULL AND EXISTS (SELECT 1 FROM service_categories c WHERE c.id = s.category_id AND c.is_active)`;
+export const LIVE = `s.status = 'published' AND s.deleted_at IS NULL AND category_live(s.category_id)`;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const PAGES: Record<string, [title: string, description: string]> = {
   '/': ['Homiwell | Home services in Macherla and Manikonda', 'Homiwell sends trusted people for fan repair, plumbing, electrical work, cleaning, painting and home help. See the price, choose a time and book online.'],

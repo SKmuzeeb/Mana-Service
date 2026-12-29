@@ -3,7 +3,7 @@ import { useRoute } from '@react-navigation/native';
 import { useState } from 'react';
 import { Linking, View } from 'react-native';
 import { api, ApiError } from '../lib/api';
-import { clock, dateTime, dayName, inr, today, weekdayDate } from '../lib/format';
+import { clock, dateTime, dayName, inr, qty, today, weekdayDate } from '../lib/format';
 import { useAction, useGet } from '../lib/hooks';
 import { useT } from '../lib/i18n';
 import type { JobDetail } from '../lib/types';
@@ -29,7 +29,8 @@ export function JobPage() {
     {open && <Steps j={j} />}
     {j.review && <Card style={{ gap: 8 }}><H>{t('The customer rated you')}</H><Stars value={j.review.rating} size={20} />{!!j.review.comment && <T>{j.review.comment}</T>}</Card>}
     {open && j.price == null && <Notice tone="amber">{t('Our office must set the final price before the customer can pay. Send them a message below.')}</Notice>}
-    <Card><View style={[row, { gap: 16 }]}><Avatar name={j.customer.name} /><View style={{ flex: 1 }}><T s="lead" w="semi">{j.customer.name}</T><T s="small" color={C.soft}>{where || t('Customer')}</T></View>{open && j.customer.phone && <IconButton icon={Phone} bg={C.navy} color={C.white} label={`${t('Call')} ${j.customer.name}`} onPress={() => void Linking.openURL(`tel:+91${j.customer.phone}`)} />}</View>
+    {(!!j.quantity || !!j.details?.length) && <Card style={{ gap: 2 }}><H>{t(j.quantity ? 'What to bring' : 'What the customer chose')}</H>{!!j.quantity && <Info name={j.serviceName} strong>{qty(j.quantity, j.unit, t)}</Info>}{j.details?.map((d) => <Info key={d.label} name={d.label}>{d.value}</Info>)}</Card>}
+    <Card><View style={[row, { gap: 16 }]}><Avatar name={j.customer.name} /><View style={{ flex: 1 }}><T s="lead" w="semi">{j.customer.name}</T><T s="small" color={C.soft}>{where || t('Customer')}</T>{!!j.customer.bookedBy && <T s="small" w="semi" color={C.bronze}>{t('Booked and paid by {name}', { name: j.customer.bookedBy })}</T>}</View>{open && j.customer.phone && <IconButton icon={Phone} bg={C.navy} color={C.white} label={`${t('Call')} ${j.customer.name}`} onPress={() => void Linking.openURL(`tel:+91${j.customer.phone}`)} />}</View>
       {open ? (!!j.address || j.latitude != null) && <Button small kind="line" icon={MapPin} style={{ marginTop: 14 }} onPress={() => void Linking.openURL(mapOf(j, where))}>{t('Open in Maps')}</Button> : <T s="small" color={C.faint} style={{ marginTop: 10 }}>{t('The address and phone number are hidden once a job is over.')}</T>}
       {!!j.customerNotes && <><Line /><T s="small" color={C.faint}>{t('What the customer told us')}</T><T style={{ marginTop: 3 }}>{j.customerNotes}</T></>}{!!j.cancelReason && <><Line /><T s="small" color={C.faint}>{t('Why it was cancelled')}</T><T style={{ marginTop: 3 }}>{j.cancelReason}</T></>}</Card>
     <Card><H>{t('Bill')}</H>{j.price == null ? <T color={C.soft}>{t('Not set yet')}</T> : <>{j.discount > 0 && <><Info name={t('Price')}>{inr(j.price)}</Info><Info bronze name={t('Discount')}>{`−${inr(j.discount)}`}</Info></>}<Info name={t(j.paid > 0 ? 'Total' : 'Customer pays')} strong={j.paid <= 0}>{inr(j.total)}</Info>{j.paid > 0 && <><Info bronze name={t('Already paid online')}>{`−${inr(j.paid)}`}</Info><Line /><Info name={t('Customer still pays in the app')} strong>{inr(left)}</Info></>}{j.providerEarning != null && <><Line /><Info bronze name={t('Homiwell fee')}>{`−${inr((j.total ?? 0) - j.providerEarning)}`}</Info><Info name={t('You earn')} strong>{inr(j.providerEarning)}</Info></>}<Info name={t('Payment')}><Status value={j.paymentStatus} /></Info></>}{at('in_progress') && <Info name={t('Started')}>{dateTime(at('in_progress'))}</Info>}{at('completed') && <Info name={t('Done')}>{dateTime(at('completed'))}</Info>}</Card>

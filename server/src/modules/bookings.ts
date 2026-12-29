@@ -9,13 +9,14 @@ import { cashfreeOn } from '../lib/cashfree.ts';
 import { onlineLeft, refundOnline } from '../lib/refunds.ts';
 import { ringSoon } from '../lib/offers.ts';
 import { sendCsv } from '../lib/csv.ts';
+import { answers } from '../lib/groups.ts';
 import { nameOf, placeOf } from '../lib/i18n.ts';
 
 const tag = 'Bookings';
 const actorOf = (u: AuthUser): Actor => ({ id: u.id, name: u.name, type: u.type });
 const query = listQuery.extend({ status: csvList, paymentStatus: z.string().optional(), providerId: uuid.optional(), customerId: uuid.optional(), serviceId: uuid.optional(), locationId: uuid.optional(), from: isoDate.optional(), to: isoDate.optional(), unassigned: z.string().optional() });
 const from = 'FROM bookings b JOIN customers c ON c.id = b.customer_id LEFT JOIN providers p ON p.id = b.provider_id';
-const listSelect = `SELECT b.id, b.code, b.status, b.payment_status, b.scheduled_date, b.start_time, b.end_time, b.price, b.discount, b.total, b.created_at, b.source, b.customer_id, c.full_name customer_name, c.phone customer_phone, b.provider_id, p.full_name provider_name, p.photo_url provider_photo, b.service_id, ${nameOf('service', 'b.service_id')} service_name, ${placeOf('b.location_id')} place`;
+const listSelect = `SELECT b.id, b.code, b.status, b.payment_status, b.scheduled_date, b.start_time, b.end_time, b.price, b.discount, b.total, b.created_at, b.source, b.customer_id, c.full_name customer_name, c.phone customer_phone, b.provider_id, p.full_name provider_name, p.photo_url provider_photo, b.service_id, ${nameOf('service', 'b.service_id')} service_name, b.quantity, b.unit, ${placeOf('b.location_id')} place`;
 const filters = (q: z.infer<typeof query>) => new Where().search(q.search, 'b.code', 'c.full_name', 'c.phone', 'p.full_name', nameOf('service', 'b.service_id'))
   .when(q.status?.length, 'b.status = ANY(?)', q.status).when(q.paymentStatus, 'b.payment_status = ?', q.paymentStatus).when(q.providerId, 'b.provider_id = ?', q.providerId).when(q.customerId, 'b.customer_id = ?', q.customerId)
   .when(q.serviceId, 'b.service_id = ?', q.serviceId).when(q.from, 'b.scheduled_date >= ?', q.from).when(q.to, 'b.scheduled_date <= ?', q.to)
@@ -57,16 +58,16 @@ route('get', '/admin/bookings/export', { tag, summary: 'Export filtered bookings
   const w = filters(q);
   const data = await rows(`${listSelect} ${from} ${w.sql} ${orderBy(q.sort, sorts, 'b.created_at DESC, b.id')} LIMIT 50000`, w.values);
   await audit(user, 'export', 'booking', null, `Exported ${data.length} bookings`);
-  sendCsv(res, 'bookings', [['Booking', 'code'], ['Customer', 'customer_name'], ['Phone', 'customer_phone'], ['Service', 'service_name'], ['Provider', 'provider_name'], ['Date', 'scheduled_date'], ['Time', 'start_time'], ['Place', 'place'], ['Price', 'price'], ['Discount', 'discount'], ['Total', 'total'], ['Payment', 'payment_status'], ['Status', 'status'], ['Created', 'created_at']], data);
+  sendCsv(res, 'bookings', [['Booking', 'code'], ['Customer', 'customer_name'], ['Phone', 'customer_phone'], ['Service', 'service_name'], ['Quantity', 'quantity'], ['Unit', 'unit'], ['Provider', 'provider_name'], ['Date', 'scheduled_date'], ['Time', 'start_time'], ['Place', 'place'], ['Price', 'price'], ['Discount', 'discount'], ['Total', 'total'], ['Payment', 'payment_status'], ['Status', 'status'], ['Created', 'created_at']], data);
 });
-const create = z.object({ customerId: uuid, serviceId: uuid, scheduledDate: isoDate, startTime: time, hours: z.number().min(0.5).max(24).nullish(), locationId: uuid.nullish(), address: optText(300), customerNotes: optText(1000), couponCode: z.string().trim().max(20).nullish(), price: z.number().min(0).max(10_000_000).nullish() });
+const create = z.object({ customerId: uuid, serviceId: uuid, scheduledDate: isoDate, startTime: time, hours: z.number().min(0.5).max(24).nullish(), quantity: z.number().positive().max(10_000).nullish(), answers, locationId: uuid.nullish(), address: optText(300), customerNotes: optText(1000), couponCode: z.string().trim().max(20).nullish(), price: z.number().min(0).max(10_000_000).nullish() });
 route('post', '/admin/bookings', { tag, summary: 'Create a booking for a customer, for example by phone', auth: 'admin', perm: 'bookings.manage', body: create }, ({ body: b, user }) => tx(async (db) => {
   const x = await createBooking(db, b, actorOf(user));
   await audit(user, 'create', 'booking', x.id, `Created booking ${x.code}`, undefined, db);
   return bookingDetail(x.id, db);
 }).then((x) => { ringSoon(); return x; }));
-route('post', '/admin/bookings/quote', { tag, summary: 'Price and discount preview before booking', auth: 'admin', perm: 'bookings.manage', body: z.object({ serviceId: uuid, customerId: uuid.nullish(), hours: z.number().nullish(), couponCode: z.string().nullish(), price: z.number().min(0).nullish() }) }, ({ body: b, res }) => tx(async (db) => {
-  const price = b.price ?? quote(await one('SELECT * FROM pricing_configurations WHERE service_id = $1', [b.serviceId], db), b.hours);
+route('post', '/admin/bookings/quote', { tag, summary: 'Price and discount preview before booking', auth: 'admin', perm: 'bookings.manage', body: z.object({ serviceId: uuid, customerId: uuid.nullish(), hours: z.number().nullish(), quantity: z.number().positive().nullish(), couponCode: z.string().nullish(), price: z.number().min(0).nullish() }) }, ({ body: b, res }) => tx(async (db) => {
+  const price = b.price ?? quote(await one('SELECT * FROM pricing_configurations WHERE service_id = $1', [b.serviceId], db), b.hours, b.quantity);
   const offer = await findDiscount(db, b.serviceId, b.customerId ?? null, price, b.couponCode);
   res.locals.ok = true;
   return { price, discount: offer?.discount ?? 0, total: price == null ? null : price - (offer?.discount ?? 0), offer: offer?.name ?? null };

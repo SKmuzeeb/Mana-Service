@@ -41,6 +41,7 @@ const router = createBrowserRouter([{ element: <Gate />, errorElement: <Crash />
   { path: 'services/new', element: page(() => import('./pages/service-form'), 'services.manage') },
   { path: 'services/:id', element: page(() => import('./pages/service-detail'), 'services.view') },
   { path: 'services/:id/edit', element: page(() => import('./pages/service-form'), 'services.manage') },
+  { path: 'groups', element: page(() => import('./pages/groups'), 'categories.view') },
   { path: 'categories', element: page(() => import('./pages/categories'), 'categories.view') },
   { path: 'providers', element: page(() => import('./pages/providers'), 'providers.view') },
   { path: 'providers/:id', element: page(() => import('./pages/provider-detail'), 'providers.view') },

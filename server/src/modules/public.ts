@@ -7,6 +7,7 @@ import { conflict, notFound } from '../errors.ts';
 import { csvList, flag, isoDate, limit, listQuery, orderBy, Page, phone, route, text, uuid } from '../http.ts';
 import { openSlots } from '../lib/booking.ts';
 import { siteUrls } from '../lib/addresses.ts';
+import { fieldsIn } from '../lib/groups.ts';
 import { requestLanguage, tr } from '../lib/i18n.ts';
 import { resetWay } from '../lib/codes.ts';
 import { getSettings } from '../lib/settings.ts';
@@ -17,7 +18,7 @@ const tag = 'Public catalogue';
 /** A category is visible only while it and all of its parents are active. */
 const liveCategories = `live AS (SELECT id, parent_id FROM service_categories WHERE parent_id IS NULL AND is_active UNION ALL SELECT c.id, c.parent_id FROM service_categories c JOIN live ON c.parent_id = live.id WHERE c.is_active)`;
 const card = (lang: string) => `s.id, s.slug, ${tr('service', 'name', 's.id', lang)} AS name, ${tr('service', 'short_description', 's.id', lang)} short_description, s.category_id, ${tr('category', 'name', 's.category_id', lang)} category_name, c.icon category_icon,
-  s.service_type, s.offering_type, s.duration_minutes, s.thumbnail_url, s.online_booking, s.is_featured, s.is_popular, s.rating_avg, s.rating_count, jsonb_build_object('model', p.model, 'amount', p.amount, 'max_amount', p.max_amount, 'minimum_hours', p.minimum_hours, 'currency', p.currency) pricing`;
+  s.service_type, s.offering_type, s.duration_minutes, s.thumbnail_url, s.online_booking, s.is_featured, s.is_popular, s.rating_avg, s.rating_count, jsonb_build_object('model', p.model, 'amount', p.amount, 'max_amount', p.max_amount, 'minimum_hours', p.minimum_hours, 'currency', p.currency, 'unit', p.unit, 'step', p.step, 'min_quantity', p.min_quantity, 'max_quantity', p.max_quantity) pricing`;
 const from = `FROM services s JOIN live ON live.id = s.category_id JOIN service_categories c ON c.id = s.category_id LEFT JOIN pricing_configurations p ON p.service_id = s.id`;
 const published = `s.status = 'published' AND s.deleted_at IS NULL`;
 
@@ -29,7 +30,7 @@ route('get', '/public/i18n/:language', { tag, summary: 'Interface text for one l
   const list = await rows('SELECT key, value FROM ui_translations WHERE language = $1', [params.language]);
   res.json({ data: Object.fromEntries(list.map((r) => [r.key, r.value])) }); // keys are sentences, so skip camel-casing
 });
-route('get', '/public/categories', { tag, summary: 'Active categories, flat, with parent ids. With locationId, only services offered there are counted.', query: z.object({ lang: z.string().optional(), locationId: uuid.optional() }) }, async ({ req, query: q }) => rows(`WITH RECURSIVE ${liveCategories} SELECT c.id, c.parent_id, c.slug, c.icon, c.cover_url, c.display_order, ${tr('category', 'name', 'c.id', '$1')} AS name, ${tr('category', 'description', 'c.id', '$1')} description,
+route('get', '/public/categories', { tag, summary: 'Active categories, flat, with parent ids. With locationId, only services offered there are counted.', query: z.object({ lang: z.string().optional(), locationId: uuid.optional() }) }, async ({ req, query: q }) => rows(`WITH RECURSIVE ${liveCategories} SELECT c.id, c.parent_id, c.slug, c.icon, c.cover_url, c.kind, c.display_order, ${tr('category', 'name', 'c.id', '$1')} AS name, ${tr('category', 'description', 'c.id', '$1')} description,
   (SELECT count(*) FROM services s WHERE s.category_id = c.id AND ${published} AND ($2::uuid IS NULL OR offered_at(s.id, s.all_locations, (SELECT path FROM locations WHERE id = $2)))) service_count FROM service_categories c JOIN live ON live.id = c.id ORDER BY c.display_order, name`, [await requestLanguage(req), q.locationId ?? null]));
 
 const query = listQuery.extend({ lang: z.string().optional(), categoryId: uuid.optional(), locationId: uuid.optional(), serviceType: z.enum(['home', 'online', 'at_location']).optional(), featured: flag, popular: flag, homepage: flag, ids: csvList });
@@ -39,7 +40,7 @@ route('get', '/public/services', { tag, summary: 'Published services', query }, 
   w.add(`${published} AND ${lang}::text IS NOT NULL`).when(q.categoryId, inCategory('s.category_id'), q.categoryId).when(q.serviceType, 's.service_type = ?', q.serviceType)
     .when(q.featured !== undefined, 's.is_featured = ?', q.featured).when(q.ids?.length, 's.id::text = ANY(?)', q.ids).when(q.popular !== undefined, 's.is_popular = ?', q.popular).when(q.homepage !== undefined, 's.show_on_homepage = ?', q.homepage)
     .when(q.locationId, `EXISTS (SELECT 1 FROM locations here WHERE here.id = ? AND ${liveLocation('here')} AND offered_at(s.id, s.all_locations, here.path))`, q.locationId);
-  if (q.search) { const p = w.param(`%${q.search.replace(/[\\%_]/g, '\\$&')}%`); w.add(`EXISTS (SELECT 1 FROM service_translations t WHERE t.service_id = s.id AND (t.name ILIKE ${p} OR t.short_description ILIKE ${p} OR array_to_string(t.keywords, ' ') ILIKE ${p}))`); }
+  if (q.search) { const p = w.param(`%${q.search.replace(/[\\%_]/g, '\\$&')}%`); w.add(`EXISTS (SELECT 1 FROM service_translations t WHERE t.service_id = s.id AND (t.name ILIKE ${p} OR t.short_description ILIKE ${p} OR array_to_string(t.keywords, ' ') ILIKE ${p} OR t.language = 'en' AND auto_text(t.name, ${lang}) ILIKE ${p}))`); }
   const [data, total] = await Promise.all([
     rows(`WITH RECURSIVE ${liveCategories} SELECT ${card(lang)} ${from} ${w.sql} ${orderBy(q.sort, { name: 'name', price: 'p.amount', rating: 's.rating_avg', newest: 's.published_at' }, 's.is_featured DESC, s.is_popular DESC, s.published_at DESC, s.id')} ${limit(q)}`, w.values),
     one(`WITH RECURSIVE ${liveCategories} SELECT count(*) n ${from} ${w.sql}`, w.values),
@@ -47,17 +48,17 @@ route('get', '/public/services', { tag, summary: 'Published services', query }, 
   return new Page(data, q, total!.n);
 });
 route('get', '/public/services/:slug', { tag, summary: 'One published service in full' }, async ({ params, req }) => {
-  const s = await one(`WITH RECURSIVE ${liveCategories} SELECT ${card('$2')}, ${['description', 'booking_requirements', 'inclusions', 'seo_title', 'seo_description'].map((f) => `${tr('service', f, 's.id', '$2')} ${f}`).join(', ')}, s.required_customer_info, s.confirmation_type, s.all_locations, s.service_radius_km,
+  const s = await one(`WITH RECURSIVE ${liveCategories} SELECT ${card('$2')}, ${['description', 'booking_requirements', 'inclusions', 'seo_title', 'seo_description'].map((f) => `${tr('service', f, 's.id', '$2')} ${f}`).join(', ')}, s.required_customer_info, g.kind, ${fieldsIn('category_fields(s.category_id)', '$2')} fields, s.confirmation_type, s.all_locations, s.service_radius_km,
     jsonb_build_object('cancellation_allowed', s.cancellation_allowed, 'cancellation_window_hours', s.cancellation_window_hours, 'cancellation_fee_percent', s.cancellation_fee_percent, 'reschedule_allowed', s.reschedule_allowed, 'reschedule_window_hours', s.reschedule_window_hours, 'max_reschedules', s.max_reschedules, 'min_advance_hours', s.min_advance_hours, 'max_advance_days', s.max_advance_days) rules,
     (SELECT coalesce(jsonb_agg(url ORDER BY sort_order), '[]') FROM service_images WHERE service_id = s.id) gallery,
     (SELECT coalesce(jsonb_agg(jsonb_build_object('weekday', weekday, 'start_time', to_char(start_time, 'HH24:MI'), 'end_time', to_char(end_time, 'HH24:MI')) ORDER BY weekday, start_time), '[]') FROM service_availability WHERE service_id = s.id) availability,
     (SELECT coalesce(jsonb_agg(x), '[]') FROM (SELECT r.rating, r.comment, r.admin_response, r.created_at, split_part(cu.full_name, ' ', 1) customer_name FROM reviews r JOIN customers cu ON cu.id = r.customer_id WHERE r.service_id = s.id AND r.status = 'published' ORDER BY r.created_at DESC LIMIT 10) x) reviews
-    ${from} WHERE ${published} AND s.slug = $1`, [params.slug, await requestLanguage(req)]);
+    ${from} JOIN service_categories g ON g.id = category_root(s.category_id) WHERE ${published} AND s.slug = $1`, [params.slug, await requestLanguage(req)]);
   if (!s) throw notFound('Service');
   return s;
 });
 route('get', '/public/services/:slug/slots', { tag, summary: 'Bookable time windows on a date', query: z.object({ date: isoDate }) }, async ({ params, query: q }) => {
-  const s = await one(`SELECT s.* FROM services s WHERE ${published} AND s.slug = $1 AND s.online_booking`, [params.slug]);
+  const s = await one(`SELECT s.* FROM services s WHERE ${published} AND s.slug = $1 AND s.online_booking AND category_live(s.category_id)`, [params.slug]);
   if (!s) throw notFound('Service');
   return openSlots(s, q.date);
 });
@@ -90,7 +91,7 @@ route('get', '/public/home', { tag, summary: 'Home screen: banners, offers, feat
   const list = (cond: string) => rows(`WITH RECURSIVE ${liveCategories} SELECT ${card('$1')} ${from} WHERE ${published} AND ${cond} ORDER BY s.rating_avg DESC, s.published_at DESC LIMIT 12`, [lang]);
   const live = 'p.is_active AND current_date BETWEEN p.starts_at AND p.ends_at';
   const [promotions, featured, popular, homepage] = await Promise.all([
-    rows(`SELECT p.id, p.name, p.description, p.type, p.banner_url, p.link_url, p.discount_type, p.discount_value, p.max_discount, p.min_order, p.ends_at, p.all_services, (SELECT coalesce(array_agg(service_id), '{}') FROM promotion_services WHERE promotion_id = p.id) service_ids FROM promotions p WHERE ${live} AND p.type NOT IN ('featured','coupon') ORDER BY p.starts_at DESC LIMIT 10`),
+    rows(`SELECT p.id, coalesce(auto_text(p.name, $1), p.name) AS name, coalesce(auto_text(p.description, $1), p.description) description, p.type, p.banner_url, p.link_url, p.discount_type, p.discount_value, p.max_discount, p.min_order, p.ends_at, p.all_services, (SELECT coalesce(array_agg(service_id), '{}') FROM promotion_services WHERE promotion_id = p.id) service_ids FROM promotions p WHERE ${live} AND p.type NOT IN ('featured','coupon') ORDER BY p.starts_at DESC LIMIT 10`, [lang]),
     list(`(s.is_featured OR EXISTS (SELECT 1 FROM promotion_services ps JOIN promotions p ON p.id = ps.promotion_id WHERE ps.service_id = s.id AND p.type = 'featured' AND ${live}))`),
     list('s.is_popular'), list('s.show_on_homepage'),
   ]);

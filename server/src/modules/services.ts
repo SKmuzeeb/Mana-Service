@@ -5,6 +5,8 @@ import { AppError, forbidden, invalid, notFound } from '../errors.ts';
 import { csvList, flag, limit, listQuery, optText, optUpload, orderBy, Page, route, slug, time, uploadUrl, uuid } from '../http.ts';
 import { audit, diff } from '../lib/activity.ts';
 import { sendCsv } from '../lib/csv.ts';
+import { unitName } from '../lib/groups.ts';
+import { follow, translateSoon } from '../lib/translate.ts';
 import { languages, nameOf, placeOf } from '../lib/i18n.ts';
 import { freeSlug, slugify } from './categories.ts';
 
@@ -18,12 +20,19 @@ const translation = z.object({
   inclusions: words(30), keywords: words(30), seoTitle: optText(120), seoDescription: optText(300),
 });
 export const pricing = z.object({
-  model: z.enum(['fixed', 'starting', 'range', 'hourly', 'quote', 'free']), amount: money.nullish(), maxAmount: money.nullish(), minimumHours: z.number().min(0.5).max(24).nullish(),
+  model: z.enum(['fixed', 'starting', 'range', 'hourly', 'quote', 'free', 'unit']), amount: money.nullish(), maxAmount: money.nullish(), minimumHours: z.number().min(0.5).max(24).nullish(),
+  unit: unitName.nullish(), step: z.number().min(0.001).max(1000).nullish(), minQuantity: z.number().min(0.001).max(10_000).nullish(), maxQuantity: z.number().max(10_000).nullish(),
 }).superRefine((p, c) => {
-  if (['fixed', 'starting', 'range', 'hourly'].includes(p.model) && p.amount == null) c.addIssue({ code: 'custom', path: ['amount'], message: 'Enter an amount' });
+  if (['fixed', 'starting', 'range', 'hourly', 'unit'].includes(p.model) && p.amount == null) c.addIssue({ code: 'custom', path: ['amount'], message: 'Enter an amount' });
   if (p.model === 'range' && !(p.maxAmount != null && p.maxAmount > (p.amount ?? 0))) c.addIssue({ code: 'custom', path: ['maxAmount'], message: 'Must be higher than the minimum' });
+  if (p.model !== 'unit') return;
+  const step = p.step ?? 1, min = p.minQuantity ?? step, whole = (n: number) => Math.abs(n / step - Math.round(n / step)) < 1e-6;
+  if (!p.unit) c.addIssue({ code: 'custom', path: ['unit'], message: 'Choose a unit' });
+  if (!whole(min)) c.addIssue({ code: 'custom', path: ['minQuantity'], message: `Use steps of ${step}` });
+  if (p.maxQuantity != null && (p.maxQuantity < min || !whole(p.maxQuantity))) c.addIssue({ code: 'custom', path: ['maxQuantity'], message: p.maxQuantity < min ? 'Must not be less than the minimum' : `Use steps of ${step}` });
 }).transform((p) => ({ // drop values that do not belong to the chosen model
   model: p.model, amount: ['quote', 'free'].includes(p.model) ? null : p.amount!, maxAmount: p.model === 'range' ? p.maxAmount! : null, minimumHours: p.model === 'hourly' ? p.minimumHours ?? 1 : null,
+  ...(p.model === 'unit' ? { unit: p.unit!, step: p.step ?? 1, minQuantity: p.minQuantity ?? p.step ?? 1, maxQuantity: p.maxQuantity ?? Math.round((p.step ?? 1) * Math.max(20, Math.ceil((p.minQuantity ?? 0) / (p.step ?? 1))) * 1000) / 1000 } : { unit: null, step: null, minQuantity: null, maxQuantity: null }),
 }));
 const slot = z.object({ weekday: z.number().int().min(0).max(6), startTime: time, endTime: time }).refine((s) => s.endTime > s.startTime, { path: ['endTime'], message: 'Must be after the start time' });
 export const slots = z.array(slot).max(70).superRefine((list, c) => {
@@ -127,14 +136,15 @@ async function save(id: string | null, b: Body, user: AuthUser) {
       slug: wanted || before?.slug || await freeSlug('services', slugify(name), db) };
     const s = id ? (await update('services', id, data, db))! : await insert('services', { ...data, createdBy: user.id }, db);
 
+    const had = Object.fromEntries((await rows('SELECT * FROM service_translations WHERE service_id = $1', [s.id], db)).map((x) => [x.language, x]));
     for (const code of codes) {
-      const t = translations[code];
-      if (!t) continue;
-      if (!t.name) { await db.query('DELETE FROM service_translations WHERE service_id = $1 AND language = $2', [s.id, code]); continue; }
+      if (!translations[code]) continue;
+      const t = follow(had, translations, code, fallback);
+      if (![t.name, t.shortDescription, t.description, t.bookingRequirements, ...t.inclusions, ...t.keywords].some(Boolean)) { await db.query('DELETE FROM service_translations WHERE service_id = $1 AND language = $2', [s.id, code]); continue; }
       await insert('service_translations', { serviceId: s.id, language: code, ...t }, db, `ON CONFLICT (service_id, language) DO UPDATE SET ${['name', 'short_description', 'description', 'booking_requirements', 'inclusions', 'keywords', 'seo_title', 'seo_description'].map((c) => `${c} = excluded.${c}`).join(', ')}, updated_at = now()`);
     }
     if (!price) await db.query('DELETE FROM pricing_configurations WHERE service_id = $1', [s.id]);
-    else await insert('pricing_configurations', { serviceId: s.id, ...price }, db, 'ON CONFLICT (service_id) DO UPDATE SET model = excluded.model, amount = excluded.amount, max_amount = excluded.max_amount, minimum_hours = excluded.minimum_hours, updated_at = now()');
+    else await insert('pricing_configurations', { serviceId: s.id, ...price }, db, 'ON CONFLICT (service_id) DO UPDATE SET model = excluded.model, amount = excluded.amount, max_amount = excluded.max_amount, minimum_hours = excluded.minimum_hours, unit = excluded.unit, step = excluded.step, min_quantity = excluded.min_quantity, max_quantity = excluded.max_quantity, updated_at = now()');
     await db.query('DELETE FROM service_images WHERE service_id = $1', [s.id]);
     await db.query('INSERT INTO service_images (service_id, url, sort_order) SELECT $1, url, n FROM unnest($2::text[]) WITH ORDINALITY g(url, n)', [s.id, gallery]);
     // Areas where the office switched this service off stay off. So do areas switched on inside them while the service stays everywhere.
@@ -154,6 +164,7 @@ async function save(id: string | null, b: Body, user: AuthUser) {
       }
     }
     await audit(user, id ? 'update' : 'create', 'service', s.id, `${id ? 'Updated' : 'Created'} service "${name}"`, before && diff(before, s, ['slug', 'category_id', 'service_type', 'online_booking', 'all_locations', 'confirmation_type', 'advance_amount', 'commission_type', 'commission_value', 'is_featured', 'is_popular', 'show_on_homepage']), db);
+    translateSoon();
     return detail(s.id, db);
   });
 }
@@ -172,7 +183,7 @@ route('get', '/admin/services/counts', { tag, summary: 'Number of services in ea
 route('get', '/admin/services/export', { tag, summary: 'Export filtered services as CSV', auth: 'admin', perm: 'services.view', query }, async ({ query: q, res }) => {
   const w = filters(q);
   const data = await rows(`${listSelect} ${from} ${w.sql} ${orderBy(q.sort, sorts, 's.created_at DESC, s.id')}`, w.values);
-  sendCsv(res, 'services', [['Name', 'name'], ['Category', 'category_name'], ['Type', 'service_type'], ['Offering', 'offering_type'], ['Pricing', 'model'], ['Amount (INR)', 'amount'], ['Max amount (INR)', 'max_amount'], ['Status', 'status'], ['Days available', 'available_days'], ['Rating', 'rating_avg'], ['Reviews', 'rating_count'], ['Slug', 'slug'], ['Created', 'created_at']],
+  sendCsv(res, 'services', [['Name', 'name'], ['Category', 'category_name'], ['Type', 'service_type'], ['Offering', 'offering_type'], ['Pricing', 'model'], ['Amount (INR)', 'amount'], ['Per', 'unit'], ['Max amount (INR)', 'max_amount'], ['Status', 'status'], ['Days available', 'available_days'], ['Rating', 'rating_avg'], ['Reviews', 'rating_count'], ['Slug', 'slug'], ['Created', 'created_at']],
     data.map((r) => ({ ...r, ...r.pricing })));
 });
 route('post', '/admin/services/bulk', { tag, summary: 'Publish, unpublish, archive or delete several services', auth: 'admin', perm: ['services.publish', 'services.delete'], body: z.object({ ids: z.array(uuid).min(1).max(200), action: z.enum(['publish', 'unpublish', 'archive', 'delete']) }) }, async ({ body: b, user, res }) => {

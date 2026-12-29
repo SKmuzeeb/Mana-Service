@@ -18,9 +18,9 @@ export async function requestLanguage(req: Request) {
   return l.codes.includes(wanted) ? wanted : (l.codes.length && req.acceptsLanguages(l.codes)) || l.fallback;
 }
 
-/** SQL for one translated column with fallback. Empty strings also fall back. `lang` is a bound placeholder. */
+/** SQL for one translated column. What the office typed comes first, then our own translation of the English, then the default language. Empty strings also fall back. `lang` is a bound placeholder. */
 export const tr = (kind: 'service' | 'category', col: string, idSql: string, lang: string) =>
-  `(SELECT x.${col} FROM ${kind}_translations x JOIN languages xl ON xl.code = x.language
+  `(SELECT CASE WHEN x.language = ${lang} THEN x.${col} ELSE coalesce(auto_text(x.${col}, ${lang}), x.${col}) END FROM ${kind}_translations x JOIN languages xl ON xl.code = x.language
     WHERE x.${kind}_id = ${idSql} AND x.${col}::text NOT IN ('', '{}') AND (x.language = ${lang} OR xl.is_default)
     ORDER BY (x.language = ${lang}) DESC LIMIT 1)`;
 /** Default-language name, for admin tables. */
