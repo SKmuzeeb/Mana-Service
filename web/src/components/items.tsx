@@ -3,7 +3,7 @@ import { useT } from '@/lib/i18n';
 import { quantity } from '@/lib/units';
 import { inr } from '@/lib/utils';
 
-export interface Item { serviceId: string; slug: string; groupId: string; name: string; thumbnailUrl: string | null; icon: string; published: boolean; quantity: number; unit: string; price: number; details: { label: string; value: string }[] }
+export interface Item { serviceId: string; slug: string; groupId: string; stallId?: string | null; stallName?: string | null; name: string; thumbnailUrl: string | null; icon: string; published: boolean; quantity: number; unit: string; price: number; details: { label: string; value: string }[] }
 /** Everything in one order, with how much of it and what they chose. */
 export function Items({ list, prices }: { list: Item[]; prices?: boolean }) {
   const t = useT();

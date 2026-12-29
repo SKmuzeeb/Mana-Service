@@ -13,6 +13,7 @@ import { Banners } from '~/components/carousel';
 import { GroupTabs } from '~/components/group-tabs';
 import { ComingSoon, DetectButton, PlaceField } from '~/components/place';
 import { Grid, Photo } from '~/components/service-card';
+import { Stalls } from './stall';
 import { useCategories, usePlace, useTitle } from '~/lib/site';
 import type { Card, Category, Promotion } from '~/lib/types';
 
@@ -28,6 +29,7 @@ export default function Home() {
   const search = (e: FormEvent) => { e.preventDefault(); go(`/services${qs({ search: term.trim() })}`); };
   const roots = (cats.data ?? []).filter((c) => !c.parentId).map((c) => ({ ...c, n: countIn(cats.data!, c) })).filter((c) => c.n > 0);
   const group = roots.find((c) => c.id === picked) ?? roots[0], kids = group ? cats.data!.filter((c) => c.parentId === group.id && countIn(cats.data!, c) > 0) : [];
+  const goods = group?.kind === 'goods';
   const inside = useList<Card>('/public/services', qs({ categoryId: group?.id, locationId: place?.id, lang, pageSize: 8 }), !!group);
   return <>
     <section className={cn('bg-brand', !group && 'rounded-b-[28px]')}>
@@ -50,10 +52,11 @@ export default function Home() {
 
     <section id="group" role="tabpanel" className="wrap pt-10 md:pt-12" aria-labelledby="cats">
       {cats.error ? <ErrorState error={cats.error} retry={() => cats.refetch()} /> : !group ? <Grid className="md:grid-cols-3 lg:grid-cols-4" /> : <>
-        <div className="mb-5 flex items-end justify-between gap-4"><h2 id="cats" className="text-[22px] font-semibold">{group.name}</h2><Link to={`/services?categoryId=${group.id}`} className="inline-flex shrink-0 items-center gap-1 text-sm font-medium text-brand hover:text-brand-deep">{t('See all {n}', { n: group.n })}<ArrowRight className="size-4" /></Link></div>
+        <div className="mb-5 flex items-end justify-between gap-4"><h2 id="cats" className="text-[22px] font-semibold">{group.name}</h2><Link to={`/services?categoryId=${group.id}`} className={cn('inline-flex shrink-0 items-center gap-1 text-sm font-medium text-brand hover:text-brand-deep', goods && 'hidden')}>{t('See all {n}', { n: group.n })}<ArrowRight className="size-4" /></Link></div>
+        {goods ? <Stalls categoryId={group.id} /> : <>
         {kids.length > 1 && <ul className="mb-10 grid grid-cols-3 gap-3 sm:gap-4 md:grid-cols-4 lg:grid-cols-6">{kids.map((c) => <li key={c.id}><Link to={`/services?categoryId=${c.id}`} className="group flex h-full flex-col overflow-hidden rounded-panel bg-white shadow-card transition-shadow duration-200 hover:shadow-lift"><Photo src={c.coverUrl} icon={c.icon} className="aspect-[4/3] w-full" /><span className="grid flex-1 place-items-center p-2 text-center text-[13px] font-semibold leading-snug group-hover:text-brand sm:p-3 sm:text-sm">{c.name}</span></Link></li>)}</ul>}
         {kids.length > 1 && inside.data?.data.length !== 0 && <h3 className="mb-5 text-lg font-semibold">{t('Often booked')}</h3>}
-        {inside.error ? <ErrorState error={inside.error} retry={() => inside.refetch()} /> : <Grid list={inside.data?.data} className={cn('md:grid-cols-3 lg:grid-cols-4', inside.isPlaceholderData && 'opacity-60')} />}</>}
+        {inside.error ? <ErrorState error={inside.error} retry={() => inside.refetch()} /> : <Grid list={inside.data?.data} className={cn('md:grid-cols-3 lg:grid-cols-4', inside.isPlaceholderData && 'opacity-60')} />}</>}</>}
     </section>
 
     <section className="wrap pt-16" aria-labelledby="how"><div className="grid gap-8 border-t pt-10 lg:grid-cols-[280px_1fr]"><h2 id="how" className="text-[22px] font-semibold">{t('What happens after you book')}</h2>

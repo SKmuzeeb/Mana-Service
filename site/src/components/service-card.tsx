@@ -17,7 +17,7 @@ export function ServiceCard({ s }: { s: Card }) {
   const t = useT();
   return <div className="flex h-full flex-col overflow-hidden rounded-panel bg-white shadow-card transition-shadow duration-200 hover:shadow-lift"><Link to={`/services/${s.slug}`} className="group flex flex-1 flex-col">
     <Photo src={s.thumbnailUrl} icon={s.categoryIcon} className="aspect-[3/2] w-full" />
-    <div className="flex flex-1 flex-col p-3 sm:p-4"><h3 className="text-sm font-semibold leading-snug group-hover:text-brand sm:text-base">{s.name}</h3>
+    <div className="flex flex-1 flex-col p-3 sm:p-4"><h3 className="text-sm font-semibold leading-snug group-hover:text-brand sm:text-base">{s.name}</h3>{s.stallName && <p className="mt-0.5 truncate text-xs text-muted">{s.stallName}</p>}
       {s.shortDescription && <p className="mt-1.5 line-clamp-2 text-sm text-muted max-sm:hidden">{s.shortDescription}</p>}
       <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 pt-2.5 text-xs text-muted"><span className="tnum mr-auto text-sm font-semibold text-ink">{price(s.pricing, t)}</span>
         {s.ratingCount > 0 && <Rating value={s.ratingAvg} count={s.ratingCount} />}{s.durationMinutes && s.pricing?.model !== 'unit' && <span className="inline-flex items-center gap-1"><Clock className="size-3.5" />{duration(s.durationMinutes, t)}</span>}</div></div>

@@ -3,12 +3,14 @@ import type { Pricing, Slot } from '@/lib/types';
 
 export type { Item };
 /** Everything in a basket, with the rules and hours that all of it shares. */
-export interface InBasket extends Pick<Service, 'serviceType' | 'confirmationType' | 'requiredCustomerInfo' | 'rules' | 'availability'> { items: (Card & Pick<Service, 'fields'>)[] }
+export interface InBasket extends Pick<Service, 'serviceType' | 'confirmationType' | 'requiredCustomerInfo' | 'rules' | 'availability'> { stall?: { id: string; name: string; photoUrl: string | null; minOrder: number; isOpen: boolean } | null; items: (Card & Pick<Service, 'fields'>)[] }
 
 export interface Me { id: string; fullName: string; phone: string | null; email: string | null; address: string; locationId: string | null; place: string | null }
 export interface Category { id: string; parentId: string | null; slug: string; icon: string; coverUrl: string | null; kind?: 'visit' | 'goods'; name: string; description: string | null; serviceCount: number }
+/** A shop in one of the delivery groups. */
+export interface Stall { id: string; name: string; description: string; photoUrl: string | null; categoryId: string; categoryName: string; categoryIcon: string; opensAt: string; closesAt: string; daysOff: number[]; /** Takes orders at all. */ isOpen: boolean; /** Open at this moment. */ openNow: boolean; minOrder: number; itemCount: number; names: string[] }
 export interface Card {
-  id: string; /** The group service it belongs to. */ groupId: string; slug: string; name: string; shortDescription: string | null; categoryId: string; categoryName: string; categoryIcon: string; serviceType: string; offeringType: string;
+  id: string; /** The group service it belongs to. */ groupId: string; /** The shop that sells it. */ stallId?: string | null; stallName?: string | null; /** False while it is sold out or its shop is closed for now. */ inStock?: boolean; slug: string; name: string; shortDescription: string | null; categoryId: string; categoryName: string; categoryIcon: string; serviceType: string; offeringType: string;
   durationMinutes: number | null; thumbnailUrl: string | null; onlineBooking: boolean; isFeatured: boolean; isPopular: boolean; ratingAvg: number; ratingCount: number; pricing: Pricing;
 }
 /** What a group asks when someone books. */
