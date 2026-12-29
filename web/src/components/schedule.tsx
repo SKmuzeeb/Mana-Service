@@ -3,7 +3,7 @@ import { useT } from '@/lib/i18n';
 import type { Slot } from '@/lib/types';
 import { cn, clock } from '@/lib/utils';
 import { Button } from './ui/button';
-import { Input, Switch } from './ui/fields';
+import { Choice, Input, Switch } from './ui/fields';
 import { Tip } from './ui/overlays';
 
 export const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -25,7 +25,16 @@ export function ScheduleField({ value, onChange }: { value: Slot[]; onChange: (v
       </div> : <span className="flex h-8 items-center text-sm text-muted">{t('Closed')}</span>}
     </div>; })}</div>;
 }
-export function ScheduleView({ value }: { value: Slot[] }) {
+/** When a provider works: always, or in the hours they gave. */
+export interface Work { any: boolean; slots: Slot[] }
+export function WorkField({ value: { any, slots }, onChange }: { value: Work; onChange: (v: Work) => void }) {
   const t = useT();
+  return <div className="space-y-3"><Choice label={t('Working hours')} columns={2} value={any ? 'any' : 'own'} onChange={(x) => onChange({ any: x === 'any', slots: x === 'own' && !slots.length ? workWeek : slots })} options={[{ value: 'any', label: t('Any time'), hint: t('Jobs can come on any day, at any time.') }, { value: 'own', label: t('My own hours'), hint: t('Customers can book only in these hours. On a day that is off, no jobs come.') }]} />
+    {!any && <ScheduleField value={slots} onChange={(x) => onChange({ any, slots: x })} />}{!any && !slots.length && <p role="status" className="text-sm text-danger">{t('Every day is off, so no jobs will come.')}</p>}</div>;
+}
+export const workBody = (w: Work) => ({ anyTime: w.any, availability: w.any ? [] : w.slots });
+export function ScheduleView({ value, any }: { value: Slot[]; any?: boolean }) {
+  const t = useT();
+  if (any) return <p className="py-1.5">{t('Any day, any time')}</p>;
   return <dl>{ORDER.map((d) => { const list = value.filter((s) => s.weekday === d); return <div key={d} className="flex justify-between gap-4 py-1.5"><dt className="text-muted">{t(DAYS[d]!)}</dt><dd className={cn('tnum text-right', !list.length && 'text-muted')}>{list.length ? list.map((s) => `${clock(s.startTime)} – ${clock(s.endTime)}`).join(', ') : t('Closed')}</dd></div>; })}</dl>;
 }

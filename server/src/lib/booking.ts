@@ -116,13 +116,36 @@ export const hoursUntil = (date: string, t: string) => (startsAt(date, t).getTim
 export const endTime = (start: string, s: Row, hours?: number | null) => clock(minutes(start) + (hours ? hours * 60 : s.duration_minutes ?? 60));
 export const weekday = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay();
 
+/** Where the visit is, and a booking that is being moved, whose own time does not count as taken. */
+interface At { locationId?: string | null; booking?: string | null }
+const all = [{ start_time: '00:00', end_time: '24:00' }];
+/** The times when somebody who does this work there is working and free. Nothing when no provider covers it at all, because then the office finds someone. */
+async function staffed(list: Row[], date: string, lasts: number, at: At, db?: Db): Promise<Hours[] | undefined> {
+  const found = await rows(`SELECT p.id, p.status, p.any_time,
+      (SELECT coalesce(jsonb_agg(jsonb_build_object('start_time', to_char(a.start_time, 'HH24:MI'), 'end_time', to_char(a.end_time, 'HH24:MI')) ORDER BY a.start_time), '[]') FROM provider_availability a WHERE a.provider_id = p.id AND a.weekday = $2) hours,
+      (SELECT coalesce(jsonb_agg(jsonb_build_object('start_time', to_char(o.start_time, 'HH24:MI'), 'end_time', to_char(o.end_time, 'HH24:MI'))), '[]') FROM bookings o WHERE o.provider_id = p.id AND o.scheduled_date = $3 AND o.status IN ('provider_assigned','in_progress') AND o.id IS DISTINCT FROM $5::uuid) jobs
+    FROM providers p LEFT JOIN locations hl ON hl.id = p.location_id LEFT JOIN locations l ON l.id = $4::uuid
+      CROSS JOIN LATERAL (SELECT least(km_between(hl.latitude::float8, hl.longitude::float8, l.latitude::float8, l.longitude::float8), CASE WHEN p.located_at > now() - interval '12 hours' THEN km_between(p.latitude::float8, p.longitude::float8, l.latitude::float8, l.longitude::float8) END) km) far
+    WHERE p.status IN ('approved','active','inactive') AND (SELECT count(*) FROM provider_services ps WHERE ps.provider_id = p.id AND ps.status = 'approved' AND ps.service_id = ANY($1)) = cardinality($1::uuid[])
+      AND (l.id IS NULL OR CASE WHEN far.km IS NOT NULL THEN far.km <= p.travel_km ELSE p.location_id = ANY(l.path) OR EXISTS (SELECT 1 FROM provider_areas pa WHERE pa.provider_id = p.id AND pa.location_id = ANY(l.path)) END)`, [list.map((s) => s.id), weekday(date), date, at.locationId ?? null, at.booking ?? null], db);
+  if (!found.length) return undefined;
+  const open = found.filter((p) => p.status !== 'inactive').flatMap((p) => (p.jobs as Hours[]).reduce<Hours[]>((free, job) => {
+    const from = minutes(job.start_time) - lasts + 1, to = job.end_time; // a start inside this stretch would run into the job
+    return free.flatMap((x) => [{ start_time: x.start_time, end_time: from <= minutes(x.start_time) ? x.start_time : clock(Math.min(from, minutes(x.end_time))) }, { start_time: x.start_time > to ? x.start_time : to, end_time: x.end_time }]).filter((x) => x.start_time < x.end_time);
+  }, p.any_time ? all : p.hours));
+  const joined: Hours[] = [];
+  for (const x of open.sort((a, b) => a.start_time.localeCompare(b.start_time))) { const last = joined.at(-1); if (last && x.start_time <= last.end_time) { if (x.end_time > last.end_time) last.end_time = x.end_time; } else joined.push({ ...x }); }
+  return joined;
+}
 /** Bookable windows on one date, for one service or for everything in a basket. */
-export async function openSlots(list: Row[], date: string, db?: Db) {
+export async function openSlots(list: Row[], date: string, at: At = {}, db?: Db) {
   const service = together(list);
   const days = hoursUntil(date, '00:00') / 24;
   if (days > service.max_advance_days || days < -1) return [];
   const open = (await rows('SELECT service_id, start_time, end_time FROM service_availability WHERE service_id = ANY($1) AND weekday = $2 ORDER BY start_time', [list.map((s) => s.id), weekday(date)], db)) as (Hours & Row)[];
-  return shared(list.map((s) => open.filter((x) => x.service_id === s.id).map(({ start_time, end_time }) => ({ start_time, end_time })))).filter((s) => hoursUntil(date, s.end_time) > service.min_advance_hours);
+  const hours = shared(list.map((s) => open.filter((x) => x.service_id === s.id).map(({ start_time, end_time }) => ({ start_time, end_time }))));
+  const people = hours.length ? await staffed(list, date, service.duration_minutes ?? 60, at, db) : undefined;
+  return (people ? shared([hours, people]) : hours).filter((s) => hoursUntil(date, s.end_time) > service.min_advance_hours);
 }
 /** What the customer may still do themselves, using the same rules that cancelling and rescheduling enforce. */
 export function customerOptions(b: Row, s: Row) {
@@ -133,12 +156,12 @@ export function customerOptions(b: Row, s: Row) {
     can_reschedule: waiting && s.reschedule_allowed && b.reschedule_count < s.max_reschedules && left >= s.reschedule_window_hours,
   };
 }
-async function checkTime(list: Row[], date: string, start: string, actor: Actor, db: Db) {
+async function checkTime(list: Row[], date: string, start: string, actor: Actor, at: At, db: Db) {
   if (hoursUntil(date, start) < 0) throw invalid('scheduledDate', 'Choose a time in the future');
   if (actor.type === 'admin') return; // staff may agree a time outside the published slots by phone
   const service = together(list);
   if (hoursUntil(date, start) < service.min_advance_hours) throw invalid('startTime', `Book at least ${service.min_advance_hours} hours ahead`);
-  if (!(await openSlots(list, date, db)).some((s) => start >= s.start_time && start < s.end_time)) throw invalid('startTime', list.length > 1 ? 'We cannot bring all of this at that time' : 'This service is not available at that time');
+  if (!(await openSlots(list, date, at, db)).some((s) => start >= s.start_time && start < s.end_time)) throw invalid('startTime', list.length > 1 ? 'We cannot bring all of this at that time' : 'This service is not available at that time');
 }
 /** Another job of theirs at that time. `way` also leaves them the time to get from one to the other. */
 async function busy(db: Db, providerId: string, date: string, start: string, end: string, ignore: string, way: boolean) {
@@ -159,7 +182,7 @@ export async function createBooking(db: Db, n: NewBooking, actor: Actor) {
   const c = await one('SELECT * FROM customers WHERE id = $1', [n.customerId], db);
   if (!c) throw invalid('customerId', 'Choose a customer');
   if (c.status !== 'active') throw invalid('customerId', 'This customer account is not active');
-  await checkTime(list.map((x) => x.s), n.scheduledDate, n.startTime, actor, db);
+  await checkTime(list.map((x) => x.s), n.scheduledDate, n.startTime, actor, { locationId: n.locationId }, db);
   if (s.service_type === 'home') {
     if (!n.locationId) throw invalid('locationId', 'Choose the service location');
     if (!n.address) throw invalid('address', 'Enter the address for the visit');
@@ -174,7 +197,7 @@ export async function createBooking(db: Db, n: NewBooking, actor: Actor) {
   const advance = n.askAdvance ? advanceFor(s, price == null ? null : price - (offer?.discount ?? 0)) : 0;
   const status: BookingStatus = actor.type === 'admin' || (s.confirmation_type === 'instant' && !advance) ? 'confirmed' : 'requested';
   const b = await insert('bookings', {
-    customerId: c.id, serviceId: first.serviceId, more: list.length - 1, source: actor.type === 'admin' ? 'admin' : 'app', scheduledDate: n.scheduledDate, startTime: n.startTime, endTime: endTime(n.startTime, s, n.hours), hours: n.hours ?? null, quantity: many ? null : first.quantity, unit: many || first.quantity == null ? null : first.s.pricing.unit, details: JSON.stringify(many ? [] : first.details), contactName: n.contactPhone ? n.contactName ?? null : null, contactPhone: n.contactName ? n.contactPhone ?? null : null,
+    customerId: c.id, serviceId: first.serviceId, more: list.length - 1, source: actor.type === 'admin' ? 'admin' : 'app', scheduledDate: n.scheduledDate, startTime: n.startTime, endTime: endTime(n.startTime, s, n.hours), hours: n.hours ?? null, quantity: many ? null : first.quantity, unit: many || first.quantity == null ? null : first.s.pricing.unit, details: JSON.stringify(many ? [] : first.details), contactName: n.contactPhone ? n.contactName ?? null : null, contactPhone: n.contactPhone ?? null,
     locationId: n.locationId ?? null, address: n.address ?? '', latitude: n.latitude ?? null, longitude: n.longitude ?? null, customerNotes: n.customerNotes ?? '', price, discount: offer?.discount ?? 0, promotionId: offer?.promotionId ?? null, couponId: offer?.couponId ?? null, status, advance, advanceWaiting: advance > 0, rings: !advance, ...commissionOf(list),
   }, db);
   for (const [i, x] of list.entries()) if (x.quantity != null) await insert('booking_items', { bookingId: b.id, position: i + 1, serviceId: x.serviceId, quantity: x.quantity, unit: x.s.pricing.unit, price: many ? x.price : price, details: JSON.stringify(x.details) }, db);
@@ -244,7 +267,7 @@ export async function candidates(db: Db, b: Row, providerId?: string) {
       (SELECT count(*) FROM provider_services ps WHERE ps.provider_id = p.id AND ps.status = 'approved' AND ps.service_id = ANY(need.ids)) = cardinality(need.ids) AS offers,
       p.rating_count = 0 OR NOT EXISTS (SELECT 1 FROM services s WHERE s.id = ANY(need.ids) AND s.min_provider_rating > p.rating_avg) AS rated,
       l.id IS NULL OR p.location_id = ANY(l.path) OR EXISTS (SELECT 1 FROM provider_areas pa WHERE pa.provider_id = p.id AND pa.location_id = ANY(l.path)) AS covers,
-      NOT EXISTS (SELECT 1 FROM provider_availability a WHERE a.provider_id = p.id) OR EXISTS (SELECT 1 FROM provider_availability a WHERE a.provider_id = p.id AND a.weekday = $2 AND $3::time >= a.start_time AND $3::time < a.end_time) AS works,
+      p.any_time OR EXISTS (SELECT 1 FROM provider_availability a WHERE a.provider_id = p.id AND a.weekday = $2 AND $3::time >= a.start_time AND $3::time < a.end_time) AS works,
       NOT EXISTS (SELECT 1 FROM bookings o WHERE o.provider_id = p.id AND o.scheduled_date = $4 AND o.status IN ('provider_assigned','in_progress') AND o.start_time < $5 AND o.end_time > $3 AND o.id <> $1) AS free,
       NOT EXISTS (SELECT 1 FROM bookings o WHERE o.provider_id = p.id AND o.scheduled_date = $4 AND o.status IN ('provider_assigned','in_progress') AND o.id <> $1 AND too_close(o.start_time, o.end_time, $3, $5, travel_minutes(o.id, $1))) AS reaches, p.travel_km,
       (SELECT count(*) FROM bookings o WHERE o.provider_id = p.id AND o.status = 'completed') completed, p.user_id,
@@ -295,7 +318,7 @@ export async function rescheduleBooking(db: Db, id: string, date: string, start:
     if (b.reschedule_count >= s.max_reschedules) throw conflict('This booking has already been rescheduled the maximum number of times');
     if (hoursUntil(b.scheduled_date, b.start_time) < s.reschedule_window_hours) throw conflict(`Reschedule at least ${s.reschedule_window_hours} hours before the visit`);
   }
-  await checkTime(list, date, start, actor, db);
+  await checkTime(list, date, start, actor, { locationId: b.location_id, booking: id }, db);
   const end = endTime(start, s, b.hours);
   if (b.provider_id) {
     await db.query('SELECT 1 FROM providers WHERE id = $1 FOR UPDATE', [b.provider_id]);

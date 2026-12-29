@@ -49,23 +49,27 @@ export async function setAreas(id: string, ids: string[], db: Db) {
   await db.query('DELETE FROM provider_areas WHERE provider_id = $1', [id]);
   await db.query('INSERT INTO provider_areas SELECT $1, id FROM unnest($2::uuid[]) id ON CONFLICT DO NOTHING', [id, ids]);
 }
-export async function setAvailability(id: string, list: Row[], db: Db) {
+/** Older apps do not send `anyTime`. For them, no hours at all means any time, as their page says. */
+export async function setAvailability(id: string, list: Row[] | undefined, anyTime: boolean | undefined, db: Db) {
+  if (!list && anyTime === undefined) return;
+  await update('providers', id, { anyTime: anyTime ?? !list!.length }, db);
+  if (!list) return;
   await db.query('DELETE FROM provider_availability WHERE provider_id = $1', [id]);
   for (const a of list) await insert('provider_availability', { providerId: id, ...a }, db);
 }
 
 const body = z.object({
   fullName: text(100, 'Name'), phone, email, photoUrl: optUpload, bio: optText(1000), address: optText(300), locationId: uuid.nullish(), experienceYears: z.number().int().min(0).max(70).default(0), travelKm: z.number().int().min(5, 'Enter 5 to 200').max(200, 'Enter 5 to 200').optional(),
-  serviceIds: z.array(uuid).max(200).optional(), areaIds: z.array(uuid).max(500).optional(), availability: slots.optional(),
+  serviceIds: z.array(uuid).max(200).optional(), areaIds: z.array(uuid).max(500).optional(), availability: slots.optional(), anyTime: z.boolean().optional(),
 });
 async function save(id: string | null, b: z.infer<typeof body>, db: Db) {
-  const { serviceIds, areaIds, availability, ...data } = b;
+  const { serviceIds, areaIds, availability, anyTime, ...data } = b;
   const row = { ...data, photoUrl: b.photoUrl ?? null, locationId: b.locationId ?? null };
   const p = id ? await update('providers', id, row, db) : await insert('providers', row, db);
   if (!p) throw notFound('Provider');
   if (serviceIds) await assignServices(p.id, serviceIds, db);
   if (areaIds) await setAreas(p.id, areaIds, db);
-  if (availability) await setAvailability(p.id, availability, db);
+  await setAvailability(p.id, availability, anyTime, db);
   return p;
 }
 async function assignServices(id: string, ids: string[], db: Db) {

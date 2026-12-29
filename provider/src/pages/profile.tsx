@@ -4,14 +4,14 @@ import { Link, useNavigate } from 'react-router';
 import { z } from 'zod';
 import { FormField } from '@/components/form-field';
 import { Picker } from '@/components/pickers';
-import { ScheduleField } from '@/components/schedule';
+import { workBody, WorkField, type Work as Hours } from '@/components/schedule';
 import { Button } from '@/components/ui/button';
 import { DetailSkeleton, ErrorState, Rating, Stars } from '@/components/ui/display';
 import { Input, NumberInput, SwitchRow, Textarea } from '@/components/ui/fields';
 import { api } from '@/lib/api';
 import { useAction, useApiForm, useGet, useList } from '@/lib/hooks';
 import { useI18n, useT } from '@/lib/i18n';
-import type { Ref, Slot } from '@/lib/types';
+import type { Ref } from '@/lib/types';
 import { date, phoneText } from '@/lib/utils';
 import { PasswordForm } from '@/public/password-form';
 import { email } from '@/public/sign-in';
@@ -40,11 +40,11 @@ function Reviews() {
   return <section className={box}><h2 className="text-lg font-semibold">{t('What customers say')}</h2><ul className="mt-3 divide-y">{list.map((r) => <li key={r.id} className="py-3 text-sm"><div className="flex items-center justify-between gap-3"><Stars value={r.rating} /><time className="text-xs text-muted">{date(r.createdAt)}</time></div>{r.comment && <p className="mt-1.5">{r.comment}</p>}<p className="mt-1 text-xs text-muted">{r.customerName} · {r.serviceName}</p></li>)}</ul></section>;
 }
 function Work({ me }: { me: Me }) {
-  const t = useT(), f = useApiForm<{ areaIds: Ref[]; availability: Slot[]; travelKm: number }>(null, { travelKm: me.travelKm, areaIds: me.areas.map((a) => ({ id: a.id, name: a.name, hint: a.place ?? undefined })), availability: me.availability }, (v) => api.patch('/provider/me', { areaIds: v.areaIds.map((a) => a.id), availability: v.availability, travelKm: v.travelKm }), { success: 'Changes saved', onSuccess: () => f.form.reset(f.form.getValues()) });
+  const t = useT(), f = useApiForm<{ areaIds: Ref[]; availability: Hours; travelKm: number }>(null, { travelKm: me.travelKm, areaIds: me.areas.map((a) => ({ id: a.id, name: a.name, hint: a.place ?? undefined })), availability: { any: me.anyTime, slots: me.availability } }, (v) => api.patch('/provider/me', { areaIds: v.areaIds.map((a) => a.id), ...workBody(v.availability), travelKm: v.travelKm }), { success: 'Changes saved', onSuccess: () => f.form.reset(f.form.getValues()) });
   return <FormProvider {...f.form}><form onSubmit={f.onSubmit} noValidate className={`${box} space-y-5`}><h2 className="text-lg font-semibold">{t('Where and when you work')}</h2>
     <FormField name="travelKm" label={t('How far do you travel?')} hint={t('Jobs farther than this never ring.')}>{(x, a) => <NumberInput {...a} value={x.value} onChange={x.onChange} min={5} max={200} suffix="km" />}</FormField>
     <FormField name="areaIds" label={t('Areas')} hint={`${t('Choose a whole district or mandal, or single villages and towns.')} ${t('These help when a village has no position on our map.')}`}>{(x, a) => <Picker {...a} source="area" multiple value={x.value} onChange={x.onChange} placeholder={t('Add an area')} />}</FormField>
-    <FormField name="availability" label={t('Working hours')}>{(x) => <ScheduleField value={x.value} onChange={x.onChange} />}</FormField><Button type="submit" loading={f.pending} disabled={!f.form.formState.isDirty}>{t('Save changes')}</Button></form></FormProvider>;
+    <FormField name="availability" label={t('Working hours')}>{(x) => <WorkField value={x.value} onChange={x.onChange} />}</FormField><Button type="submit" loading={f.pending} disabled={!f.form.formState.isDirty}>{t('Save changes')}</Button></form></FormProvider>;
 }
 const details = z.object({ fullName: z.string().trim().min(1, 'Enter your name').max(100), email, experienceYears: z.number({ error: 'Enter whole years' }).int('Enter whole years').min(0).max(70, 'Enter 70 or less'), bio: z.string().max(1000, 'Keep this under 1,000 characters'), address: z.string().max(300), location: z.any() });
 function Details({ me }: { me: Me }) {

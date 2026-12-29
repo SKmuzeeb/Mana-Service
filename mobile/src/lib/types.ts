@@ -38,7 +38,7 @@ export interface BookingDetail extends Booking {
 
 export interface Provider {
   id: string; fullName: string; phone: string; email: string | null; bio: string; address: string; locationId: string | null; place: string | null; experienceYears: number; travelKm: number; status: string; statusReason: string | null; ratingAvg: number; ratingCount: number;
-  services: { id: string; name: string; status: string; /** False while its group is switched off. */ on?: boolean; group?: string | null }[]; areas: { id: string; name: string; type: string; place: string | null }[]; availability: Slot[]; stats: { total: number; completed: number; cancelled: number; upcoming: number };
+  services: { id: string; name: string; status: string; /** False while its group is switched off. */ on?: boolean; group?: string | null }[]; areas: { id: string; name: string; type: string; place: string | null }[]; availability: Slot[]; /** Works on any day, at any hour. */ anyTime: boolean; stats: { total: number; completed: number; cancelled: number; upcoming: number };
 }
 export interface Job extends Amount {
   id: string; code: string; status: string; paymentStatus: string; scheduledDate: string; startTime: string; endTime: string; address: string; customerNotes: string; customerName: string; rating: number | null; completedAt: string | null; price: number | null; discount: number; total: number | null; /** The provider's share of the total. */ providerEarning: number | null; cancelReason: string | null;

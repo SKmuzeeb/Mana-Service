@@ -10,7 +10,7 @@ import { Thumb } from '@/components/icons';
 import { Picker } from '@/components/pickers';
 import { Button } from '@/components/ui/button';
 import { DetailSkeleton, Empty, ErrorState, Skeleton } from '@/components/ui/display';
-import { Checkbox, Input, Textarea } from '@/components/ui/fields';
+import { Checkbox, Field, Input, Select, Textarea } from '@/components/ui/fields';
 import { api, ApiError } from '@/lib/api';
 import { useApiForm, useGet } from '@/lib/hooks';
 import { useI18n } from '@/lib/i18n';
@@ -27,7 +27,8 @@ import { usePlace, useTitle, useWhere } from '~/lib/site';
 import type { Address, Category, InBasket, Me, Service } from '~/lib/types';
 import { PriceNote } from './service';
 
-interface Form { scheduledDate: string; startTime: string; hours: number | null; locationId: Ref | null; address: string; landmark: string; phone: string; altPhone: string; notes: string; keep: boolean; contactName: string; contactPhone: string }
+interface Form { scheduledDate: string; startTime: string; hours: number | null; locationId: Ref | null; address: string; landmark: string; phone: string; altPhone: string; notes: string; keep: boolean; own: string; contactName: string; contactPhone: string }
+const LABELS = ['Home', 'Home 2', 'Work', 'Work 2', 'Parents'], NAMED = 'Someone else', OWN = 'Another name';
 interface Quote { price: number | null; discount: number; total: number | null; offer: string | null; advance: number; items?: { serviceId: string; price: number | null }[] }
 const Part = ({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) => <section className="rounded-panel border p-5 sm:p-6"><h2 className="text-lg font-semibold">{title}</h2>{hint && <p className="mt-1 text-sm text-muted">{hint}</p>}<div className="mt-5 space-y-4">{children}</div></section>;
 
@@ -69,31 +70,31 @@ function BookForm({ s, bag }: { s: Service; bag?: Bag }) {
   const saved: Ref | null = user!.locationId ? { id: user!.locationId, name: user!.place?.split(', ')[0] ?? '' } : null;
   // Kept from the first look, so the box does not vanish while they type or right after booking.
   const [noPhone] = useState(!user!.phone), mustPay = useRef(false);
-  const goods = s.kind === 'goods', sold = s.pricing?.model === 'unit', fields = s.fields ?? [], [amount, setAmount] = useState(s.pricing?.minQuantity ?? 1), [said, setSaid] = useState<Record<string, string>>({}), [tried, setTried] = useState(false), [other, setOther] = useState(false), book = useGet<Address[]>('/customer/addresses').data ?? [], [used, setUsed] = useState<string | null>(null);
+  const goods = s.kind === 'goods', sold = s.pricing?.model === 'unit', fields = s.fields ?? [], [amount, setAmount] = useState(s.pricing?.minQuantity ?? 1), [said, setSaid] = useState<Record<string, string>>({}), [tried, setTried] = useState(false), [picked, setPicked] = useState<string | null>(null), book = useGet<Address[]>('/customer/addresses').data ?? [], label = picked ?? LABELS.find((l) => l !== 'Home 2' && !book.some((a) => a.label === l)) ?? OWN, other = label === NAMED, askPhone = !user!.phone && (!home || other), [used, setUsed] = useState<string | null>(null);
   const asked = bag && askedOf(bag.items, bag.list), say = (a: Record<string, string>) => Object.entries(a).filter(([, x]) => x.trim()).map(([key, value]) => ({ key, value })), wanted = bag?.items.map((x) => { const w = bag.list.find((y) => y.id === x.id)!; return { serviceId: x.id, quantity: w.quantity, answers: say(asked!.of(x.id)).filter((a) => x.fields?.some((q) => q.key === a.key)) }; });
   const schema = z.object({
-    phone: noPhone ? z.string().refine((x) => x.trim() || !mustPay.current, 'Add your mobile number before you pay').refine((x) => !x.trim() || phone.safeParse(x).success, 'Enter a 10-digit Indian mobile number') : z.any(),
+    phone: noPhone && askPhone ? z.string().refine((x) => x.trim() || !mustPay.current, 'Add your mobile number before you pay').refine((x) => !x.trim() || phone.safeParse(x).success, 'Enter a 10-digit Indian mobile number') : z.any(),
     scheduledDate: z.string().min(1, 'Choose a date'), startTime: z.string().min(1, 'Choose a time'), hours: z.any(), keep: z.boolean(),
     locationId: home ? z.any().refine((v) => v?.id, 'Choose your village, town or city') : z.any(),
     address: home ? z.string().trim().min(5, 'Enter your house number and street').max(200, 'Keep this under 200 characters') : z.string(),
     landmark: asks('landmark') && home ? z.string().trim().min(2, 'Name a place nearby, such as a temple or school').max(80) : z.string().max(80),
     altPhone: asks('alternate_phone') ? z.string().trim().min(10, 'Enter another number we can call').max(15) : z.string(),
-    contactName: other ? z.string().trim().min(1, 'Enter their name').max(100) : z.any(), contactPhone: other ? phone : z.any(),
+    own: home && label === OWN ? z.string().trim().min(1, 'Enter a name for this address').max(30) : z.any(), contactName: home && other ? z.string().trim().min(1, 'Enter their name').max(100) : z.any(), contactPhone: home ? phone : z.any(),
     notes: asks('problem_description') && !goods ? z.string().trim().min(5, 'Tell us a little about the work').max(800) : z.string().max(800),
   });
   const [code, setCode] = useState(''), [coupon, setCoupon] = useState(''), [couponError, setCouponError] = useState(''), [checking, setChecking] = useState(false);
   const [spot, setSpot] = useState<{ latitude: number; longitude: number } | null>(null), [finding, setFinding] = useState(false);
   const locate = () => { setFinding(true); navigator.geolocation.getCurrentPosition((p) => { setSpot({ latitude: p.coords.latitude, longitude: p.coords.longitude }); setFinding(false); }, () => { setFinding(false); toast.error(t('Your phone could not find where you are. Turn on location and try again.')); }, { enableHighAccuracy: true, timeout: 20_000 }); };
-  const { form, onSubmit, pending } = useApiForm<Form>(schema, { scheduledDate: '', startTime: '', hours: hourly ? min : null, locationId: place ?? saved, address: user!.address ?? '', landmark: '', phone: '', altPhone: '', notes: '', keep: !user!.address, contactName: '', contactPhone: '' }, async (v) => {
+  const { form, onSubmit, pending } = useApiForm<Form>(schema, { scheduledDate: '', startTime: '', hours: hourly ? min : null, locationId: place ?? saved, address: user!.address ?? '', landmark: '', phone: '', altPhone: '', notes: '', keep: !user!.address, own: '', contactName: '', contactPhone: user!.phone ?? '' }, async (v) => {
     if (bag?.items.some((x) => x.fields?.some((q) => q.required && !asked!.of(x.id)[q.key]?.trim())) || fields.some((q) => q.required && !said[q.key]?.trim())) { document.getElementById('ask')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); throw new ApiError(422, 'invalid', 'Please answer the questions'); }
     const address = home ? [v.address.trim(), v.landmark.trim() && `Near ${v.landmark.trim().replace(/^near\s+/i, '')}`].filter(Boolean).join(', ') : '';
     const customerNotes = [v.notes.trim(), v.altPhone.trim() && `Alternate phone: ${v.altPhone.trim()}`, asks('preferred_language') && `Preferred language: ${{ te: 'Telugu', hi: 'Hindi' }[document.documentElement.lang] ?? 'English'}`].filter(Boolean).join('\n');
     try {
-      const b = await api.post<{ id: string; advance: number }>('/customer/bookings', { ...(wanted ? { items: wanted } : { serviceId: s.id, hours: v.hours, quantity: sold ? amount : null, answers: say(said) }), scheduledDate: v.scheduledDate, startTime: v.startTime, contactName: home && other ? v.contactName.trim() : null, contactPhone: home && other ? v.contactPhone : null, locationId: home ? v.locationId!.id : null, address, customerNotes, phone: (noPhone && v.phone.trim()) || null, couponCode: coupon || null, ...spot });
+      const b = await api.post<{ id: string; advance: number }>('/customer/bookings', { ...(wanted ? { items: wanted } : { serviceId: s.id, hours: v.hours, quantity: sold ? amount : null, answers: say(said) }), scheduledDate: v.scheduledDate, startTime: v.startTime, contactName: home && other ? v.contactName.trim() : null, contactPhone: home ? v.contactPhone : null, locationId: home ? v.locationId!.id : null, address, customerNotes, phone: (noPhone && (askPhone ? v.phone.trim() : v.contactPhone)) || null, couponCode: coupon || null, ...spot });
       // The booking already exists, so a failure to save the address must not look like a failed booking.
-      if (home && v.keep && !used) await api.post('/customer/addresses', { label: other ? v.contactName.trim().slice(0, 30) : book.length ? 'Other' : 'Home', locationId: v.locationId!.id, address: v.address.trim(), landmark: v.landmark.trim(), contactName: other ? v.contactName.trim() : null, contactPhone: other ? v.contactPhone : null, ...spot }).catch(() => {});
+      if (home && v.keep && !used) await api.post('/customer/addresses', { label: (other ? v.contactName : label === OWN ? v.own : label).trim().slice(0, 30), locationId: v.locationId!.id, address: v.address.trim(), landmark: v.landmark.trim(), contactName: other ? v.contactName.trim() : null, contactPhone: v.contactPhone, ...spot }).catch(() => {});
       if (home && v.keep && !other && !used) await api.patch<Me>('/customer/me', { address: v.address.trim(), locationId: v.locationId!.id }).then(setUser).catch(() => {});
-      else if (noPhone && v.phone.trim()) await api.get<Me>('/customer/me').then(setUser).catch(() => {});
+      else if (noPhone) await api.get<Me>('/customer/me').then(setUser).catch(() => {});
       go(`/bookings/${b.id}?${b.advance > 0 ? 'pay=1' : 'new=1'}`, { replace: true });
       if (bag) basket.clear(bag.group);
     } catch (e) { if (e instanceof ApiError && e.fields.couponCode) { setCoupon(''); setCouponError(e.fields.couponCode); } const x = e instanceof ApiError && bag?.items.find((y) => e.fields[`items.${y.id}`]); if (x) throw new ApiError(422, 'invalid', `${x.name}: ${t((e as ApiError).fields[`items.${x.id}`]!)}`); throw e; }
@@ -101,7 +102,8 @@ function BookForm({ s, bag }: { s: Service; bag?: Bag }) {
   const v = form.watch(), { errors } = form.formState;
   const ask = wanted ? { items: wanted.map(({ serviceId, quantity }) => ({ serviceId, quantity })) } : { serviceId: s.id, hours: v.hours, quantity: sold ? amount : null };
   const quote = useQuery({ queryKey: ['/customer/quote', ask, coupon], placeholderData: keepPreviousData, queryFn: () => api.post<Quote>('/customer/quote', { ...ask, couponCode: coupon || null }) });
-  const take = (a: Address) => { setUsed(a.id); setOther(!!a.contactName); setSpot(a.latitude != null && a.longitude != null ? { latitude: a.latitude, longitude: a.longitude } : null); form.setValue('locationId', { id: a.locationId, name: a.place }); form.setValue('address', a.address); form.setValue('landmark', a.landmark); form.setValue('contactName', a.contactName ?? ''); form.setValue('contactPhone', a.contactPhone ?? ''); form.clearErrors(); };
+  const take = (a: Address) => { setUsed(a.id); setPicked(a.contactName ? NAMED : LABELS.includes(a.label) ? a.label : OWN); form.setValue('own', a.label); setSpot(a.latitude != null && a.longitude != null ? { latitude: a.latitude, longitude: a.longitude } : null); form.setValue('locationId', { id: a.locationId, name: a.place }); form.setValue('address', a.address); form.setValue('landmark', a.landmark); form.setValue('contactName', a.contactName ?? ''); form.setValue('contactPhone', a.contactPhone ?? user!.phone ?? ''); form.clearErrors(); };
+  const name = (l: string) => { if (l === label) return; if (l === NAMED) form.setValue('contactPhone', ''); else if (other) form.setValue('contactPhone', user!.phone ?? ''); form.setValue('own', ''); form.setValue('contactName', ''); setPicked(l); setUsed(null); form.clearErrors(['own', 'contactName', 'contactPhone']); };
   const apply = async () => {
     if (!code.trim()) return; setChecking(true); setCouponError('');
     try { await api.post('/customer/quote', { ...ask, couponCode: code.trim() }); setCoupon(code.trim().toUpperCase()); setCode(''); } catch (e) { setCouponError((e as ApiError).fields?.couponCode ?? (e as Error).message); } finally { setChecking(false); }
@@ -128,12 +130,13 @@ function BookForm({ s, bag }: { s: Service; bag?: Bag }) {
       {(sold || fields.length > 0) && <div id="ask"><Part title={t(sold ? 'How much do you need?' : 'A few details')}>{sold && <Amount p={s.pricing} value={amount} onChange={setAmount} />}<Questions list={fields} value={said} onChange={setSaid} tried={tried} /></Part></div>}
       <Part title={t(goods ? 'When should we bring it?' : 'When should we come?')} hint={s.durationMinutes && !hourly ? undefined : hourly ? t('Choose how long you need, then a date and time.') : undefined}>
         {hourly && <div className="flex items-center gap-4"><span className="text-sm font-medium">{t('Hours')}</span><Button variant="outline" size="icon" aria-label={t('Fewer hours')} disabled={(v.hours ?? min) <= min} onClick={() => form.setValue('hours', (v.hours ?? min) - 1)}><Minus /></Button><span className="tnum w-6 text-center font-semibold" aria-live="polite">{v.hours}</span><Button variant="outline" size="icon" aria-label={t('More hours')} disabled={(v.hours ?? min) >= 12} onClick={() => form.setValue('hours', (v.hours ?? min) + 1)}><Plus /></Button></div>}
-        <When slug={s.slug} availability={s.availability} rules={s.rules} date={v.scheduledDate} time={v.startTime} dateError={errors.scheduledDate?.message} timeError={v.scheduledDate ? errors.startTime?.message : undefined} onChange={(d, x) => { form.setValue('scheduledDate', d); form.setValue('startTime', x); form.clearErrors(x ? ['scheduledDate', 'startTime'] : 'scheduledDate'); }} />
+        <When slug={s.slug} place={home ? v.locationId?.id : undefined} availability={s.availability} rules={s.rules} date={v.scheduledDate} time={v.startTime} dateError={errors.scheduledDate?.message} timeError={v.scheduledDate ? errors.startTime?.message : undefined} onChange={(d, x) => { form.setValue('scheduledDate', d); form.setValue('startTime', x); form.clearErrors(x ? ['scheduledDate', 'startTime'] : 'scheduledDate'); }} />
       </Part>
       {home && <Part title={t(goods ? 'Where should we bring it?' : 'Where is the work?')}>
-        {book.length > 0 && <div className="flex flex-wrap gap-2">{book.map((a) => <Choice key={a.id} on={used === a.id} onClick={() => take(a)}>{['Home', 'Work', 'Parents', 'Other'].includes(a.label) ? t(a.label) : a.label}</Choice>)}</div>}
-        <label className="flex items-center gap-2.5 text-sm font-medium"><Checkbox checked={other} onChange={(x) => { setOther(!!x); setUsed(null); }} />{t('Book for someone else')}</label>
-        {other && <div className="grid gap-4 sm:grid-cols-2"><FormField name="contactName" label={t('Their name')} required>{(f, a) => <Input {...a} {...f} autoComplete="off" />}</FormField><FormField name="contactPhone" label={t('Their mobile number')} required>{(f, a) => <Input {...a} {...f} type="tel" inputMode="tel" autoComplete="off" placeholder="98765 43210" />}</FormField></div>}
+        {book.length > 0 && <div className="flex flex-wrap gap-2">{book.map((a) => <Choice key={a.id} on={used === a.id} onClick={() => take(a)}>{LABELS.includes(a.label) ? t(a.label) : a.label}</Choice>)}</div>}
+        <div className="grid gap-4 sm:grid-cols-2"><Field label={t('Save it as')} required>{(p) => <Select {...p} value={label} onChange={name} options={[...LABELS.filter((l) => l === label || !book.some((x) => x.label === l)), NAMED, OWN].map((l) => ({ value: l, label: t(l) }))} />}</Field>
+          {label === OWN && <FormField name="own" label={t('Name of the address')} required>{(f, a) => <Input {...a} {...f} maxLength={30} placeholder={t('For example, Farm')} />}</FormField>}{other && <FormField name="contactName" label={t('Their name')} required>{(f, a) => <Input {...a} {...f} autoComplete="off" />}</FormField>}
+          <FormField name="contactPhone" label={t(other ? 'Their mobile number' : 'Phone number')} required hint={t(other ? 'The person who comes will meet and call them. You book, pay and see everything here.' : 'The person who comes sees this number and calls it.')}>{(f, a) => <Input {...a} {...f} type="tel" inputMode="tel" autoComplete={other ? 'off' : 'tel'} placeholder="98480 12345" />}</FormField></div>
         <FormField name="locationId" label={t('Village, town or city')} required>{(f, a) => <Picker {...a} source="place" value={f.value} onChange={f.onChange} placeholder={t('Search by name or PIN code')} />}</FormField>
         <FormField name="address" label={t('House number and street')} required>{(f, a) => <Input {...a} {...f} autoComplete="street-address" />}</FormField>
         <FormField name="landmark" label={t('Nearby landmark')} required={asks('landmark')} hint={t('A temple, school or shop that is easy to find.')}>{(f, a) => <Input {...a} {...f} />}</FormField>
@@ -142,7 +145,7 @@ function BookForm({ s, bag }: { s: Service; bag?: Bag }) {
       </Part>}
       <Part title={t(goods ? 'Anything else?' : 'Tell us about the work')}>
         <FormField name="notes" label={t(goods ? 'Your notes' : 'What needs doing?')} required={asks('problem_description') && !goods} hint={s.bookingRequirements || undefined}>{(f, a) => <Textarea {...a} {...f} rows={4} />}</FormField>
-        {noPhone && <FormField name="phone" label={t('Mobile number')} required={!!q?.advance} hint={t(q?.advance ? 'Needed for the payment. The person who comes can also call you.' : 'So that the person who comes can call you.')}>{(f, a) => <Input {...a} {...f} type="tel" inputMode="tel" autoComplete="tel" placeholder="98765 43210" />}</FormField>}
+        {noPhone && askPhone && <FormField name="phone" label={t('Mobile number')} required={!!q?.advance} hint={t(q?.advance ? 'Needed for the payment. The person who comes can also call you.' : 'So that the person who comes can call you.')}>{(f, a) => <Input {...a} {...f} type="tel" inputMode="tel" autoComplete="tel" placeholder="98765 43210" />}</FormField>}
         {asks('alternate_phone') && <FormField name="altPhone" label={t('Another phone number')} required>{(f, a) => <Input {...a} {...f} type="tel" inputMode="tel" />}</FormField>}
       </Part>
     </form></FormProvider>

@@ -57,10 +57,11 @@ route('get', '/public/services/:slug', { tag, summary: 'One published service in
   if (!s) throw notFound('Service');
   return s;
 });
-route('get', '/public/services/:slug/slots', { tag, summary: 'Bookable time windows on a date', query: z.object({ date: isoDate }) }, async ({ params, query: q }) => {
+route('get', '/public/services/:slug/slots', { tag, summary: 'Bookable time windows on a date, when someone who covers the place is working and free', query: z.object({ date: isoDate, locationId: uuid.optional(), bookingId: uuid.optional() }) }, async ({ params, query: q }) => {
   const slugs = [...new Set(params.slug!.split(','))].slice(0, 30), list = await rows(`SELECT s.* FROM services s WHERE ${published} AND s.slug = ANY($1) AND s.online_booking AND category_live(s.category_id)`, [slugs]); // several, separated by commas, for a basket
   if (list.length < slugs.length) throw notFound('Service');
-  return openSlots(list, q.date);
+  const moved = q.bookingId ? await one('SELECT location_id FROM bookings WHERE id = $1', [q.bookingId]) : undefined;
+  return openSlots(list, q.date, { locationId: q.locationId ?? moved?.location_id, booking: q.bookingId });
 });
 route('get', '/public/basket', { tag, summary: 'What is in a basket, and the rules and hours that all of it shares', query: z.object({ slugs: z.string().max(4000), lang: z.string().optional() }) }, async ({ query: q, req }) => {
   const slugs = [...new Set(q.slugs.split(',').filter(Boolean))].slice(0, 30);

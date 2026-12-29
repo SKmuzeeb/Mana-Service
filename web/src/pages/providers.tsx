@@ -7,7 +7,7 @@ import { DataTable, type Column } from '@/components/data-table';
 import { FormField } from '@/components/form-field';
 import { NoMatches, useSearch } from '@/components/list-page';
 import { ImageField, Picker } from '@/components/pickers';
-import { ScheduleField, workWeek } from '@/components/schedule';
+import { workBody, WorkField, workWeek, type Work } from '@/components/schedule';
 import { Button } from '@/components/ui/button';
 import { Avatar, Empty, PageHead, Panel, Rating, Status, Tabs } from '@/components/ui/display';
 import { FilterSelect, Input, NumberInput, SearchInput, Textarea } from '@/components/ui/fields';
@@ -45,8 +45,8 @@ export default function Providers() {
 }
 export function ProviderForm({ provider: p, close, done }: { provider?: any; close: () => void; done: (p: any) => void }) {
   const t = useT();
-  const { form, onSubmit, pending } = useApiForm<any>(null, { fullName: p?.fullName ?? '', phone: p?.phone ?? '', email: p?.email ?? '', photoUrl: p?.photoUrl ?? null, address: p?.address ?? '', bio: p?.bio ?? '', experienceYears: p?.experienceYears ?? 0, travelKm: p?.travelKm ?? 25, location: p?.locationId ? { id: p.locationId, name: p.place } : null, services: p?.services ?? [], areas: p?.areas.map((a: any) => ({ id: a.id, name: a.name, hint: a.place })) ?? [], availability: p?.availability ?? workWeek },
-    ({ location, services, areas, ...v }) => { const b = { ...v, experienceYears: v.experienceYears ?? 0, locationId: location?.id ?? null, serviceIds: services.map((x: any) => x.id), areaIds: areas.map((x: any) => x.id) }; return p ? api.put(`/admin/providers/${p.id}`, b) : api.post('/admin/providers', b); }, { success: p ? 'Provider saved' : 'Provider added. Approve them to start assigning bookings.', onSuccess: (r) => { close(); done(r); } });
+  const { form, onSubmit, pending } = useApiForm<any>(null, { fullName: p?.fullName ?? '', phone: p?.phone ?? '', email: p?.email ?? '', photoUrl: p?.photoUrl ?? null, address: p?.address ?? '', bio: p?.bio ?? '', experienceYears: p?.experienceYears ?? 0, travelKm: p?.travelKm ?? 25, location: p?.locationId ? { id: p.locationId, name: p.place } : null, services: p?.services ?? [], areas: p?.areas.map((a: any) => ({ id: a.id, name: a.name, hint: a.place })) ?? [], availability: { any: p?.anyTime ?? false, slots: p?.availability ?? workWeek } as Work },
+    ({ location, services, areas, availability, ...v }) => { const b = { ...v, ...workBody(availability), experienceYears: v.experienceYears ?? 0, locationId: location?.id ?? null, serviceIds: services.map((x: any) => x.id), areaIds: areas.map((x: any) => x.id) }; return p ? api.put(`/admin/providers/${p.id}`, b) : api.post('/admin/providers', b); }, { success: p ? 'Provider saved' : 'Provider added. Approve them to start assigning bookings.', onSuccess: (r) => { close(); done(r); } });
   return <Sheet open onClose={close} title={t(p ? 'Edit provider' : 'Add provider')} footer={<><Button variant="outline" onClick={close}>{t('Cancel')}</Button><Button onClick={onSubmit} loading={pending}>{t('Save')}</Button></>}><FormProvider {...form}><form onSubmit={onSubmit} className="space-y-5">
     <div className="flex items-start gap-5"><FormField name="photoUrl" label={t('Photo')}>{(f) => <ImageField round value={f.value} onChange={f.onChange} label={t('Add photo')} className="size-20" />}</FormField><FormField name="fullName" label={t('Full name')} required className="flex-1">{(f, a) => <Input {...a} {...f} />}</FormField></div>
     <div className="grid gap-5 sm:grid-cols-2"><FormField name="phone" label={t('Phone number')} required>{(f, a) => <Input {...a} {...f} type="tel" inputMode="tel" />}</FormField><FormField name="email" label={t('Email')} required hint={p ? undefined : t('We email them a link to choose their password.')}>{(f, a) => <Input {...a} {...f} type="email" />}</FormField></div>
@@ -56,7 +56,7 @@ export function ProviderForm({ provider: p, close, done }: { provider?: any; clo
     <FormField name="travelKm" label={t('Travels up to')} hint={t('Jobs farther than this never ring.')}>{(f, a) => <NumberInput {...a} value={f.value} onChange={f.onChange} suffix="km" step={5} />}</FormField>
     <FormField name="services" label={t('Services offered')}>{(f, a) => <Picker {...a} source="service" multiple value={f.value} onChange={f.onChange} placeholder={t('Search services')} />}</FormField>
     <FormField name="areas" label={t('Service areas')} hint={t('Choosing a district covers every mandal, town and village inside it.')}>{(f, a) => <Picker {...a} source="location" params={{ type: 'district,mandal,city,town,village,locality' }} multiple value={f.value} onChange={f.onChange} placeholder={t('Search locations')} />}</FormField>
-    <FormField name="availability" label={t('Working hours')}>{(f) => <ScheduleField value={f.value} onChange={f.onChange} />}</FormField>
+    <FormField name="availability" label={t('Working hours')}>{(f) => <WorkField value={f.value} onChange={f.onChange} />}</FormField>
     <FormField name="bio" label={t('About')}>{(f, a) => <Textarea {...a} {...f} />}</FormField><button type="submit" className="hidden" />
   </form></FormProvider></Sheet>;
 }

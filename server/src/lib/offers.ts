@@ -10,11 +10,10 @@ import { amountText, DELIVERY, itemsIn } from './groups.ts';
 import { jobName, placeOf } from './i18n.ts';
 import { push, type Push } from './push.ts';
 
+// A phone rings at any hour of the day. Whoever wants quiet turns off new jobs in their app.
 /** This many phones ring at once. If nobody accepts, the next nearest join in while the first keep ringing. */
 const AT_ONCE = 3, NEXT_AFTER = 45, LOOK_AGAIN = 60, TELL_OFFICE = 5;
 const WAITING = `b.provider_id IS NULL AND b.rings AND b.status IN ('requested','pending_confirmation','confirmed') AND b.scheduled_date + b.start_time > localtimestamp`;
-/** At night only a visit that is close may wake someone. */
-const AWAKE = `(localtime BETWEEN '06:00' AND '22:00' OR b.scheduled_date + b.start_time < localtimestamp + interval '3 hours')`;
 
 /** Lets the phone answer one offer from its lock screen without a signed-in page. */
 const keyOf = (id: string) => createHmac('sha256', config.JWT_SECRET).update(`job-offer:${id}`).digest('base64url');
@@ -71,7 +70,7 @@ export async function ringJobs() {
       const gone = await rows(`UPDATE job_offers o SET status = 'closed', answered_at = now() FROM bookings b, providers p WHERE b.id = o.booking_id AND p.id = o.provider_id AND o.status = 'ringing' AND (NOT (${WAITING}) OR p.status NOT IN ('approved','active')
         OR EXISTS (SELECT 1 FROM bookings x WHERE x.provider_id = p.id AND x.scheduled_date = b.scheduled_date AND x.status IN ('provider_assigned','in_progress') AND too_close(x.start_time, x.end_time, b.start_time, b.end_time, travel_minutes(x.id, b.id)))) RETURNING o.id, p.user_id`);
       const out: Push[] = gone.map((o) => ({ userId: o.user_id, data: { type: 'stop', id: o.id } }));
-      for (const b of await rows(`SELECT b.id FROM bookings b WHERE ${WAITING} AND b.ring_next_at <= now() AND ${AWAKE} ORDER BY b.scheduled_date, b.start_time LIMIT 25`)) out.push(...(await call(b.id)));
+      for (const b of await rows(`SELECT b.id FROM bookings b WHERE ${WAITING} AND b.ring_next_at <= now() ORDER BY b.scheduled_date, b.start_time LIMIT 25`)) out.push(...(await call(b.id)));
       // Whoever marks a notification sends it, so two copies of the program never send it twice. Old ones are only kept in the list.
       const news = await rows(`UPDATE notifications n SET push_due = false FROM users u WHERE n.push_due AND u.id = n.user_id RETURNING n.id, n.user_id, n.title, n.body, n.link, n.created_at > now() - interval '30 minutes' fresh`);
       for (const n of news) if (n.fresh) out.push({ userId: n.user_id, data: { type: 'news', id: n.id, title: n.title, body: n.body, link: n.link ?? '' } });

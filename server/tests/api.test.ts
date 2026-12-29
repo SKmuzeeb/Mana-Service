@@ -374,7 +374,8 @@ describe('booking lifecycle across both apps', () => {
     const [best] = ok(await support.get(`/admin/bookings/${booking.id}/candidates`));
     expect(best).toMatchObject({ id: providerId, blockers: [], warnings: [] });
     ok(await support.post(`/admin/bookings/${booking.id}/assign`, { providerId }));
-    const second = ok(await stranger.post('/customer/bookings', book({ startTime: '10:30' })), 201);
+    expect((await stranger.post('/customer/bookings', book({ startTime: '10:30' }))).body.error.fields).toHaveProperty('startTime'); // the only person for this is busy then
+    const { customerId: _, ...visit } = { customerId: '', ...book({ startTime: '10:30' }) }, second = ok(await support.post('/admin/bookings', { ...visit, customerId: ok(await stranger.get('/customer/me')).id }), 201);
     expect((await support.post(`/admin/bookings/${second.id}/assign`, { providerId })).status).toBe(422);
     expect((await stranger.post(`/customer/bookings/${second.id}/cancel`, { reason: 'Changed my mind' })).status).toBe(204);
   });
@@ -992,6 +993,9 @@ describe('group services', () => {
     expect(ok(await other.get('/customer/addresses'))).toEqual([]); expect((await other.put(`/customer/addresses/${a.id}`, one_)).status).toBe(404); expect((await other.del(`/customer/addresses/${a.id}`)).status).toBe(404);
     ok(await buyer.put(`/customer/addresses/${a.id}`, { ...one_, label: 'Work' })); ok(await buyer.del(`/customer/addresses/${a.id}`), 204);
     expect(ok(await buyer.get('/customer/addresses'))).toHaveLength(1);
+    // A number alone: their own home, but another phone to call.
+    ok(await buyer.post('/customer/addresses', { ...one_, label: 'Work 2', contactPhone: '9800000074' }), 201);
+    expect(ok(await buyer.get('/customer/addresses'))[1]).toMatchObject({ label: 'Work 2', contactName: null, contactPhone: '9800000074' });
   });
 });
 
@@ -1046,6 +1050,26 @@ describe('ringing jobs', () => {
     expect(calls()).toHaveLength(3); expect(calls().map((p) => p.userId)).not.toContain(people[won]!.user);
     ok(await guest.post(`/customer/bookings/${id}/cancel`, { reason: 'Changed my mind' }), 204);
     pushed.length = 0; await ringJobs(); expect(calls().map((p) => p.data.type)).toEqual(['stop', 'stop', 'stop']);
+  });
+  it('offers only the times when someone works and is free, and gives the provider the number of the address', async () => {
+    const own = ok(await manager.post('/admin/services', service(category, { allLocations: true, availability: Array.from({ length: 7 }, (_, weekday) => ({ weekday, startTime: '08:00', endTime: '20:00' })), translations: { en: { name: 'Clock repair', shortDescription: 'Clocks', description: 'Repairs clocks.' } } })), 201);
+    const times = async (query = `&locationId=${near.id}`) => (ok(await http().get(`/api/v1/public/services/${own.slug}/slots?date=${day(3)}${query}`)) as any[]).map((x) => `${x.startTime}-${x.endTime}`), week = (startTime: string, endTime: string) => Array.from({ length: 7 }, (_, weekday) => ({ weekday, startTime, endTime }));
+    expect(await times()).toEqual(['08:00-20:00']); // nobody does this yet, so the office will find someone
+    const app = await app_('provider', '9810000019'), me = ok(await app.get('/provider/me')); expect(me.anyTime).toBe(true);
+    ok(await root.put(`/admin/providers/${me.id}/services`, { serviceIds: [own.id] })); ok(await root.post(`/admin/providers/${me.id}/status`, { status: 'approved' }));
+    ok(await app.patch('/provider/me', { locationId: near.id })); expect(await times()).toEqual(['08:00-20:00']);
+    expect(ok(await app.patch('/provider/me', { anyTime: false, availability: week('10:00', '14:00') }))).toMatchObject({ anyTime: false }); expect(await times()).toEqual(['10:00-14:00']); expect(await times('')).toEqual(['10:00-14:00']); expect(await times(`&locationId=${far.id}`)).toEqual(['08:00-20:00']); // too far for them
+    const ask = (startTime: string) => guest.post('/customer/bookings', { serviceId: own.id, scheduledDate: day(3), startTime, locationId: near.id, address: '5 Clock street', contactPhone: '9800000075' });
+    expect((await ask('16:00')).body.error.fields).toHaveProperty('startTime');
+    const id = ok(await ask('12:00'), 201).id, seen = async () => ok(await guest.get(`/customer/bookings/${id}`)).calling; expect(await seen()).toBe(true); // before the first phone rings
+    pushed.length = 0; await ringJobs(); expect(calls().map((p) => p.userId)).toEqual([me.userId]);
+    const [offer] = ok(await app.get('/provider/offers')) as any[]; expect(JSON.stringify(offer)).not.toContain('9800000075'); ok(await app.post(`/provider/offers/${offer.id}/accept`));
+    const job = ok(await app.get(`/provider/bookings/${id}`)); expect(job.customer).toMatchObject({ name: 'Test customer', phone: '9800000075', bookedBy: null }); expect(await seen()).toBe(false);
+    expect(await times()).toEqual(['10:00-11:01', '13:00-14:00']); expect(await times(`&bookingId=${id}`)).toEqual(['10:00-14:00']); // moving it may overlap its old time
+    // Every day off, or the switch off: no times. Older apps send no hours for "any time".
+    ok(await app.patch('/provider/me', { anyTime: false, availability: [] })); expect(await times()).toEqual([]);
+    ok(await app.patch('/provider/me', { availability: [] })); expect(await times()).toEqual(['08:00-11:01', '13:00-20:00']);
+    ok(await app.post('/provider/me/activity', { active: false }), 204); expect(await times()).toEqual([]);
   });
   it('rings someone who chose no areas but lives close by, and nobody far away', async () => {
     const made: { id: string; user: string }[] = [];
