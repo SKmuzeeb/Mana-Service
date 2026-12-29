@@ -31,10 +31,11 @@ async function group(slug: string, icon: string, order: number, name: Say, about
   });
 }
 
-const help = await find('home-services');
-if (!help) throw new Error('The starting catalogue is missing. Run server/scripts/catalogue.ts first.');
-const first = !(await find('electrician-and-repairs'));
-const electric = await group('electrician-and-repairs', 'zap', 2, ['Electrician', 'ఎలక్ట్రీషియన్', 'इलेक्ट्रीशियन'], ['Wiring, fans, lights and repairs of machines', 'వైరింగ్, ఫ్యాన్లు, లైట్లు, మెషీన్ల రిపేర్', 'वायरिंग, पंखे, लाइट और मशीनों की मरम्मत'], 34054464);
+// Production already has its own arrangement: it keeps every group and only gets Veggies and Milk & Meat after them.
+const help = await find('home-services'), arranged = !!(await find('home-help'));
+if (!help && !arranged) throw new Error('The starting catalogue is missing. Run server/scripts/catalogue.ts first.');
+const first = !arranged && !(await find('electrician-and-repairs'));
+const electric = arranged ? '' : await group('electrician-and-repairs', 'zap', 2, ['Electrician', 'ఎలక్ట్రీషియన్', 'इलेक्ट्रीशियन'], ['Wiring, fans, lights and repairs of machines', 'వైరింగ్, ఫ్యాన్లు, లైట్లు, మెషీన్ల రిపేర్', 'वायरिंग, पंखे, लाइट और मशीनों की मरम्मत'], 34054464);
 if (first) {
   await pool.query(`UPDATE category_translations SET name = CASE language WHEN 'te' THEN 'ఇంటి సాయం' WHEN 'hi' THEN 'घर की मदद' ELSE 'Home Help' END WHERE category_id = $1`, [help]);
   await pool.query('UPDATE service_categories SET display_order = 1, cover_url = $2 WHERE id = $1', [help, await photo(36715260)]);
@@ -45,8 +46,8 @@ if (first) {
   await pool.query(`UPDATE service_categories SET is_active = false, parent_id = $1 WHERE slug = 'repair-services'`, [electric]);
 }
 const cut = (key: string, required: boolean, label: Say, options: Say[] = [], type = 'choice') => ({ key, type, required, label: said(label), options: options.map(said), only: null as string | null });
-const veggies = await group('veggies', 'carrot', 3, ['Veggies', 'కూరగాయలు', 'सब्ज़ियाँ'], ['Fresh vegetables by the kilo', 'తాజా కూరగాయలు, కిలోల్లో', 'ताज़ी सब्ज़ियाँ, किलो में'], 40728713, { kind: 'goods', units: ['kg', 'bunch', 'piece'], fields: JSON.stringify([cut('ripe', false, ['When will you cook them?', 'ఎప్పుడు వండుతారు?', 'कब पकाएँगे?'], [['Today', 'ఈరోజు', 'आज'], ['In 2 or 3 days', '2, 3 రోజుల్లో', '2-3 दिन में']])]) });
-const milk = await group('milk-and-meat', 'milk', 4, ['Milk & Meat', 'పాలు & మాంసం', 'दूध और मांस'], ['Milk by the litre, meat by the kilo', 'పాలు లీటర్లలో, మాంసం కిలోల్లో', 'दूध लीटर में, मांस किलो में'], 5946755, { kind: 'goods', units: ['litre', 'kg', 'piece', 'dozen', 'tray'] });
+const veggies = await group('veggies', 'carrot', arranged ? 6 : 3, ['Veggies', 'కూరగాయలు', 'सब्ज़ियाँ'], ['Fresh vegetables by the kilo', 'తాజా కూరగాయలు, కిలోల్లో', 'ताज़ी सब्ज़ियाँ, किलो में'], 40728713, { kind: 'goods', units: ['kg', 'bunch', 'piece'], fields: JSON.stringify([cut('ripe', false, ['When will you cook them?', 'ఎప్పుడు వండుతారు?', 'कब पकाएँगे?'], [['Today', 'ఈరోజు', 'आज'], ['In 2 or 3 days', '2, 3 రోజుల్లో', '2-3 दिन में']])]) });
+const milk = await group('milk-and-meat', 'milk', arranged ? 7 : 4, ['Milk & Meat', 'పాలు & మాంసం', 'दूध और मांस'], ['Milk by the litre, meat by the kilo', 'పాలు లీటర్లలో, మాంసం కిలోల్లో', 'दूध लीटर में, मांस किलो में'], 5946755, { kind: 'goods', units: ['litre', 'kg', 'piece', 'dozen', 'tray'] });
 async function part(slug: string, icon: string, order: number, name: Say, cover: number) {
   const id = await find(slug); if (id) return id;
   const url = await photo(cover);
