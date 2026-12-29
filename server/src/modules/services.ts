@@ -62,7 +62,7 @@ export const itemBody = z.object({
 const body = itemBody;
 type Body = z.infer<typeof body>;
 
-const listSelect = `SELECT s.id, s.slug, s.status, s.service_type, s.offering_type, s.thumbnail_url, s.online_booking, s.all_locations, s.advance_amount, s.commission_type, s.commission_value, s.is_featured, s.is_popular, s.rating_avg, s.rating_count,
+const listSelect = `SELECT s.id, s.slug, s.stall_id, (SELECT name FROM stalls WHERE id = s.stall_id) stall_name, s.status, s.service_type, s.offering_type, s.thumbnail_url, s.online_booking, s.all_locations, s.advance_amount, s.commission_type, s.commission_value, s.is_featured, s.is_popular, s.rating_avg, s.rating_count,
   s.created_at, s.updated_at, s.published_at, s.category_id, ${nameOf('service', 's.id')} AS name, ${nameOf('category', 's.category_id')} category_name, c.icon category_icon, to_jsonb(p) - 'service_id' - 'updated_at' pricing,
   (SELECT count(DISTINCT weekday) FROM service_availability a WHERE a.service_id = s.id) available_days,
   (SELECT count(*) FROM service_locations l WHERE l.service_id = s.id AND l.offered) location_count, (SELECT count(*) FROM service_locations l WHERE l.service_id = s.id AND NOT l.offered) off_count,

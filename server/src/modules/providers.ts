@@ -21,7 +21,7 @@ const NEXT: Record<Status, Status[]> = {
   pending: ['approved', 'rejected'], approved: ['active', 'inactive', 'suspended'], active: ['inactive', 'suspended'],
   inactive: ['active', 'suspended'], suspended: ['active', 'inactive'], rejected: ['approved', 'pending'],
 };
-const query = listQuery.extend({ status: csvList, serviceId: uuid.optional(), locationId: uuid.optional(), identity: z.string().optional(), kind: z.enum(['visit', 'goods', 'none']).optional() });
+const query = listQuery.extend({ status: csvList, serviceId: uuid.optional(), locationId: uuid.optional(), identity: z.string().optional(), /** `visit` also finds those who have not chosen yet. */ kind: z.enum(['visit', 'goods']).optional() });
 const listSelect = `SELECT p.id, p.full_name, p.phone, p.email, p.photo_url, p.kind, p.monthly_salary, p.experience_years, p.status, p.rating_avg, p.rating_count, p.created_at, coalesce(i.status, 'not_submitted') identity_status, ${placeOf('p.location_id')} place,
   (SELECT count(*) FROM bookings b WHERE b.provider_id = p.id AND b.status = 'completed') completed_bookings,
   (SELECT coalesce(array_agg(${nameOf('service', 'ps.service_id')}), '{}') FROM provider_services ps WHERE ps.provider_id = p.id AND ps.status = 'approved') services`;
@@ -30,7 +30,7 @@ function filters(q: z.infer<typeof query>) {
   return new Where().search(q.search, 'p.full_name', 'p.phone', 'p.email').when(q.status?.length, 'p.status = ANY(?)', q.status)
     .when(q.serviceId, 'EXISTS (SELECT 1 FROM provider_services ps WHERE ps.provider_id = p.id AND ps.service_id = ?)', q.serviceId)
     .when(q.locationId, '(EXISTS (SELECT 1 FROM locations l WHERE l.id = p.location_id AND l.path @> ARRAY[?::uuid]) OR EXISTS (SELECT 1 FROM provider_areas pa JOIN locations l ON l.id = ? WHERE pa.provider_id = p.id AND pa.location_id = ANY(l.path)))', q.locationId, q.locationId)
-    .when(q.kind, q.kind === 'none' ? '? = ? AND p.kind IS NULL' : 'p.kind = ? AND ? <> 1', ...(q.kind === 'none' ? [1, 1] : [q.kind, 0]))
+    .when(q.kind, `(p.kind IS NOT DISTINCT FROM 'goods') = ?`, q.kind === 'goods')
     .when(q.identity, `coalesce(i.status, 'not_submitted') = ?`, q.identity);
 }
 const sorts = { name: 'p.full_name', rating: 'p.rating_avg', createdAt: 'p.created_at', bookings: 'completed_bookings', experience: 'p.experience_years', status: 'p.status' };
@@ -87,7 +87,7 @@ route('get', '/admin/providers', { tag, summary: 'List providers', auth: 'admin'
   const [data, total] = await Promise.all([rows(`${listSelect} ${from} ${w.sql} ${orderBy(q.sort, sorts, 'p.created_at DESC, p.id')} ${limit(q)}`, w.values), one(`SELECT count(*) n ${from} ${w.sql}`, w.values)]);
   return new Page(data, q, total!.n);
 });
-route('get', '/admin/providers/counts', { tag, summary: 'Number of providers in each status', auth: 'admin', perm: 'providers.view' }, () => one(`SELECT count(*) "all", ${STATUSES.map((s) => `count(*) FILTER (WHERE status = '${s}') ${s}`).join(', ')} FROM providers`));
+route('get', '/admin/providers/counts', { tag, summary: 'Number of providers in each status', auth: 'admin', perm: 'providers.view', query: z.object({ kind: z.enum(['visit', 'goods']).optional() }) }, ({ query: q }) => one(`SELECT count(*) "all", ${STATUSES.map((s) => `count(*) FILTER (WHERE status = '${s}') ${s}`).join(', ')} FROM providers WHERE $1::text IS NULL OR (kind IS NOT DISTINCT FROM 'goods') = ($1 = 'goods')`, [q.kind ?? null]));
 route('get', '/admin/providers/export', { tag, summary: 'Export filtered providers as CSV', auth: 'admin', perm: 'providers.view', query }, async ({ query: q, res, user }) => {
   const w = filters(q);
   const data = await rows(`${listSelect} ${from} ${w.sql} ${orderBy(q.sort, sorts, 'p.created_at DESC, p.id')}`, w.values);

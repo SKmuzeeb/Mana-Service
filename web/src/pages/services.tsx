@@ -35,11 +35,11 @@ export function useServiceActions() {
 
 export default function Services() {
   const t = useT(); const can = useCan(); const go = useNavigate(); const confirm = useConfirm(); const act = useServiceActions();
-  const { values: v, update, query } = useListState({ sort: '-createdAt' });
+  const { values: v, update, query } = useListState({ sort: '-createdAt', kind: 'visit' });
   const [term, setTerm] = useState(v.search ?? ''); const search = useDebounced(term);
   useEffect(() => { if ((v.search ?? '') !== search) update({ search }); }, [search]); // eslint-disable-line
   const list = useList<ServiceRow>('/admin/services', query);
-  const counts = useGet<Record<string, number>>('/admin/services/counts').data; const cats = useGet<Category[]>('/admin/categories').data;
+  const counts = useGet<Record<string, number>>('/admin/services/counts?kind=visit').data; const every = useGet<Category[]>('/admin/categories').data, tops = new Set(every?.filter((c) => c.kind === 'goods' && !c.parentId).map((c) => c.id)), topOf = (c: Category): string => { const up = every?.find((x) => x.id === c.parentId); return up ? topOf(up) : c.id; }, cats = every?.filter((c) => !tops.has(topOf(c)));
   const [sel, setSel] = useState(new Set<string>());
   useEffect(() => setSel(new Set()), [query]);
   const bulk = useAction((action: string) => api.post('/admin/services/bulk', { ids: [...sel], action }), { onSuccess: (r) => {
@@ -66,7 +66,7 @@ export default function Services() {
     { key: 'created', label: t('Created'), sort: 'createdAt', from: 'xl', cell: (s) => <span className="tnum whitespace-nowrap text-muted">{date(s.createdAt)}</span> },
   ];
   return <>
-    <PageHead title={t('Services')} description={t('Everything customers can discover and book. Published services appear in the apps straight away.')} actions={<><Button variant="outline" onClick={() => api.download(`/admin/services/export${query}`).catch((e) => toast.error(e.message))}><Download />{t('Export')}</Button>{can('services.manage') && <Button asChild><Link to="/services/new"><Plus />{t('Add service')}</Link></Button>}</>} />
+    <PageHead title={t('All services')} description={t('Work that a person comes to do. Things you deliver are in Stalls & items.')} actions={<><Button variant="outline" onClick={() => api.download(`/admin/services/export${query}`).catch((e) => toast.error(e.message))}><Download />{t('Export')}</Button>{can('services.manage') && <Button asChild><Link to="/services/new"><Plus />{t('Add service')}</Link></Button>}</>} />
     <Tabs className="mb-4" value={v.status ?? ''} onChange={(s) => update({ status: s || undefined })} items={[['', 'All', 'all'], ['published', 'Published', 'published'], ['draft', 'Draft', 'draft'], ['archived', 'Archived', 'archived']].map(([value, l, k]) => ({ value: value!, label: t(l!), count: counts?.[k!] }))} />
     <Panel className="overflow-hidden">
       <div className="flex min-h-[61px] flex-wrap items-center gap-2 border-b px-4 py-3">{sel.size ? <><span className="tnum mr-2 text-sm font-medium">{t('{n} selected', { n: sel.size })}</span>

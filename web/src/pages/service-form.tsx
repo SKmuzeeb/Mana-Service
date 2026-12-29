@@ -1,7 +1,7 @@
 import { Building2, CalendarCheck, Check, CircleAlert, CircleDollarSign, FileText, HardHat, House, MapPin, Package, SearchCheck, SlidersHorizontal, Wrench, Video } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { FormProvider, useForm, useFormContext } from 'react-hook-form';
-import { Link, useBlocker, useNavigate, useParams, useSearchParams } from 'react-router';
+import { Link, Navigate, useBlocker, useNavigate, useParams, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { FormField } from '@/components/form-field';
 import { categoryOptions, GalleryField, ImageField, Picker } from '@/components/pickers';
@@ -55,6 +55,7 @@ export default function ServiceForm() {
   const { data, error, refetch } = useGet(id ? `/admin/services/${id}` : null, { staleTime: Infinity });
   if (error) return <ErrorState error={error} retry={refetch} />;
   if (id && !data) return <DetailSkeleton />;
+  if (data?.stallId) return <Navigate to={`/stalls/${data.stallId}`} replace />;
   return <Editor key={id ?? 'new'} service={data} categoryId={query.get('categoryId') ?? ''} />;
 }
 
@@ -119,13 +120,11 @@ function Editor({ service, categoryId }: { service?: any; categoryId: string }) 
 }
 
 function Basics({ lang, setLang, errors }: { lang: string; setLang: (l: string) => void; errors: any }) {
-  const t = useT(); const { watch, setValue } = useFormContext<Values>(); const { data: cats } = useGet<Category[]>('/admin/categories');
+  const t = useT(); const { watch } = useFormContext<Values>(); const { data: cats } = useGet<Category[]>('/admin/categories');
   const tr = watch('translations'); const cat = watch('categoryId'); const p = `translations.${lang}`; const main = lang === 'en';
   const chosen = cats?.find((c) => c.id === cat); const rootOf = (c?: Category): Category | undefined => { const up = c?.parentId && cats?.find((x) => x.id === c.parentId); return up ? rootOf(up) : c; };
-  const [side, setSide] = useState<'visit' | 'goods'>('visit'), kind = rootOf(chosen)?.kind ?? side, options = categoryOptions(cats?.filter((c) => rootOf(c)?.kind === kind));
-  const pick = (k: string) => { if (k === kind) return; setSide(k as typeof side); if (cat) setValue('categoryId', '', { shouldDirty: true }); }; const top = chosen?.parentId ? cats?.find((c) => c.id === chosen.parentId) : undefined;
+  const options = categoryOptions(cats?.filter((c) => rootOf(c)?.kind !== 'goods')), top = chosen?.parentId ? cats?.find((c) => c.id === chosen.parentId) : undefined;
   return <Section id="basics" title={t('Basic information')} hint={t('What the service is, in the words customers use.')}>
-    <Field label={t('What kind of work is it?')} hint={t('Providers see service work and deliveries in two tabs, and each person can do only one of them.')}>{() => <Choice columns={2} label={t('What kind of work is it?')} value={kind} onChange={pick} options={[{ value: 'visit', label: t('Service work'), hint: t('Someone comes to do the work, such as cleaning or repair'), icon: <Wrench /> }, { value: 'goods', label: t('Delivery'), hint: t('Brought to the door by quantity, such as milk or vegetables'), icon: <Package /> }]} />}</Field>
     <div className="flex flex-wrap items-center justify-between gap-3"><div role="tablist" aria-label={t('Language')} className="inline-flex rounded-control bg-[#f1ede7] p-0.5">{LANGUAGES.map((l) => { const x = tr[l.code]!, full = x.name && x.shortDescription && x.description; return <button key={l.code} type="button" role="tab" aria-selected={lang === l.code} onClick={() => setLang(l.code)} className={cn('flex items-center gap-1.5 rounded-md px-3 py-1 text-sm transition-colors', lang === l.code ? 'bg-white font-medium shadow-sm' : 'text-muted hover:text-ink')}>{l.native}{errors.translations?.[l.code] ? <CircleAlert className="size-3.5 text-danger" /> : <span className={cn('size-1.5 rounded-full', full ? 'bg-brand' : 'bg-[#c9c3b7]')} title={t(full ? 'Complete' : 'Incomplete')} />}</button>; })}</div>
       {!main && <span className="text-xs text-muted">{t('Leave this empty: we write it from the English by ourselves. What you type here is used instead.')}</span>}</div>
     <div lang={lang} key={lang} className="space-y-5">

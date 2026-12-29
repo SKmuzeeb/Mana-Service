@@ -1,6 +1,6 @@
 import { Archive, Copy, EllipsisVertical, MapPin, Pencil, Send, Trash2, Undo2 } from 'lucide-react';
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, Navigate, useNavigate, useParams } from 'react-router';
 import { Thumb } from '@/components/icons';
 import { ScheduleView } from '@/components/schedule';
 import { Button } from '@/components/ui/button';
@@ -18,6 +18,7 @@ export default function ServiceDetail() {
   const [lang, setLang] = useState('en');
   if (error) return <ErrorState error={error} retry={refetch} />;
   if (!s) return <DetailSkeleton />;
+  if (s.stallId) return <Navigate to={`/stalls/${s.stallId}`} replace />;
   const text = s.translations[lang]; const yes = (b: boolean, a: string, c: string) => t(b ? a : c);
   return <>
     <header className="mb-6 flex flex-wrap items-start gap-4"><Thumb src={s.thumbnailUrl} icon={s.categoryIcon} className="size-16 rounded-panel" /><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-x-3 gap-y-1.5"><h1 className="text-[22px] font-semibold leading-tight">{s.name}</h1><Status value={s.status} />{s.isFeatured && <Badge>{t('Featured')}</Badge>}{s.isPopular && <Badge>{t('Popular')}</Badge>}</div><p className="mt-1.5 text-muted">{s.categoryName} · {t(SERVICE_TYPES[s.serviceType]!)} · <span className="tnum">{price(s.pricing, t)}</span></p></div>

@@ -53,7 +53,7 @@ route('get', '/admin/bookings', { tag, summary: 'List bookings', auth: 'admin', 
   const [data, total] = await Promise.all([rows(`${listSelect} ${from} ${w.sql} ${orderBy(q.sort, sorts, 'b.created_at DESC, b.id')} ${limit(q)}`, w.values), one(`SELECT count(*) n ${from} ${w.sql}`, w.values)]);
   return new Page(data, q, total!.n);
 });
-route('get', '/admin/bookings/counts', { tag, summary: 'Number of bookings in each status', auth: 'admin', perm: 'bookings.view' }, () => one(`SELECT count(*) "all", ${BOOKING_STATUSES.map((s) => `count(*) FILTER (WHERE status = '${s}') ${s}`).join(', ')} FROM bookings`));
+route('get', '/admin/bookings/counts', { tag, summary: 'Number of bookings in each status', auth: 'admin', perm: 'bookings.view', query: z.object({ kind: z.enum(['visit', 'delivery']).optional() }) }, ({ query: q }) => one(`SELECT count(*) "all", ${BOOKING_STATUSES.map((s) => `count(*) FILTER (WHERE status = '${s}') ${s}`).join(', ')} FROM bookings b WHERE $1::text IS NULL OR ${DELIVERY} = ($1 = 'delivery')`, [q.kind ?? null]));
 route('get', '/admin/bookings/export', { tag, summary: 'Export filtered bookings as CSV', auth: 'admin', perm: 'bookings.view', query }, async ({ query: q, res, user }) => {
   const w = filters(q);
   const data = await rows(`${listSelect} ${from} ${w.sql} ${orderBy(q.sort, sorts, 'b.created_at DESC, b.id')} LIMIT 50000`, w.values);

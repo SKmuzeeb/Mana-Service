@@ -1015,7 +1015,7 @@ describe('group services', () => {
     const s = ok(await seller.get('/provider/me')); ok(await root.put(`/admin/providers/${sellerId}`, { fullName: s.fullName, phone: s.phone, email: s.email, monthlySalary: 15000 }));
     const pay = { month: day(0).slice(0, 7), amount: 15000 }; ok(await root.post(`/admin/delivery-team/${sellerId}/salary`, pay), 201); expect((await root.post(`/admin/delivery-team/${sellerId}/salary`, pay)).status).toBe(422); expect(await row()).toMatchObject({ paid: 15000, monthlySalary: 15000, cash: 0 }); expect(ok(await seller.get('/provider/delivery')).salary).toHaveLength(1);
     // The stall gets its share of what customers paid, and not more.
-    expect(ok(await root.get(`/admin/stalls/${shop.id}`))).toMatchObject({ earned: 585, owed: 585, openOrders: 1 }); expect((await root.post(`/admin/stalls/${shop.id}/payments`, { amount: 600 })).status).toBe(422);
+    expect(ok(await root.get(`/admin/stalls/${shop.id}`))).toMatchObject({ categoryName: milk.name, earned: 585, owed: 585, openOrders: 1 }); expect((await root.post(`/admin/stalls/${shop.id}/payments`, { amount: 600 })).status).toBe(422);
     expect(ok(await root.post(`/admin/stalls/${shop.id}/payments`, { amount: 585, reference: 'UPI 1' }), 201).owed).toBe(0); expect(ok(await root.get(`/admin/stalls/${shop.id}/payments`)).payments).toHaveLength(1);
     expect((await root.del(`/admin/stalls/${shop.id}`)).status).toBe(409); ok(await root.post(`/admin/bookings/${b.id}/status`, { status: 'cancelled', note: 'Test' })); ok(await root.del(`/admin/stalls/${shop.id}`), 204); expect(await seen()).toEqual([]); expect((await buyer.get(`/public/services/${paneer.slug}`)).status).toBe(404);
     // An item keeps its own words when only the price changes.
