@@ -57,6 +57,8 @@ export async function askNotifications() {
   if (r === 'never_ask_again' && !(await phone.state()).notifications) phone.allow('notifications');
 }
 export const mayLocate = async () => (await PermissionsAndroid.check('android.permission.ACCESS_COARSE_LOCATION')) || PermissionsAndroid.check('android.permission.ACCESS_FINE_LOCATION');
+/** For accepting a job: where the phone is, if the provider shares that and it is found within a few seconds. */
+export const spotNow = async () => (kept.near === '1' && (await mayLocate()) ? (await Promise.race([phone.locate(), new Promise<null>((done) => { setTimeout(() => done(null), 4000); })]).catch(() => null)) ?? {} : {});
 /** Asks for permission first. `null` means refused or not found. */
 export async function locate() {
   if (!(await mayLocate())) {

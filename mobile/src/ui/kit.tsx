@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { pic } from '../lib/api';
 import { label } from '../lib/format';
 import { useI18n, useT } from '../lib/i18n';
-import { ArrowLeft, ArrowRight, Check, ChevronDown, Eye, EyeOff, Star, StarFull, WifiOff, X, type Icon } from './icons';
+import { ArrowLeft, ArrowRight, Check, ChevronDown, Clock, Eye, EyeOff, Star, StarFull, WifiOff, X, type Icon } from './icons';
 import { pictureFor } from './pictures';
 import { C, font, MONO, R, row, shadow, SIZE, type Weight } from './theme';
 
@@ -42,12 +42,17 @@ export const H = ({ children }: { children: string }) => <T s="title" w="bold" a
 const TONE = { blue: [C.tint, C.tintInk], amber: [C.sand, C.goldInk], red: [C.badSoft, C.badInk], gray: [C.mid, C.soft] } as const;
 export type Tone = keyof typeof TONE;
 export const Badge = ({ tone, children }: { tone: Tone; children: string }) => <View style={{ alignSelf: 'flex-start', backgroundColor: TONE[tone][0], borderRadius: R.pill, paddingHorizontal: 9, paddingVertical: 4 }}><T s="tiny" w="semi" color={TONE[tone][1]}>{children}</T></View>;
-const STATUS: Record<string, [Tone, string?]> = { requested: ['amber', 'Request sent'], pending_confirmation: ['amber', 'Request sent'], confirmed: ['blue'], provider_assigned: ['blue', 'Accepted'], in_progress: ['blue', 'Work under way'], completed: ['gray', 'Finished'], cancelled: ['red'], rejected: ['red'], paid: ['blue'], partially_paid: ['amber'], unpaid: ['gray'], pending: ['amber', 'Waiting for approval'], approved: ['blue'], open: ['amber'], looking: ['blue', 'We are on it'], resolved: ['blue'] };
+/** One meaning per colour, everywhere: green is approved or done, orange waits, blue is going on or can be chosen, red was stopped. */
+const MARK = { green: ['#E4F3E6', '#17602A', '#1F8A3B'], orange: ['#FDEFDA', '#8A4B08', '#D9820F'], blue: ['#E6EEFB', '#1B55AE', '#2468D2'], red: [C.badSoft, C.badInk, C.bad], gray: [C.mid, C.soft, '#8C8980'] } as const;
+export type MarkTone = keyof typeof MARK;
+export const markInk = (tone: MarkTone) => MARK[tone][1];
+export const Mark = ({ tone, children }: { tone: MarkTone; children: string }) => <View style={[row, { alignSelf: 'flex-start', gap: 6, backgroundColor: MARK[tone][0], borderRadius: R.pill, paddingHorizontal: 10, paddingVertical: 5 }]}>{tone === 'orange' ? <Clock size={14} color={MARK.orange[2]} /> : <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: MARK[tone][2] }} />}<T s="tiny" w="semi" color={MARK[tone][1]} style={{ flexShrink: 1 }}>{children}</T></View>;
+const STATUS: Record<string, [MarkTone, string?]> = { requested: ['orange', 'Request sent'], pending_confirmation: ['orange', 'Request sent'], confirmed: ['blue'], provider_assigned: ['blue', 'Accepted'], in_progress: ['blue', 'Work under way'], completed: ['green', 'Finished'], cancelled: ['red'], rejected: ['red'], paid: ['green'], partially_paid: ['orange'], unpaid: ['orange'], refunded: ['gray'], pending: ['orange', 'Waiting for approval'], approved: ['green'], open: ['orange'], looking: ['blue', 'We are on it'], resolved: ['green'] };
 /** States in the words of someone outside our office. */
-export const Status = ({ value }: { value: string }) => { const t = useT(), [tone, text] = STATUS[value] ?? ['gray']; return <Badge tone={tone}>{t(text ?? label(value))}</Badge>; };
+export const Status = ({ value }: { value: string }) => { const t = useT(), [tone, text] = STATUS[value] ?? ['gray']; return <Mark tone={tone}>{t(text ?? label(value))}</Mark>; };
 
 export const Stars = ({ value, size = 16, onChange }: { value: number; size?: number; onChange?: (n: number) => void }) => { const t = useT(); return <View style={[row, { gap: onChange ? 10 : 2 }]}>{[1, 2, 3, 4, 5].map((n) => { const S = n <= value ? StarFull : Star, s = <S size={size} color={n <= value ? C.star : C.strong} />; return onChange ? <Pressable key={n} accessibilityRole="button" accessibilityLabel={t('{n} out of 5', { n })} accessibilityState={{ selected: n === value }} hitSlop={6} onPress={() => onChange(n)}>{s}</Pressable> : <View key={n}>{s}</View>; })}</View>; };
-export const Rating = ({ value, count, light }: { value: number; count?: number; light?: boolean }) => <View style={[row, { gap: 4 }]}><Star size={16} color={light ? C.gold : C.star} /><T s="small" w="semi" color={light ? C.white : C.ink}>{Number(value).toFixed(1)}{count != null ? ` (${count})` : ''}</T></View>;
+export const Rating = ({ value, count, light }: { value: number; count?: number; light?: boolean }) => <View style={[row, { gap: 4 }]}><StarFull size={16} color={light ? C.gold : C.star} /><T s="small" w="semi" color={light ? C.white : C.ink}>{Number(value).toFixed(1)}{count != null ? ` (${count})` : ''}</T></View>;
 
 /** A photo that appears softly. Without one of its own, it shows our photo of that kind of work. */
 export function Photo({ src, icon, style, round = R.m }: { src?: string | null; icon?: string | null; style?: StyleProp<ViewStyle>; round?: number }) {
@@ -76,9 +81,9 @@ export const Line = ({ style }: { style?: StyleProp<ViewStyle> }) => <View style
 /* ---------- fields ---------- */
 export const Field = ({ name, error, hint, need, children }: { name?: string; error?: string; hint?: string; need?: boolean; children: ReactNode }) => { const t = useT(); return <View style={{ gap: 5 }}>{name && <T s="small" w="semi">{t(name)}{need && <T s="small" w="semi" color={C.bronze}> *</T>}</T>}{children}{error ? <T s="small" color={C.bad} accessibilityLiveRegion="polite">{t(error)}</T> : hint ? <T s="small" color={C.soft}>{t(hint)}</T> : null}</View>; };
 const box = (on: boolean, bad?: boolean): ViewStyle => ({ ...row, minHeight: 48, borderRadius: R.s, borderWidth: on || bad ? 1.5 : 1, borderColor: bad ? C.bad : on ? C.navy : C.line, backgroundColor: on ? C.white : C.field, paddingHorizontal: 16, gap: 10 });
-export function Input({ name, error, hint, need, icon: I, before, secret, lines, mono, plain, style, ...p }: Omit<TextInputProps, 'style'> & { name?: string; error?: string; hint?: string; need?: boolean; icon?: Icon; before?: string; secret?: boolean; lines?: number; mono?: boolean; /** The white search box of a header. */ plain?: boolean; style?: TextStyle }) {
+export function Input({ name, error, hint, need, icon: I, before, secret, lines, mono, plain, round, style, ...p }: Omit<TextInputProps, 'style'> & { name?: string; error?: string; hint?: string; need?: boolean; icon?: Icon; before?: string; secret?: boolean; lines?: number; mono?: boolean; /** The white search box of a header. */ plain?: boolean; round?: boolean; style?: TextStyle }) {
   const { t, lang } = useI18n(), [on, setOn] = useState(false), [hide, setHide] = useState(!!secret);
-  return <Field name={name} error={error} hint={hint} need={need}><View style={[box(on, !!error), plain && { backgroundColor: C.white, borderWidth: 0, borderRadius: R.m }, !!lines && { alignItems: 'flex-start', paddingVertical: 4 }]}>{I && <I size={20} color={C.navy} />}{before && <T mono color={C.soft}>{before}</T>}
+  return <Field name={name} error={error} hint={hint} need={need}><View style={[box(on, !!error), plain && { backgroundColor: C.white, borderWidth: 0, borderRadius: round ? R.pill : R.m }, !!lines && { alignItems: 'flex-start', paddingVertical: 4 }]}>{I && <I size={20} color={C.navy} />}{before && <T mono color={C.soft}>{before}</T>}
     <TextInput accessibilityLabel={name ? t(name) : p.placeholder} placeholderTextColor="#77746D" cursorColor={C.navy} selectionColor="#C3D0EA" maxFontSizeMultiplier={1.4} multiline={!!lines} secureTextEntry={hide} {...p} onFocus={(e) => { setOn(true); p.onFocus?.(e); }} onBlur={(e) => { setOn(false); p.onBlur?.(e); }}
       style={[{ flex: 1, fontSize: 15, color: C.ink, paddingVertical: 8, paddingHorizontal: 0, backgroundColor: 'transparent' }, !!lines && { minHeight: lines * 24, textAlignVertical: 'top' }, before || mono ? { fontFamily: MONO, fontSize: 14 } : font('regular', lang), style]} />
     {secret && <Pressable accessibilityRole="button" accessibilityLabel={t(hide ? 'Show password' : 'Hide password')} hitSlop={12} onPress={() => setHide(!hide)}>{hide ? <Eye size={20} color={C.soft} /> : <EyeOff size={20} color={C.soft} />}</Pressable>}</View></Field>;

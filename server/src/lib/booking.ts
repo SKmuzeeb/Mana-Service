@@ -88,8 +88,9 @@ async function checkTime(service: Row, date: string, start: string, actor: Actor
   if (hoursUntil(date, start) < service.min_advance_hours) throw invalid('startTime', `Book at least ${service.min_advance_hours} hours ahead`);
   if (!(await openSlots(service, date, db)).some((s) => start >= s.start_time && start < s.end_time)) throw invalid('startTime', 'This service is not available at that time');
 }
-async function busy(db: Db, providerId: string, date: string, start: string, end: string, ignore: string) {
-  return one(`SELECT code FROM bookings WHERE provider_id = $1 AND scheduled_date = $2 AND status IN ('provider_assigned','in_progress') AND start_time < $4 AND end_time > $3 AND id <> $5 LIMIT 1`, [providerId, date, start, end, ignore], db);
+/** Another job of theirs at that time. `way` also leaves them the time to get from one to the other. */
+async function busy(db: Db, providerId: string, date: string, start: string, end: string, ignore: string, way: boolean) {
+  return one(`SELECT code FROM bookings o WHERE provider_id = $1 AND scheduled_date = $2 AND status IN ('provider_assigned','in_progress') AND id <> $5 AND too_close(start_time, end_time, $3, $4, CASE WHEN $6 THEN travel_minutes(id, $5) ELSE 0 END) LIMIT 1`, [providerId, date, start, end, ignore, way], db);
 }
 
 /* ---------- actions ---------- */
@@ -112,7 +113,7 @@ export async function createBooking(db: Db, n: NewBooking, actor: Actor) {
     if (!n.address) throw invalid('address', 'Enter the address for the visit');
   }
   if (n.locationId) {
-    const l = await one(`SELECT NOT EXISTS (SELECT 1 FROM locations up WHERE up.id = ANY(l.path) AND NOT up.is_active) live, $2 OR EXISTS (SELECT 1 FROM service_locations sl WHERE sl.service_id = $3 AND sl.location_id = ANY(l.path)) covered FROM locations l WHERE l.id = $1`, [n.locationId, s.all_locations, s.id], db);
+    const l = await one(`SELECT NOT EXISTS (SELECT 1 FROM locations up WHERE up.id = ANY(l.path) AND NOT up.is_active) live, offered_at($3, $2, l.path) covered FROM locations l WHERE l.id = $1`, [n.locationId, s.all_locations, s.id], db);
     if (!l?.live) throw invalid('locationId', 'Homiwell does not operate in this location yet');
     if (!l.covered) throw invalid('locationId', 'This service is not offered in this location');
   }
@@ -143,7 +144,7 @@ export async function setBookingStatus(db: Db, id: string, to: BookingStatus, ac
   if (to === 'completed') { await tellCustomer(b, 'done', {}, db); await settle(db, id); await issueBill(db, id); }
   else if (to === 'in_progress') {
     const left = await unpaid(db, b);
-    await tellCustomer(b, left > 0 ? 'started' : 'underway', { amount: `₹${left}` }, db);
+    await tellCustomer(b, left <= 0 ? 'underway' : b.needs_codes ? 'started' : 'startedpay', { amount: `₹${left}` }, db);
     await giveFinishCode(db, id);
   }
   else await notifyProfile('customers', b.customer_id, { type: 'booking', title: `Booking ${b.code} is ${label(to)}`, body: note, link: id }, db);
@@ -164,7 +165,7 @@ export async function callOthers(db: Db, id: string, providerId: string) {
 /** Money goes back by hand, so the people who handle payments are told. */
 async function askRefund(db: Db, b: Row, fee: number) {
   const back = Math.round((await paidSoFar(db, b.id) - fee) * 100) / 100;
-  if (back > 0) await notifyTeam('payments.manage', { type: 'booking', title: `Return ₹${back} for ${b.code}`, body: 'The customer had already paid. Refund it, then record the refund on the booking.', link: `/bookings/${b.id}` }, db);
+  if (back > 0) await notifyTeam('refunds.before', { type: 'booking', title: `Return ₹${back} for ${b.code}`, body: 'The customer had already paid. Open the booking to send it back.', link: `/bookings/${b.id}` }, db);
 }
 async function cancelBooking(db: Db, b: Row, actor: Actor, reason: string) {
   if (!reason) throw invalid('note', 'Give a reason for cancelling');
@@ -184,8 +185,7 @@ async function cancelBooking(db: Db, b: Row, actor: Actor, reason: string) {
   if (actor.type !== 'admin') await notifyTeam('bookings.manage', { ...n, link: `/bookings/${b.id}` }, db);
 }
 
-const NEARBY_KM = 15;
-/** Providers who could take a booking, nearest first, with the reasons any of them cannot. */
+/** Providers who could take a booking, nearest first, with the reasons any of them cannot. Where they are now matters only for a visit in the next hours; for later ones their home does. */
 export async function candidates(db: Db, b: Row, providerId?: string) {
   const list = await rows(`SELECT p.id, p.full_name, p.phone, p.photo_url, p.status, p.rating_avg, p.rating_count, p.experience_years,
       ps.status = 'approved' AS offers,
@@ -193,21 +193,24 @@ export async function candidates(db: Db, b: Row, providerId?: string) {
       l.id IS NULL OR p.location_id = ANY(l.path) OR EXISTS (SELECT 1 FROM provider_areas pa WHERE pa.provider_id = p.id AND pa.location_id = ANY(l.path)) AS covers,
       NOT EXISTS (SELECT 1 FROM provider_availability a WHERE a.provider_id = p.id) OR EXISTS (SELECT 1 FROM provider_availability a WHERE a.provider_id = p.id AND a.weekday = $2 AND $3::time >= a.start_time AND $3::time < a.end_time) AS works,
       NOT EXISTS (SELECT 1 FROM bookings o WHERE o.provider_id = p.id AND o.scheduled_date = $4 AND o.status IN ('provider_assigned','in_progress') AND o.start_time < $5 AND o.end_time > $3 AND o.id <> $1) AS free,
+      NOT EXISTS (SELECT 1 FROM bookings o WHERE o.provider_id = p.id AND o.scheduled_date = $4 AND o.status IN ('provider_assigned','in_progress') AND o.id <> $1 AND too_close(o.start_time, o.end_time, $3, $5, travel_minutes(o.id, $1))) AS reaches, p.travel_km,
       (SELECT count(*) FROM bookings o WHERE o.provider_id = p.id AND o.status = 'completed') completed, p.user_id,
-      CASE WHEN here.lat + here.lng + spot.lat + spot.lng IS NOT NULL THEN round((6371 * 2 * asin(least(1, sqrt(power(sin(radians(here.lat - spot.lat) / 2), 2) + cos(radians(here.lat)) * cos(radians(spot.lat)) * power(sin(radians(here.lng - spot.lng) / 2), 2)))))::numeric, 1) END distance_km
+      round(km_between(here.lat, here.lng, spot.lat, spot.lng)::numeric, 1) distance_km
     FROM bookings b JOIN services s ON s.id = b.service_id LEFT JOIN locations l ON l.id = b.location_id CROSS JOIN providers p LEFT JOIN provider_services ps ON ps.provider_id = p.id AND ps.service_id = b.service_id LEFT JOIN locations hl ON hl.id = p.location_id
-      -- where the work is, and where the provider was in the last 12 hours or else lives
+      -- where the work is, and where the provider is
       CROSS JOIN LATERAL (SELECT coalesce(b.latitude, l.latitude)::float8 lat, coalesce(b.longitude, l.longitude)::float8 lng) spot
-      CROSS JOIN LATERAL (SELECT (CASE WHEN p.located_at > now() - interval '12 hours' THEN p.latitude ELSE hl.latitude END)::float8 lat, (CASE WHEN p.located_at > now() - interval '12 hours' THEN p.longitude ELSE hl.longitude END)::float8 lng) here
+      CROSS JOIN LATERAL (SELECT p.latitude IS NOT NULL AND p.located_at > now() - interval '12 hours' AND (hl.latitude IS NULL OR hl.longitude IS NULL OR b.scheduled_date + b.start_time < localtimestamp + interval '12 hours') seen) n
+      CROSS JOIN LATERAL (SELECT (CASE WHEN n.seen THEN p.latitude ELSE hl.latitude END)::float8 lat, (CASE WHEN n.seen THEN p.longitude ELSE hl.longitude END)::float8 lng) here
     WHERE b.id = $1 AND p.status IN ('approved','active') AND ($6::uuid IS NULL AND ps.provider_id IS NOT NULL OR p.id = $6)
     ORDER BY distance_km NULLS LAST, p.rating_avg DESC, p.full_name`, [b.id, weekday(b.scheduled_date), b.start_time, b.scheduled_date, b.end_time, providerId ?? null], db);
-  return list.map(({ offers, rated, covers, works, free, ...p }) => ({
+  return list.map(({ offers, rated, covers, works, free, reaches, ...p }) => ({
     ...p,
     blockers: [!offers && 'Not approved for this service', !free && 'Already booked at this time'].filter(Boolean) as string[],
-    // Someone close by is called too, even when they never chose their areas.
-    warnings: [!covers && !(p.distance_km != null && p.distance_km <= NEARBY_KM) && 'Outside their service area', !works && 'Outside their working hours', !rated && 'Below the minimum rating'].filter(Boolean) as string[],
+    // The distance decides. Their chosen areas count only where the map position of the work or of the provider is not known.
+    warnings: [p.distance_km != null ? p.distance_km > p.travel_km && TOO_FAR : !covers && 'Outside their service area', free && !reaches && NO_TIME, !works && 'Outside their working hours', !rated && 'Below the minimum rating'].filter(Boolean) as string[],
   } as Row & { blockers: string[]; warnings: string[] })).sort((a, b2) => a.blockers.length - b2.blockers.length || a.warnings.length - b2.warnings.length);
 }
+const TOO_FAR = 'Too far away', NO_TIME = 'Not enough time to get there from another job';
 export async function assignProvider(db: Db, id: string, providerId: string, actor: Actor, override: boolean) {
   const b = await lock(db, id);
   if (!['requested', 'pending_confirmation', 'confirmed', 'provider_assigned'].includes(b.status)) throw conflict(`A provider cannot be assigned while the booking is ${label(b.status)}`);
@@ -217,12 +220,16 @@ export async function assignProvider(db: Db, id: string, providerId: string, act
   if (!p) throw invalid('providerId', 'This provider is not approved to work');
   if (p.blockers.length) throw invalid('providerId', p.blockers.join('. '));
   if (p.warnings.length && !override) throw new AppError(409, 'needs_override', p.warnings.join('. '));
-  await update('bookings', id, { providerId, status: 'provider_assigned', advanceWaiting: false, rings: true }, db);
+  if (actor.type === 'provider') { // since their phone rang they may have moved, or taken another job
+    if (p.warnings.includes(TOO_FAR)) throw new AppError(409, 'too_far', 'You are too far away now, so this job goes to someone closer');
+    if (p.warnings.includes(NO_TIME)) throw new AppError(409, 'no_time', 'You could not get there in time from your other job');
+  }
+  await update('bookings', id, { providerId, status: 'provider_assigned', advanceWaiting: false, rings: true, needsCodes: actor.type === 'provider' }, db);
   await history(db, id, actor, 'provider_assigned', b.status, 'provider_assigned', `${p.full_name}${p.warnings.length ? ` (${p.warnings.join(', ').toLowerCase()})` : ''}`);
   if (actor.type !== 'provider') await notifyProfile('providers', providerId, { type: 'booking', title: `New job: ${b.code}`, body: `${b.scheduled_date} at ${b.start_time}`, link: id }, db);
   await notifyProfile('providers', b.provider_id, { type: 'booking', title: `You are no longer assigned to ${b.code}`, link: id }, db);
   await tellCustomer(b, 'accepted', { name: p.full_name }, db);
-  await giveStartCode(db, b, p.full_name);
+  if (actor.type === 'provider') await giveStartCode(db, b, p.full_name); else await update('bookings', id, { startCode: null }, db);
 }
 
 export async function rescheduleBooking(db: Db, id: string, date: string, start: string, actor: Actor, note = '') {
@@ -239,7 +246,7 @@ export async function rescheduleBooking(db: Db, id: string, date: string, start:
   const end = endTime(start, s, b.hours);
   if (b.provider_id) {
     await db.query('SELECT 1 FROM providers WHERE id = $1 FOR UPDATE', [b.provider_id]);
-    const clash = await busy(db, b.provider_id, date, start, end, id);
+    const clash = await busy(db, b.provider_id, date, start, end, id, actor.type !== 'admin');
     if (clash) throw invalid('startTime', actor.type === 'admin' ? `The assigned provider is busy with ${clash.code} then. Assign someone else first` : 'That time is taken. Please choose another');
   }
   await update('bookings', id, { scheduledDate: date, startTime: start, endTime: end, rescheduleCount: b.reschedule_count + 1, ringNextAt: new Date(), officeToldAt: null }, db);
@@ -278,7 +285,7 @@ const unpaid = async (db: Db, b: Row) => Math.max(0, Math.round((Number(b.total 
  */
 async function giveFinishCode(db: Db, id: string) {
   const b = await lock(db, id);
-  if (b.status !== 'in_progress') return;
+  if (b.status !== 'in_progress' || !b.needs_codes) return;
   const due = b.price == null || (await unpaid(db, b)) > 0;
   if (due === !b.finish_code) return;
   const pin = due ? null : String(randomInt(0, 10_000)).padStart(4, '0');
@@ -306,8 +313,8 @@ export async function checkStartCode(id: string, typed: string) {
   if (b?.status === 'provider_assigned' && b.start_code) await checkCode('start', id, typed); // otherwise setBookingStatus says why it cannot start
 }
 export async function checkFinishCode(id: string, typed: string) {
-  const b = await one('SELECT status, price, finish_code FROM bookings WHERE id = $1', [id]);
-  if (b?.status !== 'in_progress') return; // setBookingStatus says why
+  const b = await one('SELECT status, price, finish_code, needs_codes FROM bookings WHERE id = $1', [id]);
+  if (b?.status !== 'in_progress' || !b.needs_codes) return; // setBookingStatus says why
   if (b.price == null) throw conflict('Set the final price before completing this booking');
   if (!b.finish_code) throw conflict('The customer has not paid yet. You can finish the job once they have.');
   await checkCode('finish', id, typed);
@@ -321,7 +328,8 @@ export async function recordPayment(db: Db, id: string, p: { kind: 'payment' | '
   const b = await lock(db, id);
   const net = await paidSoFar(db, id);
   if (p.kind === 'refund') {
-    if (p.amount > net) throw invalid('amount', net > 0 ? `Only ₹${net} has been paid` : 'Nothing has been paid yet');
+    const going = p.method === 'gateway' ? 0 : Number((await one(`SELECT coalesce(sum(amount), 0) n FROM refunds WHERE booking_id = $1 AND status = 'open'`, [id], db))!.n), left = Math.round((net - going) * 100) / 100; // what Cashfree already sent always counts
+    if (p.method !== 'gateway' && p.amount > left) throw invalid('amount', left > 0 ? `Only ₹${left} can be returned` : net > 0 ? 'An online refund is already on its way' : 'Nothing has been paid yet');
   } else if (p.method !== 'gateway') { // money that already arrived online always counts, even if the price changed meanwhile
     const due = (['cancelled', 'rejected'].includes(b.status) ? b.cancellation_fee : b.total) as number | null;
     if (due == null) throw conflict('Set the price before recording a payment');
@@ -330,6 +338,7 @@ export async function recordPayment(db: Db, id: string, p: { kind: 'payment' | '
   const saved = await insert('payments', { bookingId: id, ...p, recordedBy: actor.id }, db);
   await syncPayment(db, id);
   await history(db, id, actor, 'payment', b.status, b.status, `${p.kind === 'refund' ? 'Refunded' : 'Received'} ₹${p.amount} ${p.method === 'gateway' ? 'online' : `by ${label(p.method)}`}${p.reference ? ` (${p.reference})` : ''}`);
+  if (!b.needs_codes && b.status === 'in_progress' && p.kind === 'payment' && b.total != null && net < b.total && net + p.amount >= b.total) await notifyProfile('providers', b.provider_id, { type: 'booking', title: `${b.code} is paid`, body: 'When the work is done, finish the job.', link: id }, db);
   if (b.advance_waiting && p.kind === 'payment' && net + p.amount >= b.advance) await advancePaid(db, b);
   await giveFinishCode(db, id);
   await settle(db, id); // money that comes or goes after the job was finished

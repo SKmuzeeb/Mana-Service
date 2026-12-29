@@ -14,7 +14,10 @@ export const PERMISSIONS = [
   ['customers.manage', 'Customers', 'Edit customers'],
   ['bookings.view', 'Bookings', 'View bookings'],
   ['bookings.manage', 'Bookings', 'Create, assign and update bookings'],
+  ['bookings.assign', 'Bookings', 'Assign providers, and start and finish their jobs for them'],
   ['payments.manage', 'Bookings', 'Record payments and refunds'],
+  ['refunds.before', 'Bookings', 'Send online payments back before the work is finished'],
+  ['refunds.after', 'Bookings', 'Send online payments back after the work is finished'],
   ['wallet.view', 'Wallet', 'View provider wallets and withdrawals'],
   ['wallet.manage', 'Wallet', 'Pay or refuse withdrawals and correct wallets'],
   ['problems.view', 'Settings', 'Get alerts when the apps or websites break'],
@@ -42,8 +45,8 @@ const start = (...prefixes: string[]) => all.filter((p) => prefixes.some((x) => 
 export const ROLES: { key: string; name: string; description: string; permissions: string[] }[] = [
   { key: 'super_admin', name: 'Super Admin', description: 'Full access, including roles and security.', permissions: all },
   { key: 'admin', name: 'Admin', description: 'Runs day-to-day operations and the team.', permissions: all.filter((p) => p !== 'roles.manage' && p !== 'providers.sensitive') },
-  { key: 'service_manager', name: 'Service Manager', description: 'Manages the catalogue, providers and coverage. No financial or security access.',
-    permissions: [...start('services.', 'categories.', 'locations.', 'translations.', 'reviews.', 'tickets.', 'promotions.'), 'providers.view', 'providers.manage', 'bookings.view', 'reports.view'] },
+  { key: 'service_manager', name: 'Service Manager', description: 'Manages the catalogue, providers, coverage and bookings. No financial or security access.',
+    permissions: [...start('services.', 'categories.', 'locations.', 'translations.', 'reviews.', 'tickets.', 'promotions.'), 'providers.view', 'providers.manage', 'bookings.view', 'bookings.assign', 'refunds.before', 'reports.view'] },
   { key: 'support_staff', name: 'Support Staff', description: 'Helps customers and handles bookings.',
     permissions: ['services.view', 'categories.view', 'providers.view', 'locations.view', 'customers.view', 'customers.manage', 'bookings.view', 'bookings.manage', 'reviews.view', 'reviews.moderate', 'tickets.view', 'tickets.manage'] },
 ];

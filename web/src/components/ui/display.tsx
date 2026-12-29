@@ -4,12 +4,12 @@ import { useT } from '@/lib/i18n';
 import { cn, label } from '@/lib/utils';
 import { Button } from './button';
 
-const TONES = { green: 'bg-brand-soft text-brand-deep', amber: 'bg-warn-soft text-warn', red: 'bg-danger-soft text-danger', blue: 'bg-info-soft text-info', gray: 'bg-hover text-ink-soft' };
+const TONES = { green: 'bg-ok-soft text-ok', amber: 'bg-warn-soft text-warn', red: 'bg-danger-soft text-danger', blue: 'bg-info-soft text-info', gray: 'bg-hover text-ink-soft' };
 type Tone = keyof typeof TONES;
-const DOTS: Record<Tone, string> = { green: 'bg-brand', amber: 'bg-star', red: 'bg-danger', blue: 'bg-info', gray: 'bg-faint' };
+const DOTS: Record<Tone, string> = { green: 'bg-ok', amber: 'bg-star', red: 'bg-danger', blue: 'bg-info', gray: 'bg-faint' };
 const STATUS: Record<string, Tone> = {
-  published: 'green', draft: 'gray', archived: 'amber', pending: 'amber', approved: 'blue', active: 'green', inactive: 'gray', rejected: 'red', suspended: 'red',
-  requested: 'amber', pending_confirmation: 'amber', confirmed: 'blue', provider_assigned: 'blue', in_progress: 'blue', completed: 'green', cancelled: 'gray',
+  published: 'green', draft: 'gray', archived: 'amber', pending: 'amber', approved: 'green', active: 'green', inactive: 'gray', rejected: 'red', suspended: 'red',
+  requested: 'amber', pending_confirmation: 'amber', confirmed: 'blue', provider_assigned: 'blue', in_progress: 'blue', completed: 'green', cancelled: 'red',
   unpaid: 'amber', partially_paid: 'amber', paid: 'green', refunded: 'gray', verified: 'green', not_submitted: 'gray', flagged: 'amber', hidden: 'gray', open: 'amber', resolved: 'green', live: 'green', scheduled: 'blue', ended: 'gray',
 };
 export const Badge = ({ tone = 'gray', children, className }: { tone?: Tone; children: ReactNode; className?: string }) => <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-2xs font-medium', TONES[tone], className)}>{children}</span>;

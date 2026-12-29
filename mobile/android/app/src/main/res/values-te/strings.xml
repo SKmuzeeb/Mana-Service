@@ -15,5 +15,7 @@
     <string name="more_jobs">%1$d పనులు మీ జవాబు కోసం చూస్తున్నాయి</string>
     <string name="job_yours">ఈ పని మీదే. కస్టమర్‌కు చెప్పాం.</string>
     <string name="job_taken">ఈ పని ఇప్పుడు లేదు</string>
+    <string name="job_too_far">మీరు ఇప్పుడు చాలా దూరంలో ఉన్నారు, అందుకే ఈ పని దగ్గర ఉన్నవారికి వెళ్తుంది</string>
+    <string name="job_no_time">మీ ఇంకో పని నుంచి ఇక్కడికి టైమ్‌కి రాలేరు</string>
     <string name="answer_first">“తీసుకుంటాను” లేదా “వద్దు” నొక్కండి</string>
 </resources>

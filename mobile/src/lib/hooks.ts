@@ -19,7 +19,7 @@ export function useEndless<X extends { id: string }>(path: string, params: Recor
   const seen = new Set<string>(), list = q.data?.pages.flatMap((x) => x.data).filter((x) => !seen.has(x.id) && !!seen.add(x.id));
   return { ...q, list, total: q.data?.pages[0]?.meta.total ?? 0, more: () => { if (q.hasNextPage && !q.isFetchingNextPage) void q.fetchNextPage(); } };
 }
-export const useCategories = () => useGet<Category[]>('/public/categories', {}, { fresh: 5 * 60_000 });
+export const useCategories = (locationId?: string) => useGet<Category[]>('/public/categories', { locationId }, { fresh: 5 * 60_000 });
 export function useDebounced<X>(v: X, ms = 300) { const [d, set] = useState(v); useEffect(() => { const h = setTimeout(() => set(v), ms); return () => clearTimeout(h); }, [v, ms]); return d; }
 /** One change on the server. Its button is busy meanwhile, so a second tap does nothing. */
 export function useAction<V = void, R = unknown>(run: (v: V) => Promise<R>, o: { success?: string | ((r: R, v: V) => string); done?: (r: R, v: V) => void; failed?: (e: ApiError) => boolean | void } = {}) {

@@ -1,14 +1,10 @@
 package com.manaservices.shell;
 
-import android.Manifest;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.content.pm.PackageManager;
-import android.location.Location;
-import android.location.LocationManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.CancellationSignal;
@@ -17,7 +13,6 @@ import android.os.Looper;
 import android.provider.Settings;
 import androidx.browser.customtabs.CustomTabsIntent;
 import androidx.core.content.ContextCompat;
-import androidx.core.location.LocationManagerCompat;
 import androidx.credentials.Credential;
 import androidx.credentials.CredentialManager;
 import androidx.credentials.CredentialManagerCallback;
@@ -125,28 +120,11 @@ public class PhoneModule extends ReactContextBaseJavaModule {
     /* ---------- where the phone is ---------- */
     /** Answers null when it cannot be found. The screens have asked for permission before this. */
     @ReactMethod public void locate(Promise done) {
-        LocationManager m = c.getSystemService(LocationManager.class);
-        boolean fine = c.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
-        if (m == null || !LocationManagerCompat.isLocationEnabled(m) || (!fine && c.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED)) { done.resolve(null); return; }
-        String by = Build.VERSION.SDK_INT >= 31 && m.isProviderEnabled(LocationManager.FUSED_PROVIDER) ? LocationManager.FUSED_PROVIDER : m.isProviderEnabled(LocationManager.NETWORK_PROVIDER) ? LocationManager.NETWORK_PROVIDER : LocationManager.GPS_PROVIDER;
-        CancellationSignal stop = new CancellationSignal();
-        Runnable late = stop::cancel;
-        main.postDelayed(late, 12_000);
-        try {
-            LocationManagerCompat.getCurrentLocation(m, by, stop, ContextCompat.getMainExecutor(c), found -> {
-                main.removeCallbacks(late);
-                Location l = found != null ? found : last(m);
-                if (l == null) { done.resolve(null); return; }
-                WritableMap p = Arguments.createMap(); p.putDouble("latitude", l.getLatitude()); p.putDouble("longitude", l.getLongitude());
-                done.resolve(p);
-            });
-        } catch (SecurityException | IllegalArgumentException e) { main.removeCallbacks(late); done.resolve(null); }
-    }
-    @SuppressWarnings("MissingPermission")
-    private static Location last(LocationManager m) {
-        Location best = null;
-        for (String p : m.getProviders(true)) { try { Location l = m.getLastKnownLocation(p); if (l != null && System.currentTimeMillis() - l.getTime() < 3_600_000 && (best == null || l.getTime() > best.getTime())) best = l; } catch (SecurityException ignored) { } }
-        return best;
+        main.post(() -> Here.find(c, 12_000, 3_600_000, l -> {
+            if (l == null) { done.resolve(null); return; }
+            WritableMap p = Arguments.createMap(); p.putDouble("latitude", l.getLatitude()); p.putDouble("longitude", l.getLongitude());
+            done.resolve(p);
+        }));
     }
 
     /* ---------- other apps ---------- */

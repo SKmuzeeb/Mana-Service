@@ -10,13 +10,15 @@ import { notifyProfile, notifyTeam } from '../lib/activity.ts';
 import { advanceFor, amountDue, callOthers, checkFinishCode, checkStartCode, createBooking, customerOptions, findDiscount, history, lock, paidSoFar, quote, rescheduleBooking, sameBooking, setBookingStatus, type Actor } from '../lib/booking.ts';
 import { verifyPassword } from '../lib/crypto.ts';
 import { balanceOf } from '../lib/wallet.ts';
+import { canLeave, onTheWay } from '../lib/visits.ts';
 import { answerOffer, ringingFor, ringSoon, stillRinging } from '../lib/offers.ts';
 import { changeCustomer, phoneForPaying } from '../lib/customer.ts';
 import { moveLogin } from '../lib/codes.ts';
 import { placeOf, requestLanguage, tr } from '../lib/i18n.ts';
 import { bankBody, CAN_WORK, identityBody, providerDetail, saveBank, saveIdentity, setAreas, setAvailability } from './providers.ts';
 import { payOnline } from './payments.ts';
-import { ISSUE_KINDS } from './customers.ts';
+import { ISSUE_KINDS, JOB_ISSUE_KINDS } from './customers.ts';
+import { mailUrgent } from '../lib/urgent.ts';
 import { slots } from './services.ts';
 
 const actor = (u: AuthUser): Actor => ({ id: u.id, name: u.name, type: u.type });
@@ -24,7 +26,7 @@ const listing = listQuery.extend({ lang: z.string().optional(), status: csvList 
 /** Providers need the address and notes to do the job, and lose them once it is over. */
 const forJob = (col: string, type: string) => (type === 'customer' ? `b.${col}` : `CASE WHEN b.status IN ('provider_assigned','in_progress') THEN b.${col} ELSE '' END ${col}`);
 const card = (lang: string, type: 'customer' | 'provider') => `b.id, b.code, b.status, b.payment_status, b.scheduled_date, b.start_time, b.end_time, ${forJob('address', type)}, ${forJob('customer_notes', type)}, ${type === 'provider' ? '(SELECT full_name FROM customers WHERE id = b.customer_id) customer_name, ' : '(SELECT full_name FROM providers WHERE id = b.provider_id) provider_name, '} (SELECT r.rating FROM reviews r WHERE r.booking_id = b.id AND r.status <> 'hidden') rating, b.completed_at, b.price, b.discount, b.total, b.cancel_reason, b.cancellation_fee, b.advance, b.advance_waiting, b.created_at, b.service_id, ${type === 'provider' ? 'b.provider_earning, ' : ''} (SELECT jsonb_build_object('slug', s.slug, 'thumbnail_url', s.thumbnail_url, 'icon', k.icon, 'published', s.status = 'published' AND s.deleted_at IS NULL) FROM services s JOIN service_categories k ON k.id = s.category_id WHERE s.id = b.service_id) service, ${tr('service', 'name', 'b.service_id', lang)} service_name, ${placeOf('b.location_id')} place`;
-const timeline = `(SELECT coalesce(jsonb_agg(jsonb_build_object('event', h.event, 'from', h.from_status, 'to', h.to_status, 'at', h.created_at) ORDER BY h.id), '[]') FROM booking_status_history h WHERE h.booking_id = b.id) history,
+const timeline = `(SELECT coalesce(jsonb_agg(jsonb_build_object('event', h.event, 'from', h.from_status, 'to', h.to_status, 'at', h.created_at) ORDER BY h.id), '[]') FROM booking_status_history h WHERE h.booking_id = b.id AND h.event <> 'on_the_way') history,
   (SELECT coalesce(jsonb_agg(jsonb_build_object('id', m.id, 'sender_type', m.sender_type, 'sender_name', m.sender_name, 'body', m.body, 'created_at', m.created_at) ORDER BY m.created_at), '[]') FROM booking_messages m WHERE m.booking_id = b.id AND NOT m.is_internal) messages`;
 
 const closing = rateLimit({ windowMs: 15 * 60_000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false, skip: () => config.isTest, message: { error: { code: 'rate_limited', message: 'Too many attempts. Please try again in a few minutes.' } } });
@@ -43,9 +45,9 @@ for (const type of ['customer', 'provider'] as const) {
     return new Page(data, q, total!.n);
   });
   // The other party's phone number appears only while the job is open.
-  const other = type === 'customer' ? `(SELECT jsonb_build_object('name', p.full_name, 'photo_url', p.photo_url, 'rating_avg', p.rating_avg, 'rating_count', p.rating_count, 'phone', CASE WHEN b.status IN ('provider_assigned','in_progress') THEN p.phone END) FROM providers p WHERE p.id = b.provider_id) provider, EXISTS (SELECT 1 FROM reviews r WHERE r.booking_id = b.id) reviewed, EXISTS (SELECT 1 FROM job_offers o WHERE o.booking_id = b.id AND o.status = 'ringing') calling, b.reschedule_count, b.start_code, b.finish_code, (SELECT jsonb_build_object('number', l.number, 'token', l.token) FROM bills l WHERE l.booking_id = b.id) bill,
-    (SELECT jsonb_build_object('rating', r.rating, 'comment', r.comment, 'admin_response', r.admin_response) FROM reviews r WHERE r.booking_id = b.id) review, (SELECT coalesce(jsonb_agg(jsonb_build_object('id', i.id, 'kind', i.kind, 'subject', i.subject, 'status', i.status, 'resolution', i.resolution) ORDER BY i.created_at), '[]') FROM customer_issues i WHERE i.booking_id = b.id) issues`
-    : `(SELECT jsonb_build_object('name', c.full_name, 'phone', CASE WHEN b.status IN ('provider_assigned','in_progress') THEN c.phone END) FROM customers c WHERE c.id = b.customer_id) customer, b.finish_code IS NOT NULL finish_ready, b.start_code IS NOT NULL start_needs_code, (SELECT jsonb_build_object('rating', r.rating, 'comment', r.comment) FROM reviews r WHERE r.booking_id = b.id AND r.status <> 'hidden') review`;
+  const other = type === 'customer' ? `(SELECT jsonb_build_object('name', p.full_name, 'photo_url', p.photo_url, 'rating_avg', p.rating_avg, 'rating_count', p.rating_count, 'phone', CASE WHEN b.status IN ('provider_assigned','in_progress') THEN p.phone END) FROM providers p WHERE p.id = b.provider_id) provider, EXISTS (SELECT 1 FROM reviews r WHERE r.booking_id = b.id) reviewed, EXISTS (SELECT 1 FROM job_offers o WHERE o.booking_id = b.id AND o.status = 'ringing') calling, b.reschedule_count, b.start_code, b.needs_codes, b.on_way_at, b.finish_code, (SELECT jsonb_build_object('number', l.number, 'token', l.token) FROM bills l WHERE l.booking_id = b.id) bill,
+    (SELECT jsonb_build_object('rating', r.rating, 'comment', r.comment, 'admin_response', r.admin_response) FROM reviews r WHERE r.booking_id = b.id) review, (SELECT coalesce(jsonb_agg(jsonb_build_object('id', i.id, 'kind', i.kind, 'subject', i.subject, 'status', i.status, 'resolution', i.resolution) ORDER BY i.created_at), '[]') FROM customer_issues i WHERE i.booking_id = b.id AND i.raised_by = 'customer') issues`
+    : `(SELECT jsonb_build_object('name', c.full_name, 'phone', CASE WHEN b.status IN ('provider_assigned','in_progress') THEN c.phone END) FROM customers c WHERE c.id = b.customer_id) customer, CASE WHEN b.status IN ('provider_assigned','in_progress') THEN b.latitude END latitude, CASE WHEN b.status IN ('provider_assigned','in_progress') THEN b.longitude END longitude, b.on_way_at, ${canLeave} can_leave, b.needs_codes finish_needs_code, CASE WHEN b.needs_codes THEN b.finish_code IS NOT NULL ELSE b.status = 'in_progress' AND b.total IS NOT NULL AND b.total <= (SELECT coalesce(sum(CASE kind WHEN 'payment' THEN amount ELSE -amount END), 0) FROM payments WHERE booking_id = b.id) END finish_ready, b.start_code IS NOT NULL start_needs_code, (SELECT jsonb_build_object('rating', r.rating, 'comment', r.comment) FROM reviews r WHERE r.booking_id = b.id AND r.status <> 'hidden') review, (SELECT coalesce(jsonb_agg(jsonb_build_object('id', i.id, 'kind', i.kind, 'subject', i.subject, 'status', i.status, 'resolution', i.resolution) ORDER BY i.created_at), '[]') FROM customer_issues i WHERE i.booking_id = b.id AND i.raised_by = 'provider' AND i.provider_id = b.provider_id) issues`;
   route('get', `/${type}/bookings/:id`, { tag, summary: 'One of their own bookings', auth: type }, async ({ user, params, req }) => {
     const b = await one(`SELECT ${card('$3', type)}, ${other}, ${timeline} FROM bookings b WHERE b.id = $1 AND b.${own} = $2`, [params.id, user!.profileId, await requestLanguage(req)]);
     if (!b) throw notFound('Booking');
@@ -113,7 +115,7 @@ route('post', '/customer/issues', { tag: c, summary: 'Report a problem', auth: '
   return { id: i.id, status: i.status };
 });
 
-route('get', '/customer/issues', { tag: c, summary: 'Own tickets and our answers', auth: 'customer' }, async ({ user, req }) => rows(`SELECT i.id, i.kind, i.subject, i.description, i.status, i.resolution, i.resolved_at, i.created_at, i.booking_id, b.code booking_code, ${tr('service', 'name', 'b.service_id', '$2')} service_name FROM customer_issues i LEFT JOIN bookings b ON b.id = i.booking_id WHERE i.customer_id = $1 ORDER BY i.status = 'resolved', i.created_at DESC LIMIT 100`, [user.profileId, await requestLanguage(req)]));
+route('get', '/customer/issues', { tag: c, summary: 'Own tickets and our answers', auth: 'customer' }, async ({ user, req }) => rows(`SELECT i.id, i.kind, i.subject, i.description, i.status, i.resolution, i.resolved_at, i.created_at, i.booking_id, b.code booking_code, ${tr('service', 'name', 'b.service_id', '$2')} service_name FROM customer_issues i LEFT JOIN bookings b ON b.id = i.booking_id WHERE i.customer_id = $1 AND i.raised_by = 'customer' ORDER BY i.status = 'resolved', i.created_at DESC LIMIT 100`, [user.profileId, await requestLanguage(req)]));
 
 /* ---------- provider app ---------- */
 const p = 'Provider app';
@@ -121,16 +123,33 @@ const working = (u: AuthUser) => { if (!CAN_WORK.includes(u.profileStatus!)) thr
 /** Pausing new jobs must not strand the ones already taken, so a paused provider can still work on them. */
 const job = async (user: AuthUser, id: string) => { if (user.profileStatus !== 'inactive') working(user); if (!(await one('SELECT 1 FROM bookings WHERE id = $1 AND provider_id = $2', [id, user.profileId]))) throw notFound('Booking'); };
 route('get', '/provider/me', { tag: p, summary: 'Own profile, services, areas and hours', auth: 'provider' }, async ({ user }) => ({ ...(await providerDetail(user.profileId!)), ...(await one('SELECT password_hash IS NOT NULL has_password FROM users WHERE id = $1', [user.id])) }));
-route('patch', '/provider/me', { tag: p, summary: 'Update own profile', auth: 'provider', body: z.object({ fullName: text(100, 'Name').optional(), email: optEmail, bio: z.string().trim().max(1000).optional(), address: z.string().trim().max(300).optional(), locationId: uuid.nullish(), experienceYears: z.number().int().min(0).max(70).optional(), areaIds: z.array(uuid).max(500).optional(), availability: slots.optional(), language: z.enum(['en', 'te', 'hi']).optional() }) }, ({ user, body: b }) => tx(async (db) => {
+route('patch', '/provider/me', { tag: p, summary: 'Update own profile', auth: 'provider', body: z.object({ fullName: text(100, 'Name').optional(), email: optEmail, bio: z.string().trim().max(1000).optional(), address: z.string().trim().max(300).optional(), locationId: uuid.nullish(), experienceYears: z.number().int().min(0).max(70).optional(), travelKm: z.number().int().min(5).max(200).optional(), areaIds: z.array(uuid).max(500).optional(), availability: slots.optional(), language: z.enum(['en', 'te', 'hi']).optional() }) }, ({ user, body: b }) => tx(async (db) => {
   const { areaIds, availability, language, ...rest } = b;
   const before = (await one('SELECT * FROM providers WHERE id = $1 FOR UPDATE', [user.profileId], db))!, after = await update('providers', user.profileId!, rest, db);
-  if (before.email && after && !after.email) throw invalid('email', 'We need your email address, because it gets the code when you forget your password');
+  if (b.email !== undefined && after && !after.email) throw invalid('email', 'We need your email address, because it gets the code when you forget your password');
   if (after) await moveLogin('provider', before, after, db, 'self');
   await update('users', user.id, { language, fullName: b.fullName }, db);
   if (areaIds) await setAreas(user.profileId!, areaIds, db);
   if (availability) await setAvailability(user.profileId!, availability, db);
   return { ...(await providerDetail(user.profileId!, db)), ...(await one('SELECT password_hash IS NOT NULL has_password FROM users WHERE id = $1', [user.id], db)) };
 }));
+/** The words the office reads. Providers see them in their own language. */
+const JOB_ISSUES: Record<(typeof JOB_ISSUE_KINDS)[number], string> = { no_answer: 'Customer is not responding', low_price: 'Customer wants to pay less', behaviour: 'Customer misbehaved', address: 'Wrong address or work', payment: 'Problem with payment', app: 'Problem with the app', other: 'Something else' };
+route('post', '/provider/issues', { tag: p, summary: 'Report a problem with a job or its customer to the office. The customer never sees it.', auth: 'provider', body: z.object({ kind: z.enum(JOB_ISSUE_KINDS), description: optText(3000), bookingId: uuid.nullish() }).refine((b) => b.kind !== 'other' || b.description, { path: ['description'], message: 'Tell us what happened' }) }, async ({ user, body: b }) => {
+  const x = b.bookingId ? await one('SELECT b.id, b.code, b.customer_id, c.full_name, c.phone FROM bookings b JOIN customers c ON c.id = b.customer_id WHERE b.id = $1 AND b.provider_id = $2', [b.bookingId, user.profileId]) : undefined;
+  if (b.bookingId && !x) throw notFound('Booking');
+  const subject = JOB_ISSUES[b.kind], urgent = b.kind === 'behaviour';
+  const i = await tx(async (db) => {
+    await db.query('SELECT 1 FROM providers WHERE id = $1 FOR UPDATE', [user.profileId]); // two taps make one ticket
+    if (await one(`SELECT 1 FROM customer_issues WHERE provider_id = $1 AND raised_by = 'provider' AND kind = $2 AND booking_id IS NOT DISTINCT FROM $3::uuid AND status <> 'resolved' AND created_at > now() - interval '1 day' AND ($2 <> 'other' OR description = $4)`, [user.profileId, b.kind, b.bookingId ?? null, b.description], db)) throw conflict('You already told us about this. Our office is on it.');
+    const made = await insert('customer_issues', { raisedBy: 'provider', providerId: user.profileId, customerId: x?.customer_id ?? null, bookingId: x?.id ?? null, kind: b.kind, subject, description: b.description }, db);
+    await notifyTeam('tickets.manage', { type: 'issue', title: `${urgent ? 'URGENT: ' : ''}${user.name}: ${subject}`, body: [x?.code, x && `Customer ${x.full_name}`, b.description].filter(Boolean).join(' · ').slice(0, 300), link: `/tickets?ticket=${made.id}` }, db);
+    return made;
+  });
+  if (urgent) void mailUrgent({ id: i.id, subject, name: user.name, phone: user.phone, code: x?.code, customer: x?.full_name, customerPhone: x?.phone, text: b.description });
+  return { id: i.id, status: i.status };
+});
+route('get', '/provider/issues', { tag: p, summary: 'Own reports and our answers', auth: 'provider' }, async ({ user, req }) => rows(`SELECT i.id, i.kind, i.subject, i.description, i.status, i.resolution, i.resolved_at, i.created_at, CASE WHEN b.provider_id = i.provider_id THEN i.booking_id END booking_id, b.code booking_code, ${tr('service', 'name', 'b.service_id', '$2')} service_name FROM customer_issues i LEFT JOIN bookings b ON b.id = i.booking_id WHERE i.provider_id = $1 AND i.raised_by = 'provider' ORDER BY i.status = 'resolved', i.created_at DESC LIMIT 100`, [user.profileId, await requestLanguage(req)]));
 route('post', '/provider/me/activity', { tag: p, summary: 'Start or stop taking new jobs', auth: 'provider', body: z.object({ active: z.boolean() }) }, async ({ user, body: b }) => {
   if (!['approved', 'active', 'inactive'].includes(user.profileStatus!)) working(user);
   await update('providers', user.profileId!, { status: b.active ? 'active' : 'inactive' });
@@ -158,6 +177,7 @@ route('put', '/provider/services', { tag: p, summary: 'Set all services this pro
 }));
 route('delete', '/provider/services/:serviceId', { tag: p, summary: 'Stop offering a service', auth: 'provider' }, async ({ user, params }) => { await rows('DELETE FROM provider_services WHERE provider_id = $1 AND service_id = $2', [user.profileId, params.serviceId]); });
 route('post', '/provider/bookings/:id/start', { tag: p, summary: 'Start work with the code that the customer got when the job was accepted', auth: 'provider', body: z.object({ code: z.string().trim().max(10).default('') }) }, async ({ user, params, body: b }) => { await job(user, params.id!); await checkStartCode(params.id!, b.code); await tx((db) => setBookingStatus(db, params.id!, 'in_progress', actor(user))); ringSoon(); });
+route('post', '/provider/bookings/:id/on-way', { tag: p, summary: 'Tell the customer that they have left for the job', auth: 'provider' }, async ({ user, params }) => { await job(user, params.id!); await onTheWay(params.id!, user.profileId!, actor(user)); });
 route('post', '/provider/bookings/:id/complete', { tag: p, summary: 'Finish work with the code that the customer got after paying', auth: 'provider', body: z.object({ code: z.string().trim().max(10).default('') }) }, async ({ user, params, body: b }) => { await job(user, params.id!); await checkFinishCode(params.id!, b.code); await tx((db) => setBookingStatus(db, params.id!, 'completed', actor(user))); ringSoon(); });
 route('post', '/provider/bookings/:id/decline', { tag: p, summary: 'Hand a job back before starting it', auth: 'provider', body: z.object({ reason: text(500, 'Reason') }) }, async ({ user, params, body: b }) => {
   await job(user, params.id!);
@@ -205,16 +225,19 @@ for (const type of ['customer', 'provider'] as const) route('post', `/${type}/me
     }
     await db.query(`UPDATE booking_messages SET sender_name = $2 WHERE sender_id = $1`, [user.id, type === 'customer' ? 'Customer' : 'Provider']);
     await db.query(`UPDATE booking_status_history SET actor_name = $2 WHERE actor_id = $1`, [user.id, type === 'customer' ? 'Customer' : 'Provider']);
+    await db.query('DELETE FROM invites WHERE profile_id = $1', [id]);
     await db.query('DELETE FROM users WHERE id = $1', [user.id]);
   });
 });
 
 /* ---------- new jobs that ring ---------- */
+/** Where the phone is now. Optional, because people may keep it to themselves. */
+const here = z.object({ latitude: spot.latitude.nullish(), longitude: spot.longitude.nullish() }).default({});
 route('get', '/provider/offers', { tag: p, summary: 'Jobs that are ringing for this provider now', auth: 'provider' }, async ({ user, req }) => ringingFor(user.profileId!, await requestLanguage(req)));
-for (const accept of [true, false]) route('post', `/provider/offers/:id/${accept ? 'accept' : 'decline'}`, { tag: p, summary: accept ? 'Take a ringing job. The first to accept gets it.' : 'Say no to a ringing job', auth: 'provider' }, ({ user, params, res }) => { res.locals.ok = true; return answerOffer(params.id!, accept, { profileId: user.profileId! }); });
+for (const accept of [true, false]) route('post', `/provider/offers/:id/${accept ? 'accept' : 'decline'}`, { tag: p, summary: accept ? 'Take a ringing job. The first to accept gets it.' : 'Say no to a ringing job', auth: 'provider', body: here }, ({ user, params, body: b, res }) => { res.locals.ok = true; return answerOffer(params.id!, accept, { profileId: user.profileId! }, b); });
 const answers = rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false, skip: () => config.isTest, message: { error: { code: 'rate_limited', message: 'Too many requests. Please slow down.' } } });
 const key = z.string().min(20).max(100);
 route('post', '/provider/ringing/:id', { tag: p, summary: 'Is this job still ringing? For the lock screen, with the key that came with the alert.', use: [answers], body: z.object({ key }) }, async ({ params, body: b, res }) => { res.locals.ok = true; return { ringing: await stillRinging(params.id!, b.key) }; });
-route('post', '/provider/ringing/:id/answer', { tag: p, summary: 'Take or refuse a job from the lock screen', use: [answers], body: z.object({ key, accept: z.boolean() }) }, ({ params, body: b, res }) => { res.locals.ok = true; return answerOffer(params.id!, b.accept, { key: b.key }); });
+route('post', '/provider/ringing/:id/answer', { tag: p, summary: 'Take or refuse a job from the lock screen', use: [answers], body: z.object({ key, accept: z.boolean(), latitude: spot.latitude.nullish(), longitude: spot.longitude.nullish() }) }, ({ params, body: b, res }) => { res.locals.ok = true; return answerOffer(params.id!, b.accept, { key: b.key }, b); });
 for (const type of ['customer', 'provider'] as const) route('put', `/${type}/me/device`, { tag: type === 'customer' ? c : p, summary: 'Show news and new jobs on this phone. It stops when this session ends.', auth: type, body: z.object({ token: z.string().min(20).max(4096) }) }, async ({ user, body: b }) => { await insert('devices', { token: b.token, userId: user.id, sessionId: user.sessionId }, undefined, 'ON CONFLICT (token) DO UPDATE SET user_id = excluded.user_id, session_id = excluded.session_id, updated_at = now()'); });
 route('put', '/provider/me/position', { tag: p, summary: 'Where the provider is now, to call the nearest first', auth: 'provider', body: z.object(spot) }, async ({ user, body: b }) => { await update('providers', user.profileId!, { ...b, locatedAt: new Date() }); });

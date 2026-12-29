@@ -1,33 +1,54 @@
-import { useEffect, useMemo, useState } from 'react';
-import { SectionList, View } from 'react-native';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FlatList, LayoutAnimation, Pressable, useWindowDimensions, View } from 'react-native';
 import { api } from '../lib/api';
-import { useAction, useEndless } from '../lib/hooks';
+import { useAction, useCategories, useEndless } from '../lib/hooks';
 import { useT } from '../lib/i18n';
 import type { Card as Service } from '../lib/types';
-import { Search, SearchX } from '../ui/icons';
-import { Button, Empty, Failed, Head, Input, Loading, Pill, Status, T, Tick } from '../ui/kit';
-import { C, R, row } from '../ui/theme';
+import { Check, ChevronRight, Clock, Plus, Search, SearchX } from '../ui/icons';
+import { Button, edge, Empty, Failed, Head, Input, Loading, Mark, markInk, Photo, Pill, T } from '../ui/kit';
+import { C, R, row, shadow } from '../ui/theme';
+import { toast } from '../ui/toast';
 import { useProvider } from './bits';
 
-/** Tick everything you do, then save once. Nothing is added by a single tap. */
+interface Group { id: string; name: string; icon: string; photo: string | null; all: Service[]; list: Service[] }
+/** A picture of the work, its name, and in words whether they do it. */
+const Offer = memo(function Offer({ s, on, state, press, wide }: { s: Service; on: boolean; state?: string; press: (id: string) => void; wide: number }) {
+  const t = useT(), waiting = on && state === 'pending', refused = on && state === 'rejected';
+  return <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={s.name} onPress={() => press(s.id)} style={(p) => [{ width: wide, backgroundColor: C.white, borderRadius: R.m, borderWidth: 1.5, borderColor: on ? C.navy : C.line, overflow: 'hidden' }, p.pressed && { opacity: 0.8 }]}>
+    <View><Photo src={s.thumbnailUrl} icon={s.categoryIcon} round={0} style={{ width: '100%', height: 92 }} />{on && <View style={{ position: 'absolute', top: 8, right: 8, width: 28, height: 28, borderRadius: 14, backgroundColor: C.goldBright, alignItems: 'center', justifyContent: 'center' }}><Check size={19} color={C.navy} /></View>}</View>
+    <View style={{ flex: 1, padding: 10, gap: 8 }}><T s="small" w="semi" numberOfLines={3} style={{ flex: 1 }}>{s.name}</T>
+      <View style={[row, { justifyContent: 'center', gap: 5, minHeight: 34, borderRadius: R.s, paddingHorizontal: 6, backgroundColor: refused ? C.badSoft : waiting ? '#FDEFDA' : on ? '#E4F3E6' : '#E6EEFB' }]}>{waiting ? <Clock size={15} color="#D9820F" /> : on ? <Check size={15} color={refused ? C.bad : '#1F8A3B'} /> : <Plus size={15} color="#2468D2" />}<T s="tiny" w="semi" center color={markInk(refused ? 'red' : waiting ? 'orange' : on ? 'green' : 'blue')} style={{ flexShrink: 1 }}>{t(refused ? 'Not approved' : waiting ? 'Pending' : on ? 'You do this' : 'Add this')}</T></View></View></Pressable>;
+});
+
+/** Each kind of work is a card with a photo. It opens to show the services in it, side by side to swipe through. They tap all they do, then save once. */
 export function MyServices() {
-  const t = useT(), { me, error, refetch } = useProvider(), q = useEndless<Service>('/public/services', { sort: 'name' }, { size: 100 }), [term, setTerm] = useState(''), [ticked, setTicked] = useState<string[] | null>(null);
+  const t = useT(), { width } = useWindowDimensions(), { me, error, refetch } = useProvider(), q = useEndless<Service>('/public/services', { sort: 'name' }, { size: 100 }), [term, setTerm] = useState(''), [picked, setPicked] = useState<string[] | null>(null), [open, setOpen] = useState<string | null>(null), cats = useCategories(), covers = new Map((cats.data ?? []).map((c) => [c.id, c.coverUrl]));
   useEffect(() => { q.more(); }, [q.hasNextPage, q.isFetchingNextPage]); // eslint-disable-line -- the whole list is needed to group it
-  const mine = me?.services ?? [], now = ticked ?? mine.map((s) => s.id), changed = !!ticked && (ticked.length !== mine.length || mine.some((s) => !ticked.includes(s.id)));
-  const save = useAction(() => api.put<{ added: number; waiting: number }>('/provider/services', { serviceIds: now }), { success: (r) => (r.waiting ? 'Saved. Our office approves new services before jobs ring.' : 'Changes saved'), done: () => { void refetch().then(() => setTicked(null)); } });
-  const sections = useMemo(() => {
-    const out = new Map<string, Service[]>(), find = term.trim().toLowerCase();
-    for (const s of q.list ?? []) if (!find || `${s.name} ${s.categoryName}`.toLowerCase().includes(find)) out.set(s.categoryName, [...(out.get(s.categoryName) ?? []), s]);
-    return [...out].sort(([a], [b]) => a.localeCompare(b)).map(([title, data]) => ({ title, data }));
-  }, [q.list, term]);
-  const bad = error ?? q.error;
-  return <View style={{ flex: 1, backgroundColor: C.bg }}><Head back={false} title={t('Services you offer')} right={me ? <Pill>{t('{n} chosen', { n: now.length })}</Pill> : undefined}><Input plain icon={Search} placeholder={t('Search services')} value={term} onChangeText={setTerm} /></Head>
-    {bad && (!me || !q.list) ? <Failed error={bad} retry={() => Promise.all([refetch(), q.refetch()])} /> : !me || !q.list ? <View style={{ padding: 16 }}><Loading rows={5} height={70} /></View>
-      : <SectionList sections={sections} keyExtractor={(s) => s.id} extraData={[now, mine]} stickySectionHeadersEnabled={false} keyboardShouldPersistTaps="handled" initialNumToRender={14} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24, flexGrow: 1 }}
-        ListHeaderComponent={<T s="small" color={C.soft} style={{ paddingTop: 16 }}>{t('Tick what you can do, then save. Our office approves each service before jobs ring for it.')}</T>}
-        renderSectionHeader={({ section }) => <T s="title" w="bold" style={{ paddingTop: 20, paddingBottom: 8 }}>{section.title}</T>}
-        renderItem={({ item: s, index, section }) => { const state = mine.find((m) => m.id === s.id)?.status, on = now.includes(s.id), last = index === section.data.length - 1; return <View style={{ backgroundColor: C.white, paddingHorizontal: 16, borderTopLeftRadius: index ? 0 : R.l, borderTopRightRadius: index ? 0 : R.l, borderBottomLeftRadius: last ? R.l : 0, borderBottomRightRadius: last ? R.l : 0, borderWidth: 1, borderBottomWidth: last ? 1 : 0, borderColor: C.line }}><Tick on={on} onPress={() => setTicked(on ? now.filter((x) => x !== s.id) : [...now, s.id])} right={on && state ? <Status value={state} /> : undefined}>{s.name}</Tick></View>; }}
+  const mine = me?.services ?? [], ids = mine.map((s) => s.id).join(), now = picked ?? mine.map((s) => s.id), changed = !!picked && (picked.length !== mine.length || mine.some((s) => !picked.includes(s.id))), find = term.trim().toLowerCase();
+  const save = useAction(() => api.put<{ added: number; waiting: number }>('/provider/services', { serviceIds: now }), { success: (r) => (r.waiting ? 'Saved. Our office approves new services before jobs ring.' : 'Changes saved'), done: () => { void refetch().then(() => setPicked(null)); } });
+  const press = useCallback((id: string) => setPicked((o) => { const l = o ?? (ids ? ids.split(',') : []); return l.includes(id) ? l.filter((x) => x !== id) : [...l, id]; }), [ids]);
+  const groups = useMemo(() => {
+    const out = new Map<string, Group>(), own = (s: Service) => mine.some((m) => m.id === s.id);
+    for (const s of q.list ?? []) { const g = out.get(s.categoryId) ?? { id: s.categoryId, name: s.categoryName, icon: s.categoryIcon, photo: null, all: [], list: [] }; g.photo ??= s.thumbnailUrl; g.all.push(s); if (!find || `${s.name} ${s.categoryName}`.toLowerCase().includes(find)) g.list.push(s); out.set(g.id, g); }
+    return [...out.values()].filter((g) => g.list.length).sort((a, b) => Number(b.all.some(own)) - Number(a.all.some(own)) || a.name.localeCompare(b.name)); // what they already do comes first
+  }, [q.list, find, ids]); // eslint-disable-line
+  const bad = error ?? q.error, list = useRef<FlatList<Group>>(null), toggle = (id: string, at: number) => { LayoutAnimation.configureNext(LayoutAnimation.create(200, 'easeInEaseOut', 'opacity')); setOpen(open === id ? null : id);
+    if (open !== id) setTimeout(() => list.current?.scrollToIndex({ index: at, viewOffset: 12 }), 260); }; // an opened card moves up, so its services are in view
+  const card = ({ item: g, index }: { item: Group; index: number }) => {
+    const on = !!find || open === g.id, chosen = g.all.filter((s) => now.includes(s.id)), state = (s: Service) => mine.find((m) => m.id === s.id)?.status, waiting = chosen.some((s) => state(s) === 'pending'), added = !chosen.some((s) => state(s) === 'approved');
+    return <View style={[{ backgroundColor: C.white, borderRadius: R.l, overflow: 'hidden' }, edge, shadow, on && { borderColor: C.gold }]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={g.name} accessibilityState={{ expanded: on }} disabled={!!find} onPress={() => toggle(g.id, index)} android_ripple={{ color: 'rgba(15,30,58,0.06)' }} style={[row, { gap: 12, padding: 12, paddingRight: 10 }]}>
+        <Photo src={covers.get(g.id) ?? g.photo} icon={g.icon} round={R.m} style={{ width: 92, height: 76 }} />
+        <T s="lead" w="bold" color={C.navy} numberOfLines={3} style={{ flex: 1 }}>{g.name}</T>
+        <View><Mark tone={!chosen.length ? 'blue' : waiting ? 'orange' : added ? 'blue' : 'green'}>{t(!chosen.length ? 'Select' : waiting ? 'Pending' : added ? 'New' : 'Approved')}</Mark></View>
+        {!find && <View style={{ transform: [{ rotate: on ? '90deg' : '0deg' }] }}><ChevronRight size={24} color={C.navy} /></View>}</Pressable>
+      {on && <View style={{ backgroundColor: C.sandLight, borderTopWidth: 1, borderColor: C.line, padding: 12, gap: 10 }}><View style={{ gap: 7 }}><View style={[row, { justifyContent: 'space-between', gap: 10 }]}><T s="small" w="semi" color={C.navy} style={{ flexShrink: 1 }}>{t('Tap the work you do')}</T><T s="small" w="bold" color={C.navy}>{t('{n} of {all} chosen', { n: chosen.length, all: g.all.length })}</T></View><View style={{ height: 6, borderRadius: 3, backgroundColor: C.white, overflow: 'hidden' }}><View style={{ width: `${Math.round((chosen.length / g.all.length) * 100)}%`, height: 6, borderRadius: 3, backgroundColor: '#1F8A3B' }} /></View></View><FlatList horizontal data={g.list} keyExtractor={(s) => s.id} extraData={[now, mine]} renderItem={({ item }) => <Offer s={item} on={now.includes(item.id)} state={state(item)} press={press} wide={g.list.length > 2 ? Math.round((width - 64) * 0.44) : Math.round((width - 68) / 2)} />} showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" decelerationRate="fast" snapToAlignment="start" snapToInterval={g.list.length > 2 ? Math.round((width - 64) * 0.44) + 10 : undefined} style={{ marginHorizontal: -12 }} contentContainerStyle={{ gap: 10, paddingHorizontal: 12 }} /></View>}</View>;
+  };
+  return <View style={{ flex: 1, backgroundColor: C.bg }}><Head back={false} title={t('Services you offer')} right={me ? <Pill>{t('{n} chosen', { n: now.length })}</Pill> : undefined}><Input plain round icon={Search} placeholder={t('Search services')} value={term} onChangeText={setTerm} /></Head>
+    {bad && (!me || !q.list) ? <Failed error={bad} retry={() => Promise.all([refetch(), q.refetch()])} /> : !me || !q.list ? <View style={{ padding: 16 }}><Loading rows={5} height={108} /></View>
+      : <FlatList ref={list} onScrollToIndexFailed={() => {}} data={groups} keyExtractor={(g) => g.id} extraData={[now, mine, open]} renderItem={card} keyboardShouldPersistTaps="handled" initialNumToRender={6} showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 16, gap: 12, flexGrow: 1 }}
+        ListFooterComponent={groups.length ? <T s="small" color={C.soft} center style={{ paddingVertical: 4 }}>{t('Our office approves each service before sending you jobs for it.')}</T> : undefined}
         ListEmptyComponent={<Empty icon={SearchX} title={t('No matches')} />} />}
-    {changed && <View style={[row, { backgroundColor: C.white, borderTopWidth: 1, borderColor: C.line, paddingHorizontal: 16, paddingVertical: 8, gap: 8 }]}><Button kind="line" disabled={save.isPending} onPress={() => setTicked(null)}>{t('Undo')}</Button><Button style={{ flex: 1 }} busy={save.isPending} onPress={() => save.mutate()}>{t('Save {n} services', { n: now.length })}</Button></View>}
+    {me && q.list && <View style={[row, { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 12, gap: 8 }]}>{changed && <Button kind="line" disabled={save.isPending} onPress={() => setPicked(null)}>{t('Undo')}</Button>}<Button style={{ flex: 1 }} busy={save.isPending} onPress={() => (changed ? save.mutate() : toast('Nothing has changed yet'))}>{t('Save changes')}</Button></View>}
   </View>;
 }

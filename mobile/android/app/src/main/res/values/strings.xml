@@ -15,5 +15,7 @@
     <string name="more_jobs">%1$d jobs are waiting for your answer</string>
     <string name="job_yours">The job is yours. The customer has been told.</string>
     <string name="job_taken">This job is no longer free</string>
+    <string name="job_too_far">You are too far away now, so this job goes to someone closer</string>
+    <string name="job_no_time">You could not get there in time from your other job</string>
     <string name="answer_first">Please accept or decline the job</string>
 </resources>

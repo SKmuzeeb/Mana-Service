@@ -4,7 +4,7 @@ import { config } from '../config.ts';
 import { pool } from '../db.ts';
 import { logger } from '../logger.ts';
 import { notifyTeam } from './activity.ts';
-import { esc, layout, mailReady, sendMail } from './mail.ts';
+import { button, esc, layout, mailReady, sendMail } from './mail.ts';
 
 export const SOURCES = { server: 'Server', admin: 'Admin', customer_site: 'Customer website', provider_site: 'Provider website', customer_app: 'Customer app', provider_app: 'Provider app' } as const;
 export type Source = keyof typeof SOURCES;
@@ -26,7 +26,7 @@ async function mailTeam(p: Problem, note: string) {
   if (config.APP_ENV !== 'prod' || !mailReady() || !team.length) return;
   const admin = config.SITE_URL ? `${config.SITE_URL}/admin/settings?tab=problems` : '', where = [SOURCES[p.source], p.version, p.place].filter(Boolean).join(' · ');
   await sendMail({ to: team.join(', '), subject: `Homiwell alert: something broke (${SOURCES[p.source]})`, text: `${where}\n\n${p.message}\n\n${note}\n${admin}`,
-    html: layout(`<p style="margin:0 0 6px;font-size:13px;color:#494845">${esc(where)}</p><p style="margin:0 0 16px;font-size:16px;font-weight:bold;color:#0F1E3A">${esc(p.message)}</p><p style="margin:0 0 16px;font-size:14px;line-height:21px;color:#494845">${esc(note)}</p>${admin && `<a href="${esc(admin)}" style="display:inline-block;background:#E6BD76;color:#0F1E3A;text-decoration:none;font-weight:bold;border-radius:10px;padding:12px 20px">Open in Admin</a>`}`, 'Homiwell') });
+    html: layout(`<p style="margin:0 0 6px;font-size:13px;color:#494845">${esc(where)}</p><p style="margin:0 0 16px;font-size:16px;font-weight:bold;color:#0F1E3A">${esc(p.message)}</p><p style="margin:0 0 16px;font-size:14px;line-height:21px;color:#494845">${esc(note)}</p>${admin && button(admin, 'Open in Admin')}`, { title: 'Something broke', pre: p.message, note: 'You get this because your role watches over problems.' }) });
 }
 
 /** Counts the fault. The office is told when it is new, when it comes back after being fixed, and at most once a day while it goes on. Never throws. */

@@ -17,8 +17,10 @@
   --color-line-strong: #c9c3b7;
   --color-danger: #b3372f;
   --color-danger-soft: #fbeeec;
-  --color-warn: #8f6210;
-  --color-warn-soft: #fbf4e2;
+  --color-ok: #17602a;
+  --color-ok-soft: #e4f3e6;
+  --color-warn: #8a4b08;
+  --color-warn-soft: #fdefda;
   --color-faint: #77746d;
   --color-ink-soft: #494845;
   --color-line-hover: #a9a294;
@@ -35,8 +37,8 @@
   --color-bronze: #855234;
   --color-sand: #faf1e8;
   --color-sand-line: #eadbca;
-  --color-info: #2b4a7f;
-  --color-info-soft: #e8edf7;
+  --color-info: #1b55ae;
+  --color-info-soft: #e6eefb;
   --spacing-control: 36px;
   --radius-control: 8px;
   --radius-panel: 12px;

@@ -13,11 +13,11 @@ export function diff(before: Row, after: Row, fields: string[]) {
   return Object.keys(out).length ? out : undefined;
 }
 
-/** Notifies every active team member whose role holds the permission. */
+/** Notifies every active team member whose role holds the permission. News about bookings also goes to those who only assign people. */
 export function notifyTeam(permission: string, n: { type: string; title: string; body?: string; link?: string }, db: Db = pool, except?: string) {
   return db.query(`INSERT INTO notifications (user_id, type, title, body, link)
-    SELECT u.id, $2, $3, $4, $5 FROM users u JOIN role_permissions rp ON rp.role_id = u.role_id AND rp.permission_key = $1
-    WHERE u.is_active AND u.id IS DISTINCT FROM $6::uuid`, [permission, n.type, n.title, n.body ?? '', n.link ?? null, except ?? null]);
+    SELECT u.id, $2, $3, $4, $5 FROM users u WHERE EXISTS (SELECT 1 FROM role_permissions rp WHERE rp.role_id = u.role_id AND (rp.permission_key = $1 OR $1 = 'bookings.manage' AND rp.permission_key = 'bookings.assign'))
+    AND u.is_active AND u.id IS DISTINCT FROM $6::uuid`, [permission, n.type, n.title, n.body ?? '', n.link ?? null, except ?? null]);
 }
 /** Notifies the app user behind a customer or provider, if they have an account. Their phone shows it too. */
 export function notifyProfile(table: 'customers' | 'providers', id: string | null, n: { type: string; title: string; body?: string; link?: string }, db: Db = pool) {
@@ -35,15 +35,27 @@ const NEWS = {
   unpaid: { en: ['Your booking was not completed', 'We did not get the advance for {code}, so nobody was sent. You can book again any time.'], te: ['మీ బుకింగ్ పూర్తి కాలేదు', '{code} అడ్వాన్స్ రాలేదు, అందుకే ఎవరినీ పంపలేదు. ఎప్పుడైనా మళ్లీ బుక్ చేయవచ్చు.'], hi: ['आपकी बुकिंग पूरी नहीं हुई', '{code} का एडवांस नहीं मिला, इसलिए किसी को नहीं भेजा गया। आप कभी भी फिर बुक कर सकते हैं।'] },
   paid: { en: ['We received {amount} for {code}', ''], te: ['{code} కోసం {amount} వచ్చింది', ''], hi: ['{code} के लिए {amount} मिल गए', ''] },
   started: { en: ['Work has started', 'Please pay {amount} in the app. You then get a code to give when the work is done.'], te: ['పని మొదలైంది', 'యాప్‌లో {amount} పే చేయండి. తర్వాత మీకు ఒక కోడ్ వస్తుంది, పని పూర్తయ్యాక అది చెప్పండి.'], hi: ['काम शुरू हो गया', 'कृपया ऐप में {amount} का भुगतान करें। फिर आपको एक कोड मिलेगा, जो काम पूरा होने पर देना है।'] },
+  startedpay: { en: ['Work has started', 'Please pay {amount} in the app for {code}.'], te: ['పని మొదలైంది', '{code} కోసం యాప్‌లో {amount} పే చేయండి.'], hi: ['काम शुरू हो गया', 'कृपया ऐप में {code} के लिए {amount} का भुगतान करें।'] },
   underway: { en: ['Work has started', 'The work for {code} is under way.'], te: ['పని మొదలైంది', '{code} పని జరుగుతోంది.'], hi: ['काम शुरू हो गया', '{code} का काम चल रहा है।'] },
   code: { en: ['Your finish code is {pin}', 'Give it to the professional only when the work for {code} is done.'], te: ['మీ ఫినిష్ కోడ్ {pin}', '{code} పని పూర్తయ్యాకే ఈ కోడ్‌ను పని చేసిన వ్యక్తికి చెప్పండి.'], hi: ['आपका समापन कोड {pin} है', '{code} का काम पूरा होने पर ही यह कोड कारीगर को दें।'] },
+  onway: { en: ['{name} is on the way', 'For {code}, planned at {time}. Keep your start code ready.'], te: ['{name} బయలుదేరారు', '{code} పని కోసం {time}కి వస్తున్నారు. మీ స్టార్ట్ కోడ్ రెడీగా ఉంచండి.'], hi: ['{name} रास्ते में हैं', '{code} के लिए, समय {time}। अपना शुरुआती कोड तैयार रखें।'] },
+  soon: { en: ['Your visit is at {time}', '{name} is coming for {code}.'], te: ['మీ పని {time}కి ఉంది', '{code} కోసం {name} వస్తారు.'], hi: ['आपका काम {time} बजे है', '{code} के लिए {name} आएंगे।'] },
+  nobody: { en: ['We are sorry, nobody could come yet', 'We did not find anyone in time for {code}. Our office has been told.'], te: ['సారీ, ఇంకా ఎవరూ దొరకలేదు', '{code} కోసం టైమ్‌కి ఎవరూ దొరకలేదు. మా ఆఫీస్‌కి చెప్పాం.'], hi: ['माफ़ करें, अभी कोई नहीं आ सका', '{code} के लिए समय पर कोई नहीं मिला। हमारे ऑफ़िस को बता दिया है।'] },
+  refunded: { en: ['We sent back {amount}', 'It is the refund for {code}. Your bank may take a few days to show it.'], te: ['{amount} తిరిగి పంపాం', 'ఇది {code} రీఫండ్. బ్యాంక్‌లో కనిపించడానికి కొన్ని రోజులు పట్టవచ్చు.'], hi: ['{amount} वापस भेज दिए', 'यह {code} का रिफ़ंड है। बैंक में दिखने में कुछ दिन लग सकते हैं।'] },
   done: { en: ['Your job is done', 'Thank you for choosing Homiwell. Tap to rate the work.'], te: ['మీ పని పూర్తయింది', 'హోమీవెల్‌లో బుక్ చేసినందుకు థ్యాంక్స్. రేటింగ్ ఇవ్వడానికి నొక్కండి.'], hi: ['आपका काम पूरा हो गया', 'होमीवेल चुनने के लिए धन्यवाद। रेटिंग देने के लिए टैप करें।'] },
   bill: { en: ['Your bill is ready', 'Bill {number} for {code}: {amount}, paid. Tap to see it.'], te: ['మీ బిల్లు రెడీ', '{code} కోసం బిల్లు {number}: {amount}, పేమెంట్ అయింది. చూడటానికి నొక్కండి.'], hi: ['आपका बिल तैयार है', '{code} का बिल {number}: {amount}, भुगतान हो गया। देखने के लिए टैप करें।'] },
 } as const;
+const JOBS = {
+  soon: { en: ['Your job is at {time}', '{code} starts soon. Tap "I am on the way" when you leave.'], te: ['మీ పని {time}కి ఉంది', '{code} త్వరలో మొదలవుతుంది. బయలుదేరినప్పుడు "బయలుదేరాను" నొక్కండి.'], hi: ['आपका काम {time} बजे है', '{code} जल्द शुरू होगा। निकलते समय "मैं निकल गया" दबाएं।'] },
+  late: { en: ['You have not started {code}', 'It was planned for {time}. Start the job, or call the customer if you are late.'], te: ['{code} పని ఇంకా మొదలుపెట్టలేదు', 'ఇది {time}కి ఉంది. పని మొదలుపెట్టండి, లేట్ అయితే కస్టమర్‌కి కాల్ చేయండి.'], hi: ['आपने {code} शुरू नहीं किया', 'यह {time} बजे था। काम शुरू करें, या देर हो तो ग्राहक को कॉल करें।'] },
+} as const;
 /** The moments a customer waits for, in their own language. */
-export async function tellCustomer(b: Row, what: keyof typeof NEWS, words: Record<string, string>, db: Db = pool) {
-  const u = (await db.query('SELECT u.language FROM customers c JOIN users u ON u.id = c.user_id WHERE c.id = $1', [b.customer_id])).rows[0];
+export const tellCustomer = (b: Row, what: keyof typeof NEWS, words: Record<string, string>, db: Db = pool) => tell('customers', b, b.customer_id, NEWS[what], words, db);
+/** The same for the provider of a job. */
+export const tellProvider = (b: Row, what: keyof typeof JOBS, words: Record<string, string>, db: Db = pool) => tell('providers', b, b.provider_id, JOBS[what], words, db);
+async function tell(table: 'customers' | 'providers', b: Row, id: string | null, says: Record<'en' | 'te' | 'hi', readonly [string, string]>, words: Record<string, string>, db: Db) {
+  const u = (await db.query(`SELECT u.language FROM ${table} c JOIN users u ON u.id = c.user_id WHERE c.id = $1`, [id])).rows[0];
   if (!u) return;
-  const [title, body] = (NEWS[what][u.language as 'en'] ?? NEWS[what].en).map((s) => s.replace(/\{(\w+)\}/g, (_, k) => ({ code: b.code, ...words })[k as 'code'] ?? '')) as [string, string];
-  await notifyProfile('customers', b.customer_id, { type: 'booking', title, body, link: b.id }, db);
+  const [title, body] = (says[u.language as 'en'] ?? says.en).map((s) => s.replace(/\{(\w+)\}/g, (_, k) => ({ code: b.code, ...words })[k as 'code'] ?? '')) as [string, string];
+  await notifyProfile(table, id, { type: 'booking', title, body, link: b.id }, db);
 }

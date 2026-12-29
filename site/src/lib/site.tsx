@@ -20,7 +20,7 @@ export const usePlace = () => use(PlaceCtx);
 
 export { useConfig, useTitle } from '@/public/shell';
 /** Catalogue text comes in the visitor's language, so the language is part of the address. */
-export const useCategories = () => { const { lang } = useI18n(); return useGet<Category[]>(`/public/categories?lang=${lang}`, { staleTime: 5 * 60_000 }); };
+export const useCategories = () => { const { lang } = useI18n(), { place } = usePlace(); return useGet<Category[]>(`/public/categories?lang=${lang}${place ? `&locationId=${place.id}` : ''}`, { staleTime: 5 * 60_000 }); };
 export function duration(m: number | null, t: T) {
   if (!m) return '';
   const h = Math.floor(m / 60), r = m % 60;

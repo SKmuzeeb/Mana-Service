@@ -4,19 +4,19 @@ import { api } from '../lib/api';
 import { clock, dayName, inr } from '../lib/format';
 import { useAction, useGet } from '../lib/hooks';
 import { useI18n, useT } from '../lib/i18n';
-import { askNotifications, kept, locate, mayLocate, phone, usePhoneState } from '../lib/phone';
+import { askNotifications, kept, locate, mayLocate, phone, spotNow, usePhoneState } from '../lib/phone';
 import { useSession } from '../lib/session';
 import type { Job, Offer, Provider } from '../lib/types';
 import { useGo } from '../shared/nav';
 import { BellRing, Check, CircleAlert, Clock, IndianRupee, LocateFixed, MapPin, Smartphone, X, type Icon } from '../ui/icons';
-import { Badge, Button, Card, Dot, H, Notice, Photo, T, type Tone } from '../ui/kit';
+import { Button, Card, Dot, H, Mark, Notice, Photo, T, type MarkTone } from '../ui/kit';
 import { C, R, row } from '../ui/theme';
 import { toast } from '../ui/toast';
 
 /** The profile with services, areas and hours. The saved sign-in fills the page until it comes. */
 export function useProvider() { const { user } = useSession(), q = useGet<Provider>('/provider/me', {}, { every: 60_000, on: !!user }); return { me: q.data, ...q }; }
-const STATUS: Record<string, [Tone, string]> = { provider_assigned: ['blue', 'To do'], in_progress: ['amber', 'Started'], completed: ['gray', 'Done'], cancelled: ['red', 'Cancelled'] };
-export const JobStatus = ({ value }: { value: string }) => { const t = useT(), [tone, text] = STATUS[value] ?? ['gray', value]; return <Badge tone={tone}>{t(text)}</Badge>; };
+const STATUS: Record<string, [MarkTone, string]> = { provider_assigned: ['blue', 'To do'], in_progress: ['blue', 'Started'], completed: ['green', 'Done'], cancelled: ['red', 'Cancelled'] };
+export const JobStatus = ({ value }: { value: string }) => { const t = useT(), [tone, text] = STATUS[value] ?? ['gray', value]; return <Mark tone={tone}>{t(text)}</Mark>; };
 
 /** Says why no jobs are coming, for anyone who cannot receive them now. */
 export function AccountNotice({ me }: { me: Provider }) {
@@ -51,7 +51,7 @@ export function useOffers(on: boolean) {
 /** The same job as on the ringing page, for someone who went back to the app. */
 export function OfferCard({ o }: { o: Offer }) {
   const t = useT(), nav = useGo(), over = () => phone.stopRinging(o.id);
-  const say = useAction((yes: boolean) => api.post<{ bookingId: string | null }>(`/provider/offers/${o.id}/${yes ? 'accept' : 'decline'}`), { done: (r, yes) => { over(); if (yes && r.bookingId) { toast('The job is yours. The customer has been told.'); nav.navigate('Job', { id: r.bookingId }); } }, failed: (e) => { if (e.status >= 400 && e.status < 500) over(); } });
+  const say = useAction(async (yes: boolean) => api.post<{ bookingId: string | null }>(`/provider/offers/${o.id}/${yes ? 'accept' : 'decline'}`, yes ? await spotNow() : {}), { done: (r, yes) => { over(); if (yes && r.bookingId) { toast('The job is yours. The customer has been told.'); nav.navigate('Job', { id: r.bookingId }); } }, failed: (e) => { if (e.status >= 400 && e.status < 500) over(); } });
   const Row = ({ icon: I, children }: { icon: Icon; children: string }) => <View style={[row, { gap: 10 }]}><I size={18} color={C.gold} /><T color={C.white} style={{ flex: 1 }}>{children}</T></View>;
   return <View accessibilityLiveRegion="assertive" style={{ backgroundColor: C.slate, borderRadius: R.l, padding: 16, gap: 10 }}><View style={[row, { gap: 10 }]}><BellRing size={20} color={C.gold} /><T s="small" w="semi" color={C.gold}>{t('New job near you')}</T></View><T s="title" w="bold" color={C.white}>{o.serviceName}</T><Row icon={Clock}>{`${dayName(o.scheduledDate, t)}, ${clock(o.startTime)}`}</Row>{(!!o.place || o.distanceKm != null) && <Row icon={MapPin}>{[o.place, o.distanceKm != null && t('{n} km from you', { n: o.distanceKm })].filter(Boolean).join(' · ')}</Row>}<Row icon={IndianRupee}>{o.providerEarning == null ? t('Price is set after seeing the work') : t('You earn {amount}', { amount: inr(o.providerEarning) })}</Row>
     <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}><Button icon={X} disabled={say.isPending} busy={say.isPending && !say.variables} style={{ flex: 1, backgroundColor: 'rgba(255,255,255,0.14)' }} onPress={() => say.mutate(false)}>{t('Decline')}</Button><Button kind="gold" icon={Check} disabled={say.isPending} busy={say.isPending && say.variables} style={{ flex: 1.3 }} onPress={() => say.mutate(true)}>{t('Accept')}</Button></View></View>;

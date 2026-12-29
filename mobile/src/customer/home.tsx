@@ -27,7 +27,7 @@ function six(all: Category[]) {
 }
 export function Home() {
   const t = useT(), nav = useGo(), { width } = useWindowDimensions(), { user } = useSession(), { place, setPlace, soon, setSoon } = usePlace(), [choose, setChoose] = useState(false), [pulling, setPulling] = useState(false);
-  const cats = useCategories(), home = useGet<{ promotions: Promotion[] }>('/public/home'), popular = useEndless<Service>('/public/services', { popular: true, locationId: place?.id }, { size: 10 }), mine = useEndless<Booking>('/customer/bookings', { status: OPEN, sort: 'soonest' }, { on: !!user, every: 20_000, size: 5 }), notices = useNotices(!!user), story = useStory();
+  const cats = useCategories(place?.id), home = useGet<{ promotions: Promotion[] }>('/public/home'), popular = useEndless<Service>('/public/services', { popular: true, locationId: place?.id }, { size: 10 }), mine = useEndless<Booking>('/customer/bookings', { status: OPEN, sort: 'soonest' }, { on: !!user, every: 20_000, size: 5 }), notices = useNotices(!!user), story = useStory();
   const here = useEndless<Service>('/public/services', { locationId: place?.id }, { on: !!place, size: 1 }), away = soon ?? (place && here.list && !here.isPlaceholderData && !here.total ? { name: place.name, nearest: null } : null);
   const third = (width - 32 - 16) / 3, next = user ? mine.list?.[0] : undefined, promos = (home.data?.promotions ?? []).filter((p) => p.type !== 'banner' || p.bannerUrl);
   const slides = <View style={{ paddingHorizontal: 16 }}><Slides items={story} height={Math.round((width - 32) * 0.54)} style={[{ borderRadius: R.l }, lift]} /></View>;

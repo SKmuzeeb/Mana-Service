@@ -29,8 +29,8 @@ route('get', '/public/i18n/:language', { tag, summary: 'Interface text for one l
   const list = await rows('SELECT key, value FROM ui_translations WHERE language = $1', [params.language]);
   res.json({ data: Object.fromEntries(list.map((r) => [r.key, r.value])) }); // keys are sentences, so skip camel-casing
 });
-route('get', '/public/categories', { tag, summary: 'Active categories, flat, with parent ids' }, async ({ req }) => rows(`WITH RECURSIVE ${liveCategories} SELECT c.id, c.parent_id, c.slug, c.icon, c.cover_url, c.display_order, ${tr('category', 'name', 'c.id', '$1')} AS name, ${tr('category', 'description', 'c.id', '$1')} description,
-  (SELECT count(*) FROM services s WHERE s.category_id = c.id AND ${published}) service_count FROM service_categories c JOIN live ON live.id = c.id ORDER BY c.display_order, name`, [await requestLanguage(req)]));
+route('get', '/public/categories', { tag, summary: 'Active categories, flat, with parent ids. With locationId, only services offered there are counted.', query: z.object({ lang: z.string().optional(), locationId: uuid.optional() }) }, async ({ req, query: q }) => rows(`WITH RECURSIVE ${liveCategories} SELECT c.id, c.parent_id, c.slug, c.icon, c.cover_url, c.display_order, ${tr('category', 'name', 'c.id', '$1')} AS name, ${tr('category', 'description', 'c.id', '$1')} description,
+  (SELECT count(*) FROM services s WHERE s.category_id = c.id AND ${published} AND ($2::uuid IS NULL OR offered_at(s.id, s.all_locations, (SELECT path FROM locations WHERE id = $2)))) service_count FROM service_categories c JOIN live ON live.id = c.id ORDER BY c.display_order, name`, [await requestLanguage(req), q.locationId ?? null]));
 
 const query = listQuery.extend({ lang: z.string().optional(), categoryId: uuid.optional(), locationId: uuid.optional(), serviceType: z.enum(['home', 'online', 'at_location']).optional(), featured: flag, popular: flag, homepage: flag, ids: csvList });
 route('get', '/public/services', { tag, summary: 'Published services', query }, async ({ query: q, req }) => {
@@ -38,7 +38,7 @@ route('get', '/public/services', { tag, summary: 'Published services', query }, 
   const lang = w.param(await requestLanguage(req));
   w.add(`${published} AND ${lang}::text IS NOT NULL`).when(q.categoryId, inCategory('s.category_id'), q.categoryId).when(q.serviceType, 's.service_type = ?', q.serviceType)
     .when(q.featured !== undefined, 's.is_featured = ?', q.featured).when(q.ids?.length, 's.id::text = ANY(?)', q.ids).when(q.popular !== undefined, 's.is_popular = ?', q.popular).when(q.homepage !== undefined, 's.show_on_homepage = ?', q.homepage)
-    .when(q.locationId, `EXISTS (SELECT 1 FROM locations here WHERE here.id = ? AND ${liveLocation('here')} AND (s.all_locations OR EXISTS (SELECT 1 FROM service_locations sl WHERE sl.service_id = s.id AND sl.location_id = ANY(here.path))))`, q.locationId);
+    .when(q.locationId, `EXISTS (SELECT 1 FROM locations here WHERE here.id = ? AND ${liveLocation('here')} AND offered_at(s.id, s.all_locations, here.path))`, q.locationId);
   if (q.search) { const p = w.param(`%${q.search.replace(/[\\%_]/g, '\\$&')}%`); w.add(`EXISTS (SELECT 1 FROM service_translations t WHERE t.service_id = s.id AND (t.name ILIKE ${p} OR t.short_description ILIKE ${p} OR array_to_string(t.keywords, ' ') ILIKE ${p}))`); }
   const [data, total] = await Promise.all([
     rows(`WITH RECURSIVE ${liveCategories} SELECT ${card(lang)} ${from} ${w.sql} ${orderBy(q.sort, { name: 'name', price: 'p.amount', rating: 's.rating_avg', newest: 's.published_at' }, 's.is_featured DESC, s.is_popular DESC, s.published_at DESC, s.id')} ${limit(q)}`, w.values),
@@ -68,8 +68,8 @@ route('get', '/public/locations', { tag, summary: 'Places where Homiwell operate
 });
 const KM = 15;
 const spot = { latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180) };
-/** Services that someone at this place can book: everywhere-services, and those chosen for the place or anything above it. */
-const servedAt = (l: string) => `(SELECT count(*) FROM services s WHERE ${published} AND s.category_id IN (SELECT id FROM live) AND (s.all_locations OR EXISTS (SELECT 1 FROM service_locations sl WHERE sl.service_id = s.id AND sl.location_id = ANY(${l}.path))))`;
+/** Services that someone at this place can book. */
+const servedAt = (l: string) => `(SELECT count(*) FROM services s WHERE ${published} AND s.category_id IN (SELECT id FROM live) AND offered_at(s.id, s.all_locations, ${l}.path))`;
 route('post', '/public/locations/near', { tag, summary: 'The place we serve nearest to a position, or the nearest one we know when we are not there yet. The position is not kept.', body: z.object(spot) }, async ({ body: b, res }) => {
   res.locals.ok = true; // sent as a body so that nobody's position ends up in an address or a log
   const near = await rows(`WITH RECURSIVE ${liveCategories} SELECT l.id, l.name, l.type, l.pincode, ${liveLocation('l')} open, d.km, CASE WHEN ${liveLocation('l')} THEN ${servedAt('l')} ELSE 0 END services FROM locations l

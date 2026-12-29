@@ -17,6 +17,8 @@ final class Server {
         String field(String name) {
             try { JSONObject d = new JSONObject(body).getJSONObject("data"); return d.isNull(name) ? null : d.getString(name); } catch (JSONException e) { return null; }
         }
+        /** Why it was refused, such as `too_far`. */
+        String why() { try { return new JSONObject(body).getJSONObject("error").getString("code"); } catch (JSONException e) { return ""; } }
     }
     static volatile String home = BuildConfig.START_URL; // a test build can point somewhere else
     private Server() {}

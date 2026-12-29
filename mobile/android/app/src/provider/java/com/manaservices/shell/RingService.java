@@ -8,6 +8,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.ServiceInfo;
+import android.location.Location;
 import android.media.AudioAttributes;
 import android.media.MediaPlayer;
 import android.os.Build;
@@ -38,6 +39,7 @@ public class RingService extends Service {
     private static final Handler main = new Handler(Looper.getMainLooper());
     private static final ExecutorService net = Executors.newSingleThreadExecutor();
     static RingService running;
+    private static Context home; // the app itself, never a page
     static Runnable screen; // redraws the ringing page while it is open
     private MediaPlayer sound;
     private PowerManager.WakeLock awake;
@@ -52,7 +54,7 @@ public class RingService extends Service {
 
     static List<Job> waiting() { return new ArrayList<>(jobs.values()); }
     static void ring(Context c, Job j) {
-        Context app = c.getApplicationContext();
+        Context app = home = c.getApplicationContext();
         main.post(() -> {
             if (!PhoneModule.isId(j.id()) || j.key().isEmpty() || over.contains(j.id()) || jobs.containsKey(j.id())) return;
             jobs.put(j.id(), j);
@@ -74,13 +76,20 @@ public class RingService extends Service {
         if (running == null) return;
         if (jobs.isEmpty()) running.quiet(); else running.show();
     }
-    interface Answered { void done(int code, String bookingId); }
+    /** `more` is the booking when it went well, and otherwise the reason. */
+    interface Answered { void done(int code, String more); }
     static void answer(String id, boolean accept, Answered then) {
         Job j = jobs.get(id);
         if (j == null) { then.done(409, null); return; }
+        // The app may have been closed since they travelled, so the answer says where they are, if they share that.
+        if (accept && "1".equals(home.getSharedPreferences("app", Context.MODE_PRIVATE).getString("near", null))) main.post(() -> Here.find(home, 4000, 900_000, l -> send(j, true, l, then)));
+        else send(j, accept, null, then);
+    }
+    private static void send(Job j, boolean accept, Location at, Answered then) {
+        String spot = at == null ? "" : ",\"latitude\":" + at.getLatitude() + ",\"longitude\":" + at.getLongitude();
         net.execute(() -> {
-            Server.Reply r = Server.post("/provider/ringing/" + id + "/answer", "{\"key\":\"" + j.key() + "\",\"accept\":" + accept + "}");
-            main.post(() -> { if (r.code() >= 200 && r.code() < 500 && r.code() != 429) drop(id); then.done(r.code(), r.field("bookingId")); });
+            Server.Reply r = Server.post("/provider/ringing/" + j.id() + "/answer", "{\"key\":\"" + j.key() + "\",\"accept\":" + accept + spot + "}");
+            main.post(() -> { if (r.code() >= 200 && r.code() < 500 && r.code() != 429) drop(j.id()); then.done(r.code(), r.code() == 200 ? r.field("bookingId") : r.why()); });
         });
     }
 

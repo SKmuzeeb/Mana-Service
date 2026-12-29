@@ -15,5 +15,7 @@
     <string name="more_jobs">%1$d काम आपके जवाब का इंतज़ार कर रहे हैं</string>
     <string name="job_yours">काम आपका हुआ। ग्राहक को बता दिया है।</string>
     <string name="job_taken">यह काम अब खाली नहीं है</string>
+    <string name="job_too_far">आप अभी बहुत दूर हैं, इसलिए यह काम किसी पास वाले को मिलेगा</string>
+    <string name="job_no_time">आप अपने दूसरे काम से यहां समय पर नहीं पहुंच पाएंगे</string>
     <string name="answer_first">कृपया काम स्वीकार करें या मना करें</string>
 </resources>

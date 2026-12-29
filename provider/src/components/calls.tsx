@@ -44,7 +44,7 @@ export function Calls() {
   const answer = async (yes: boolean) => {
     setBusy(yes ? 'yes' : 'no');
     try {
-      const r = await api.post<{ bookingId: string | null }>(`/provider/offers/${o.id}/${yes ? 'accept' : 'decline'}`);
+      const r = await api.post<{ bookingId: string | null }>(`/provider/offers/${o.id}/${yes ? 'accept' : 'decline'}`, yes ? await spotNow() : {});
       setGone((g) => [...g, o.id]); tellPhone({ type: 'stop', id: o.id });
       if (yes) { toast.success(t('The job is yours. The customer has been told.')); go(`/jobs/${r.bookingId}`); }
     } catch (e) {
@@ -61,6 +61,8 @@ export function Calls() {
     </div></div>;
 }
 
+/** Where they are when they accept, if they share that and it is found within a few seconds. */
+const spotNow = () => new Promise<{ latitude?: number; longitude?: number }>((done) => { if (!localStorage.getItem('seva-near') || !navigator.geolocation) return done({}); setTimeout(() => done({}), 4000); navigator.geolocation.getCurrentPosition((p) => done({ latitude: p.coords.latitude, longitude: p.coords.longitude }), () => done({}), { maximumAge: 120_000, timeout: 4000 }); });
 /** Sends the provider's position now and then, once they have allowed it. */
 function usePosition() {
   const [allowed, setAllowed] = useState<boolean | null>(null);

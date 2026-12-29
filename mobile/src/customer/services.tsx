@@ -17,7 +17,7 @@ import { ComingSoon, usePlace } from './place';
 
 /** All services, two in a row. More come by themselves while scrolling. */
 export function Services({ tab }: { tab?: boolean }) {
-  const p = useRoute<RouteProp<Pages, 'Services'>>().params, t = useT(), i = useSafeAreaInsets(), { place, setPlace, soon, setSoon } = usePlace(), cats = useCategories();
+  const p = useRoute<RouteProp<Pages, 'Services'>>().params, t = useT(), i = useSafeAreaInsets(), { place, setPlace, soon, setSoon } = usePlace(), cats = useCategories(place?.id);
   const [term, setTerm] = useState(''), [cat, setCat] = useState(p?.categoryId), [pulling, setPulling] = useState(false), [choose, setChoose] = useState(false), search = useDebounced(term.trim());
   const all = cats.data ?? [], current = all.find((c) => c.id === cat), root = current?.parentId ?? current?.id, full = (parent: string | null) => all.filter((c) => c.parentId === parent && countIn(all, c) > 0), roots = full(null), kids = root ? full(root) : [];
   const q = useEndless<Service>('/public/services', { search, categoryId: search ? undefined : cat, ids: p?.ids, locationId: place?.id });

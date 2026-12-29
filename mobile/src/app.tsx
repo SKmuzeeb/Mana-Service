@@ -28,21 +28,22 @@ import { Services } from './customer/services';
 import { Account as WorkAccount, Details as WorkDetails, Hours } from './provider/account';
 import { History as JobHistory, Reviews } from './provider/history';
 import { JobPage } from './provider/job';
+import { Reports } from './provider/report';
 import { Jobs } from './provider/jobs';
 import { Wallet } from './provider/wallet';
 import { MyServices } from './provider/services';
-import { Briefcase, Receipt, CircleAlert, History as Clock, House, LayoutGrid, User, Wallet as WalletIcon, Wrench, type Icon } from './ui/icons';
+import { Briefcase, Receipt, CircleAlert, History as Clock, House, LayoutGrid, User, Wallet as WalletIcon, type Icon } from './ui/icons';
 import { Button, Dot, T } from './ui/kit';
 import { LogoMark, StageTag } from './ui/logo';
-import { C } from './ui/theme';
+import { C, R } from './ui/theme';
 import { Toaster } from './ui/toast';
 
 const cache = new QueryClient({ defaultOptions: { queries: { staleTime: 5000, gcTime: 30 * 60_000, retry: (n, e) => n < 2 && !(e instanceof ApiError && e.status >= 400 && e.status < 500) } } });
 const Stack = createNativeStackNavigator<Pages>(), Tab = createBottomTabNavigator();
-const TABS: Record<string, [Icon, string]> = { Home: [House, 'Home'], Explore: [LayoutGrid, 'Services'], Bookings: [Receipt, 'Bookings'], History: [Clock, 'History'], Account: [User, 'Account'], Jobs: [Briefcase, 'Jobs'], Wallet: [WalletIcon, 'Wallet'], MyServices: [Wrench, 'Services'] };
+const TABS: Record<string, [Icon, string]> = { Home: [House, 'Home'], Explore: [LayoutGrid, 'Services'], Bookings: [Receipt, 'Bookings'], History: [Clock, 'History'], Account: [User, 'Account'], Jobs: [Briefcase, 'Jobs'], Wallet: [WalletIcon, 'Wallet'], MyServices: [LayoutGrid, 'Services'] };
 function Bar({ state, navigation }: BottomTabBarProps) {
   const t = useT(), i = useSafeAreaInsets();
-  return <View style={{ flexDirection: 'row', backgroundColor: C.white, borderTopWidth: 1, borderColor: C.line, paddingTop: 7, paddingBottom: Math.max(i.bottom, 7), paddingHorizontal: 4, boxShadow: '0px -6px 20px rgba(15, 30, 58, 0.08)' }}>{state.routes.map((r, n) => { const [I, name] = TABS[r.name]!, on = n === state.index; return <Pressable key={r.key} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => { const e = navigation.emit({ type: 'tabPress', target: r.key, canPreventDefault: true }); if (!on && !e.defaultPrevented) navigation.navigate(r.name); }} style={{ flex: 1, alignItems: 'center', gap: 3, paddingVertical: 1 }}><View key={on ? 'on' : 'off'} style={{ width: 54, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? C.navy : 'transparent' }}><I size={21} color={on ? C.goldBright : C.soft} /></View><T s="tiny" w="semi" color={on ? C.navy : C.soft} numberOfLines={1}>{t(name)}</T></Pressable>; })}</View>;
+  return <View style={{ flexDirection: 'row', backgroundColor: C.white, borderTopWidth: 1, borderColor: C.line, paddingTop: 7, paddingBottom: Math.max(i.bottom, 7), paddingHorizontal: 4, boxShadow: '0px -6px 20px rgba(15, 30, 58, 0.08)' }}>{state.routes.map((r, n) => { const [I, name] = TABS[r.name]!, on = n === state.index; return <Pressable key={r.key} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => { const e = navigation.emit({ type: 'tabPress', target: r.key, canPreventDefault: true }); if (!on && !e.defaultPrevented) navigation.navigate(r.name); }} style={{ flex: 1, alignItems: 'center', gap: 3, paddingVertical: 7, marginHorizontal: 2, borderRadius: R.m, backgroundColor: on ? C.sand : 'transparent' }}><I size={23} color={on ? C.navy : C.soft} /><T s="tiny" w="semi" color={on ? C.navy : C.soft} numberOfLines={1}>{t(name)}</T></Pressable>; })}</View>;
 }
 const Explore = () => <Services tab />;
 const bar = (p: BottomTabBarProps) => <Bar {...p} />;
@@ -69,7 +70,7 @@ function Root() {
   if (user === undefined) return <View style={{ flex: 1, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center', gap: 14 }}><LogoMark size={96} /><StageTag /></View>;
   const outside = <><Stack.Screen name="Welcome" component={Welcome} /><Stack.Screen name="SignIn" component={SignIn} /><Stack.Screen name="SignUp" component={SignUp} /><Stack.Screen name="Reset" component={Reset} /></>, both = <><Stack.Screen name="Notices" component={Notices} /><Stack.Screen name="Password" component={PasswordPage} /><Stack.Screen name="DeleteAccount" component={DeleteAccount} /></>;
   return <NavigationContainer ref={go} theme={theme} onReady={open}><Stack.Navigator initialRouteName={isProvider ? undefined : user || kept.seen ? 'Tabs' : 'Welcome'} screenOptions={{ headerShown: false, animation: 'slide_from_right', contentStyle: { backgroundColor: C.bg } }}>
-    {isProvider ? user ? <><Stack.Screen name="Tabs" component={Tabs} /><Stack.Screen name="Job" component={JobPage} /><Stack.Screen name="Hours" component={Hours} /><Stack.Screen name="Reviews" component={Reviews} /><Stack.Screen name="Details" component={WorkDetails} />{both}</> : outside
+    {isProvider ? user ? <><Stack.Screen name="Tabs" component={Tabs} /><Stack.Screen name="Job" component={JobPage} /><Stack.Screen name="Hours" component={Hours} /><Stack.Screen name="Reviews" component={Reviews} /><Stack.Screen name="Tickets" component={Reports} /><Stack.Screen name="Details" component={WorkDetails} />{both}</> : outside
       : <><Stack.Screen name="Tabs" component={Tabs} />{outside}<Stack.Screen name="Services" component={Services} /><Stack.Screen name="Service" component={ServicePage} /><Stack.Screen name="Book" component={BookPage} /><Stack.Screen name="Booking" component={BookingPage} />{user && <><Stack.Screen name="Pay" component={PayPage} /><Stack.Screen name="Tickets" component={Tickets} /><Stack.Screen name="Details" component={MyDetails} />{both}</>}</>}
   </Stack.Navigator></NavigationContainer>;
 }

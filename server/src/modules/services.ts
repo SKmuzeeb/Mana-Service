@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { AuthUser } from '../auth.ts';
-import { insert, one, rows, tx, update, Where, type Db, type Row } from '../db.ts';
+import { insert, one, pool, rows, tx, update, Where, type Db, type Row } from '../db.ts';
 import { AppError, forbidden, invalid, notFound } from '../errors.ts';
 import { csvList, flag, limit, listQuery, optText, optUpload, orderBy, Page, route, slug, time, uploadUrl, uuid } from '../http.ts';
 import { audit, diff } from '../lib/activity.ts';
@@ -54,7 +54,7 @@ type Body = z.infer<typeof body>;
 const listSelect = `SELECT s.id, s.slug, s.status, s.service_type, s.offering_type, s.thumbnail_url, s.online_booking, s.all_locations, s.advance_amount, s.commission_type, s.commission_value, s.is_featured, s.is_popular, s.rating_avg, s.rating_count,
   s.created_at, s.updated_at, s.published_at, s.category_id, ${nameOf('service', 's.id')} AS name, ${nameOf('category', 's.category_id')} category_name, c.icon category_icon, to_jsonb(p) - 'service_id' - 'updated_at' pricing,
   (SELECT count(DISTINCT weekday) FROM service_availability a WHERE a.service_id = s.id) available_days,
-  (SELECT count(*) FROM service_locations l WHERE l.service_id = s.id) location_count,
+  (SELECT count(*) FROM service_locations l WHERE l.service_id = s.id AND l.offered) location_count, (SELECT count(*) FROM service_locations l WHERE l.service_id = s.id AND NOT l.offered) off_count,
   (SELECT array_agg(language ORDER BY language) FROM service_translations t WHERE t.service_id = s.id) languages`;
 const from = 'FROM services s JOIN service_categories c ON c.id = s.category_id LEFT JOIN pricing_configurations p ON p.service_id = s.id';
 
@@ -65,7 +65,7 @@ function filters(q: z.infer<typeof query>) {
   const w = new Where().add('s.deleted_at IS NULL');
   w.when(q.status?.length, 's.status = ANY(?)', q.status).when(q.categoryId, inCategory('s.category_id'), q.categoryId).when(q.serviceType, 's.service_type = ?', q.serviceType);
   w.when(q.pricingModel, 'p.model = ?', q.pricingModel).when(q.featured !== undefined, 's.is_featured = ?', q.featured);
-  w.when(q.locationId, '(s.all_locations OR EXISTS (SELECT 1 FROM service_locations sl JOIN locations here ON here.id = ? AND sl.location_id = ANY(here.path) WHERE sl.service_id = s.id))', q.locationId);
+  w.when(q.locationId, 'offered_at(s.id, s.all_locations, (SELECT path FROM locations WHERE id = ?))', q.locationId);
   if (q.search) {
     const p = w.param(`%${q.search.replace(/[\\%_]/g, '\\$&')}%`);
     w.add(`(s.slug ILIKE ${p} OR EXISTS (SELECT 1 FROM service_translations t WHERE t.service_id = s.id AND (t.name ILIKE ${p} OR t.short_description ILIKE ${p} OR array_to_string(t.keywords, ' ') ILIKE ${p})))`);
@@ -79,7 +79,8 @@ async function detail(id: string, db?: Db) {
     (SELECT jsonb_object_agg(t.language, to_jsonb(t) - 'service_id' - 'language' - 'updated_at') FROM service_translations t WHERE t.service_id = s.id) translations,
     (SELECT coalesce(jsonb_agg(i.url ORDER BY i.sort_order), '[]') FROM service_images i WHERE i.service_id = s.id) gallery,
     (SELECT coalesce(jsonb_agg(jsonb_build_object('weekday', a.weekday, 'start_time', to_char(a.start_time, 'HH24:MI'), 'end_time', to_char(a.end_time, 'HH24:MI')) ORDER BY a.weekday, a.start_time), '[]') FROM service_availability a WHERE a.service_id = s.id) availability,
-    (SELECT coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'name', l.name, 'type', l.type, 'place', ${placeOf('l.id')}) ORDER BY l.name), '[]') FROM service_locations sl JOIN locations l ON l.id = sl.location_id WHERE sl.service_id = s.id) locations,
+    (SELECT coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'name', l.name, 'type', l.type, 'place', ${placeOf('l.id')}) ORDER BY l.name), '[]') FROM service_locations sl JOIN locations l ON l.id = sl.location_id WHERE sl.service_id = s.id AND sl.offered) locations,
+    (SELECT coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'name', l.name, 'type', l.type, 'place', ${placeOf('l.id')}) ORDER BY l.name), '[]') FROM service_locations sl JOIN locations l ON l.id = sl.location_id WHERE sl.service_id = s.id AND NOT sl.offered) not_in,
     (SELECT coalesce(jsonb_agg(jsonb_build_object('id', pr.id, 'full_name', pr.full_name, 'photo_url', pr.photo_url, 'status', pr.status, 'approval', ps.status, 'source', ps.source, 'rating_avg', pr.rating_avg, 'rating_count', pr.rating_count) ORDER BY pr.full_name), '[]')
       FROM provider_services ps JOIN providers pr ON pr.id = ps.provider_id WHERE ps.service_id = s.id) providers
     ${from} WHERE s.id = $1 AND s.deleted_at IS NULL`, [id], db);
@@ -136,8 +137,9 @@ async function save(id: string | null, b: Body, user: AuthUser) {
     else await insert('pricing_configurations', { serviceId: s.id, ...price }, db, 'ON CONFLICT (service_id) DO UPDATE SET model = excluded.model, amount = excluded.amount, max_amount = excluded.max_amount, minimum_hours = excluded.minimum_hours, updated_at = now()');
     await db.query('DELETE FROM service_images WHERE service_id = $1', [s.id]);
     await db.query('INSERT INTO service_images (service_id, url, sort_order) SELECT $1, url, n FROM unnest($2::text[]) WITH ORDINALITY g(url, n)', [s.id, gallery]);
-    await db.query('DELETE FROM service_locations WHERE service_id = $1', [s.id]);
-    if (!b.allLocations) await db.query('INSERT INTO service_locations SELECT $1, id FROM unnest($2::uuid[]) id ON CONFLICT DO NOTHING', [s.id, locationIds]);
+    // Areas where the office switched this service off stay off. So do areas switched on inside them while the service stays everywhere.
+    if (!b.allLocations || !before?.all_locations) await db.query('DELETE FROM service_locations WHERE service_id = $1 AND offered AND ($2 OR location_id <> ALL($3::uuid[]))', [s.id, b.allLocations, locationIds]);
+    if (!b.allLocations) await db.query('INSERT INTO service_locations (service_id, location_id) SELECT $1, id FROM unnest($2::uuid[]) id ON CONFLICT (service_id, location_id) DO UPDATE SET offered = true', [s.id, locationIds]);
     await db.query('DELETE FROM service_availability WHERE service_id = $1', [s.id]);
     for (const a of availability) await insert('service_availability', { serviceId: s.id, ...a }, db);
     if (user.permissions.has('providers.manage')) {
@@ -211,7 +213,9 @@ route('post', '/admin/services/:id/duplicate', { tag, summary: 'Copy a service a
   const { camel } = await import('../http.ts');
   const c = camel(s);
   for (const code of Object.keys(c.translations)) if (code === fallback) c.translations[code].name += ' (copy)';
-  return save(null, body.parse({ ...c, slug: '', status: 'draft', locationIds: s.locations.map((l: Row) => l.id), providerIds: [], isFeatured: false, isPopular: false, showOnHomepage: false }), user);
+  const copy = await save(null, body.parse({ ...c, slug: '', status: 'draft', locationIds: s.locations.map((l: Row) => l.id), providerIds: [], isFeatured: false, isPopular: false, showOnHomepage: false }), user);
+  await pool.query('INSERT INTO service_locations SELECT $2, location_id, offered FROM service_locations WHERE service_id = $1 ON CONFLICT DO NOTHING', [s.id, copy.id]);
+  return detail(copy.id);
 });
 /** Soft delete: past bookings keep their service, and the slug becomes free again. */
 async function remove(id: string, user: AuthUser, db: Db) {

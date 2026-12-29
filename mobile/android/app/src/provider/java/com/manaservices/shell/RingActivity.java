@@ -57,11 +57,11 @@ public class RingActivity extends ComponentActivity {
     private void answer(boolean yes) {
         if (busy || job == null) return;
         hold(true);
-        RingService.answer(job.id(), yes, (code, booking) -> {
+        RingService.answer(job.id(), yes, (code, more) -> {
             if (isDestroyed()) return;
             hold(false);
-            if (code == 200 && yes) { Toast.makeText(this, R.string.job_yours, Toast.LENGTH_LONG).show(); open(booking); return; }
-            if (code == 409 || code == 404) Toast.makeText(this, R.string.job_taken, Toast.LENGTH_LONG).show();
+            if (code == 200 && yes) { Toast.makeText(this, R.string.job_yours, Toast.LENGTH_LONG).show(); open(more); return; }
+            if (code == 409 || code == 404) Toast.makeText(this, "too_far".equals(more) ? R.string.job_too_far : "no_time".equals(more) ? R.string.job_no_time : R.string.job_taken, Toast.LENGTH_LONG).show();
             else if (code != 200) { Toast.makeText(this, R.string.offline_body, Toast.LENGTH_LONG).show(); return; } // still ringing, so they can try again
             RingService.drop(job.id()); job = null;
             getWindow().getDecorView().post(redraw);

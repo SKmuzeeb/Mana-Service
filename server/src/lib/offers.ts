@@ -68,7 +68,7 @@ export async function ringJobs() {
     do {
       again = false;
       const gone = await rows(`UPDATE job_offers o SET status = 'closed', answered_at = now() FROM bookings b, providers p WHERE b.id = o.booking_id AND p.id = o.provider_id AND o.status = 'ringing' AND (NOT (${WAITING}) OR p.status NOT IN ('approved','active')
-        OR EXISTS (SELECT 1 FROM bookings x WHERE x.provider_id = p.id AND x.scheduled_date = b.scheduled_date AND x.status IN ('provider_assigned','in_progress') AND x.start_time < b.end_time AND x.end_time > b.start_time)) RETURNING o.id, p.user_id`);
+        OR EXISTS (SELECT 1 FROM bookings x WHERE x.provider_id = p.id AND x.scheduled_date = b.scheduled_date AND x.status IN ('provider_assigned','in_progress') AND too_close(x.start_time, x.end_time, b.start_time, b.end_time, travel_minutes(x.id, b.id)))) RETURNING o.id, p.user_id`);
       const out: Push[] = gone.map((o) => ({ userId: o.user_id, data: { type: 'stop', id: o.id } }));
       for (const b of await rows(`SELECT b.id FROM bookings b WHERE ${WAITING} AND b.ring_next_at <= now() AND ${AWAKE} ORDER BY b.scheduled_date, b.start_time LIMIT 25`)) out.push(...(await call(b.id)));
       // Whoever marks a notification sends it, so two copies of the program never send it twice. Old ones are only kept in the list.
@@ -81,9 +81,17 @@ export async function ringJobs() {
 /** For after a request: the answer does not wait for the phones. */
 export const ringSoon = () => { if (!config.isTest) ringJobs().catch((e) => logger.error({ err: e }, 'Calling providers failed')); };
 
-/** The provider's answer, from the app or from the lock screen. The first to accept gets the job. */
-export async function answerOffer(id: string, accept: boolean, who: { profileId: string } | { key: string }) {
+type Spot = { latitude?: number | null; longitude?: number | null };
+/** The provider's answer, from the app or from the lock screen. The first to accept gets the job. The phone also says where it is, because it may have been silent for hours. */
+export async function answerOffer(id: string, accept: boolean, who: { profileId: string } | { key: string }, spot: Spot = {}) {
   if ('key' in who && !rightKey(id, who.key)) throw notFound('Job');
+  if (accept && spot.latitude != null && spot.longitude != null) await rows(`UPDATE providers p SET latitude = $2, longitude = $3, located_at = now() FROM job_offers o WHERE o.id = $1 AND p.id = o.provider_id AND o.status = 'ringing' AND ($4::uuid IS NULL OR p.id = $4)`, [id, spot.latitude, spot.longitude, 'profileId' in who ? who.profileId : null]);
+  try { return await answer(id, accept, who); } catch (e) {
+    if (accept && e instanceof AppError && ['too_far', 'no_time'].includes(e.code)) await answer(id, false, who); // stops their phone, and the next ones are called
+    throw e;
+  }
+}
+async function answer(id: string, accept: boolean, who: { profileId: string } | { key: string }) {
   const bookingId = await tx(async (db) => {
     const o = await one(`SELECT o.*, p.full_name, p.user_id, p.status provider_status FROM job_offers o JOIN providers p ON p.id = o.provider_id WHERE o.id = $1`, [id], db);
     if (!o || ('profileId' in who && o.provider_id !== who.profileId)) throw notFound('Job');

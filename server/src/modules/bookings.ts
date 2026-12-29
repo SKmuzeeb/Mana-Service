@@ -1,10 +1,12 @@
 import { z } from 'zod';
 import type { AuthUser } from '../auth.ts';
 import { insert, one, rows, tx, Where, type Db } from '../db.ts';
-import { notFound } from '../errors.ts';
+import { forbidden, notFound } from '../errors.ts';
 import { csvList, isoDate, limit, listQuery, optText, orderBy, Page, route, text, time, uuid } from '../http.ts';
 import { audit, notifyProfile } from '../lib/activity.ts';
 import { assignProvider, BOOKING_STATUSES, candidates, createBooking, findDiscount, quote, recordPayment, rescheduleBooking, setBookingStatus, setPrice, TRANSITIONS, type Actor, type BookingStatus } from '../lib/booking.ts';
+import { cashfreeOn } from '../lib/cashfree.ts';
+import { onlineLeft, refundOnline } from '../lib/refunds.ts';
 import { ringSoon } from '../lib/offers.ts';
 import { sendCsv } from '../lib/csv.ts';
 import { nameOf, placeOf } from '../lib/i18n.ts';
@@ -29,12 +31,13 @@ export async function bookingDetail(id: string, db?: Db) {
     (SELECT coalesce(jsonb_agg(to_jsonb(h) ORDER BY h.id), '[]') FROM booking_status_history h WHERE h.booking_id = b.id) history,
     (SELECT coalesce(jsonb_agg(to_jsonb(m) ORDER BY m.created_at), '[]') FROM booking_messages m WHERE m.booking_id = b.id) messages,
     (SELECT coalesce(jsonb_agg(to_jsonb(y) ORDER BY y.created_at), '[]') FROM payments y WHERE y.booking_id = b.id) payments,
+    (SELECT coalesce(jsonb_agg(jsonb_build_object('id', f.id, 'amount', f.amount, 'status', f.status, 'problem', f.problem, 'created_at', f.created_at) ORDER BY f.created_at), '[]') FROM refunds f WHERE f.booking_id = b.id AND f.status <> 'done') refunds, ${onlineLeft('b.id')} online_left,
     (SELECT to_jsonb(r) FROM reviews r WHERE r.booking_id = b.id) review, (SELECT jsonb_build_object('number', l.number, 'token', l.token, 'mailed_at', l.mailed_at, 'mail_due', l.mail_due) FROM bills l WHERE l.booking_id = b.id) bill,
     (SELECT coalesce(jsonb_agg(jsonb_build_object('id', o.id, 'provider_id', o.provider_id, 'name', op.full_name, 'status', o.status, 'distance_km', o.distance_km, 'created_at', o.created_at) ORDER BY o.created_at, o.distance_km), '[]') FROM job_offers o JOIN providers op ON op.id = o.provider_id WHERE o.booking_id = b.id) offers
     ${from} JOIN services s ON s.id = b.service_id JOIN service_categories k ON k.id = s.category_id LEFT JOIN pricing_configurations pc ON pc.service_id = s.id LEFT JOIN promotions pr ON pr.id = b.promotion_id LEFT JOIN coupons cp ON cp.id = b.coupon_id WHERE b.id = $1`, [id], db);
   if (!b) throw notFound('Booking');
   const { finish_code, finish_tries: _t, finish_locked_until: _l, start_code: _s, start_tries: _u, start_locked_until: _m, ...shown } = b; // the code belongs to the customer alone
-  return { ...shown, finish_ready: !!finish_code, next_statuses: TRANSITIONS[b.status as BookingStatus].filter((s) => s !== 'provider_assigned') };
+  return { ...shown, online_left: cashfreeOn() ? b.online_left : 0, finish_ready: !!finish_code, next_statuses: TRANSITIONS[b.status as BookingStatus].filter((s) => s !== 'provider_assigned') };
 }
 /** Runs a booking action, writes the audit entry and returns the fresh booking. */
 const act = (id: string, user: AuthUser, summary: string, fn: (db: Db, actor: Actor) => Promise<unknown>) => tx(async (db) => {
@@ -69,12 +72,20 @@ route('post', '/admin/bookings/quote', { tag, summary: 'Price and discount previ
   return { price, discount: offer?.discount ?? 0, total: price == null ? null : price - (offer?.discount ?? 0), offer: offer?.name ?? null };
 }));
 route('get', '/admin/bookings/:id', { tag, summary: 'Booking with timeline, messages and payments', auth: 'admin', perm: 'bookings.view' }, ({ params }) => bookingDetail(params.id!));
-route('get', '/admin/bookings/:id/candidates', { tag, summary: 'Providers who could take this booking, best match first', auth: 'admin', perm: 'bookings.manage' }, ({ params }) => tx(async (db) => candidates(db, await bookingDetail(params.id!, db))));
-route('post', '/admin/bookings/:id/status', { tag, summary: 'Move a booking to its next status', auth: 'admin', perm: 'bookings.manage', body: z.object({ status: z.enum(BOOKING_STATUSES), note: optText(500) }) }, ({ params, body: b, user, res }) => { res.locals.ok = true; return act(params.id!, user, `status changed to ${b.status.replaceAll('_', ' ')}`, (db, a) => setBookingStatus(db, params.id!, b.status, a, b.note)); });
-route('post', '/admin/bookings/:id/assign', { tag, summary: 'Assign or change the provider. Set `override` to accept warnings.', auth: 'admin', perm: 'bookings.manage', body: z.object({ providerId: uuid, override: z.boolean().default(false) }) }, ({ params, body: b, user, res }) => { res.locals.ok = true; return act(params.id!, user, 'provider assigned', (db, a) => assignProvider(db, params.id!, b.providerId, a, b.override)); });
+route('get', '/admin/bookings/:id/candidates', { tag, summary: 'Providers who could take this booking, best match first', auth: 'admin', perm: ['bookings.manage', 'bookings.assign'] }, ({ params }) => tx(async (db) => candidates(db, await bookingDetail(params.id!, db))));
+route('post', '/admin/bookings/:id/status', { tag, summary: 'Move a booking to its next status. Rejecting and cancelling need the right to manage bookings.', auth: 'admin', perm: ['bookings.manage', 'bookings.assign'], body: z.object({ status: z.enum(BOOKING_STATUSES), note: optText(500) }) }, ({ params, body: b, user, res }) => { if (!user.permissions.has('bookings.manage') && !['confirmed', 'in_progress', 'completed'].includes(b.status)) throw forbidden(); res.locals.ok = true; return act(params.id!, user, `status changed to ${b.status.replaceAll('_', ' ')}`, (db, a) => setBookingStatus(db, params.id!, b.status, a, b.note)); });
+route('post', '/admin/bookings/:id/assign', { tag, summary: 'Assign or change the provider. Set `override` to accept warnings.', auth: 'admin', perm: ['bookings.manage', 'bookings.assign'], body: z.object({ providerId: uuid, override: z.boolean().default(false) }) }, ({ params, body: b, user, res }) => { res.locals.ok = true; return act(params.id!, user, 'provider assigned', (db, a) => assignProvider(db, params.id!, b.providerId, a, b.override)); });
 route('post', '/admin/bookings/:id/reschedule', { tag, summary: 'Move a booking to another time', auth: 'admin', perm: 'bookings.manage', body: z.object({ scheduledDate: isoDate, startTime: time, note: optText(500) }) }, ({ params, body: b, user, res }) => { res.locals.ok = true; return act(params.id!, user, `rescheduled to ${b.scheduledDate} ${b.startTime}`, (db, a) => rescheduleBooking(db, params.id!, b.scheduledDate, b.startTime, a, b.note)); });
 route('post', '/admin/bookings/:id/price', { tag, summary: 'Set the quoted or final price', auth: 'admin', perm: 'bookings.manage', body: z.object({ price: z.number('Enter a price').min(0).max(10_000_000), note: optText(500) }) }, ({ params, body: b, user, res }) => { res.locals.ok = true; return act(params.id!, user, `price set to ₹${b.price}`, (db, a) => setPrice(db, params.id!, b.price, a, b.note)); });
 route('post', '/admin/bookings/:id/payments', { tag, summary: 'Record a payment or refund', auth: 'admin', perm: 'payments.manage', body: z.object({ kind: z.enum(['payment', 'refund']), amount: z.number('Enter an amount').positive('Enter an amount'), method: z.enum(['cash', 'upi', 'card', 'bank_transfer']), reference: optText(100), /** The customer gave it to the provider, who still has it. */ keptByProvider: z.boolean().default(false) }).refine((b) => !b.keptByProvider || (b.kind === 'payment' && ['cash', 'upi'].includes(b.method)), { path: ['keptByProvider'], message: 'Only cash or UPI paid to the provider can stay with them' }) }, ({ params, body: b, user }) => act(params.id!, user, `${b.kind} of ₹${b.amount} recorded`, (db, a) => recordPayment(db, params.id!, b, a)));
+route('post', '/admin/bookings/:id/refund', { tag, summary: 'Send money back to the customer through Cashfree, the way they paid. Managers can until the work is finished.', auth: 'admin', perm: ['refunds.before', 'refunds.after'], body: z.object({ amount: z.number('Enter an amount').positive('Enter an amount').multipleOf(0.01, 'Use at most two decimals') }) }, async ({ params, body: b, user, res }) => {
+  const x = await one('SELECT code FROM bookings WHERE id = $1', [params.id]);
+  if (!x) throw notFound('Booking');
+  const sent = await refundOnline(params.id!, b.amount, { id: user.id, after: user.permissions.has('refunds.after') });
+  await audit(user, 'update', 'booking', params.id!, `${x.code}: online refund of ₹${b.amount} asked`);
+  ringSoon(); res.locals.ok = true;
+  return { status: sent.some((r) => r.status === 'failed') ? 'failed' : sent.some((r) => r.status === 'open') ? 'open' : 'done', problem: sent.find((r) => r.problem)?.problem ?? '' };
+});
 route('post', '/admin/bookings/:id/messages', { tag, summary: 'Message the customer and provider, or add a staff-only note', auth: 'admin', perm: 'bookings.manage', body: z.object({ body: text(2000, 'Message'), isInternal: z.boolean().default(false) }) }, async ({ params, body: b, user }) => {
   const x = await one('SELECT code, customer_id, provider_id FROM bookings WHERE id = $1', [params.id]);
   if (!x) throw notFound('Booking');

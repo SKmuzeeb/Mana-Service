@@ -9,9 +9,12 @@ import { one, pool, rows } from '../src/db.ts';
 import { keys } from '../src/lib/google.ts';
 import { ringJobs } from '../src/lib/offers.ts';
 import { pushed } from '../src/lib/push.ts';
+import { checkRefunds } from '../src/lib/refunds.ts';
+import { watchVisits } from '../src/lib/visits.ts';
 import { clearUnpaid } from '../src/modules/payments.ts';
 import { checkSpace } from '../src/lib/space.ts';
-import { message, outbox } from '../src/lib/mail.ts';
+import { message, outbox, sent } from '../src/lib/mail.ts';
+import { inviteMail, sendInvites } from '../src/lib/invites.ts';
 import { billMail } from '../src/lib/bills.ts';
 import { clean, reportProblem, warned } from '../src/lib/problems.ts';
 import { app_, client, codeFor, day, http, mailOf, PASSWORD, resetDatabase, service, staff, stateId, type Client } from './helpers.ts';
@@ -114,6 +117,26 @@ describe('catalogue', () => {
     expect(range.body.error.fields['pricing.maxAmount']).toBeTruthy();
     const overlap = await manager.post('/admin/services', service(category, { availability: [{ weekday: 1, startTime: '09:00', endTime: '12:00' }, { weekday: 1, startTime: '11:00', endTime: '13:00' }] }));
     expect(overlap.body.error.fields.availability).toMatch(/overlap/);
+  });
+  it('switches services on and off for one area', async () => {
+    const put = (id: string, b: object) => manager.put(`/admin/locations/${id}/services`, b), seen = async (id: string) => ok(await http().get(`/api/v1/public/services?locationId=${id}`)).map((s: any) => s.slug);
+    const wide = ok(await manager.post('/admin/services', service(category, { slug: 'wide-service' })), 201), up = (await one('SELECT parent_id id FROM locations WHERE id = $1', [village.id]))!.id;
+    expect(await seen(village.id)).toEqual(expect.arrayContaining(['tap-repair', 'wide-service']));
+    expect((await put(village.id, { off: [wide.id] })).status).toBe(204);
+    expect(await seen(village.id)).toEqual(['tap-repair']); expect(await seen(otherVillage.id)).toContain('wide-service'); // the others keep it
+    expect(ok(await manager.get(`/admin/locations/${village.id}`)).services).toEqual(expect.arrayContaining([expect.objectContaining({ id: wide.id, offered: false }), expect.objectContaining({ id: svc.id, offered: true })]));
+    const count = async (id?: string) => ok(await http().get(`/api/v1/public/categories${id ? `?locationId=${id}` : ''}`)).find((c: any) => c.id === category).serviceCount;
+    expect(await count(village.id)).toBe(1); expect(await count()).toBe(2);
+    // Saving or copying the service keeps the choice.
+    ok(await manager.put(`/admin/services/${wide.id}`, service(category, { slug: 'wide-service' }))); expect(await seen(village.id)).toEqual(['tap-repair']);
+    const copy = ok(await manager.post(`/admin/services/${wide.id}/duplicate`), 201); expect(copy.notIn).toMatchObject([{ id: village.id }]); await manager.del(`/admin/services/${copy.id}`);
+    // The nearest choice wins: off in the area above, on in the village.
+    expect((await put(up, { off: [wide.id] })).status).toBe(204); expect((await put(village.id, { on: [wide.id] })).status).toBe(204); expect(await seen(village.id)).toContain('wide-service');
+    ok(await manager.put(`/admin/services/${wide.id}`, service(category, { slug: 'wide-service' }))); expect(await seen(village.id)).toContain('wide-service');
+    expect((await put(up, { on: [wide.id] })).status).toBe(204); expect(await seen(village.id)).toContain('wide-service');
+    expect((await put(village.id, { off: [svc.id] })).status).toBe(409); // its only place
+    expect((await support.put(`/admin/locations/${village.id}/services`, { off: [wide.id] })).status).toBe(403);
+    expect((await manager.del(`/admin/services/${wide.id}`)).status).toBe(204);
   });
   it('copies a service as a draft', async () => {
     const copy = ok(await manager.post(`/admin/services/${svc.id}/duplicate`), 201);
@@ -434,6 +457,10 @@ describe('booking lifecycle across both apps', () => {
   });
   it('completes, takes payment and accepts one review', async () => {
     expect((await customer.post(`/customer/bookings/${booking.id}/review`, { rating: 5 })).status).toBe(409);
+    // The office sent them, so there is no code. Now they take the same job in the app themselves.
+    expect(ok(await customer.get(`/customer/bookings/${booking.id}`))).toMatchObject({ startCode: null, needsCodes: false }); expect(ok(await provider.get(`/provider/bookings/${booking.id}`)).startNeedsCode).toBe(false);
+    ok(await support.post(`/admin/bookings/${booking.id}/status`, { status: 'confirmed' }));
+    const offer = (await one(`UPDATE job_offers SET status = 'ringing', answered_at = NULL WHERE booking_id = $1 AND provider_id = $2 RETURNING id`, [booking.id, providerId]))!; ok(await provider.post(`/provider/offers/${offer.id}/accept`));
     // The customer reads a start code to the provider at the door. Nobody else sees it.
     const go = (code?: string) => provider.post(`/provider/bookings/${booking.id}/start`, code === undefined ? undefined : { code });
     const door = ok(await customer.get(`/customer/bookings/${booking.id}`)).startCode; expect(door).toMatch(/^\d{4}$/);
@@ -479,7 +506,49 @@ describe('booking lifecycle across both apps', () => {
     expect(ok(await provider.get('/provider/bookings?status=completed'))[0]).toMatchObject({ customerName: 'Test customer', rating: 2 });
     expect(ok(await provider.get('/provider/reviews'))).toMatchObject([{ rating: 2, comment: 'Late', customerName: 'Test' }]);
     const events = ok(await root.get(`/admin/bookings/${booking.id}`)).history.map((h: any) => h.toStatus);
-    expect(events).toEqual(['requested', 'confirmed', 'provider_assigned', 'provider_assigned', ...Array(5).fill('in_progress'), 'completed']); // starting, and four payments
+    expect(events).toEqual(['requested', 'confirmed', 'provider_assigned', 'provider_assigned', 'confirmed', 'provider_assigned', ...Array(5).fill('in_progress'), 'completed']); // starting, and four payments
+  });
+  it('asks no codes from someone whom the office sent, but still waits for the money', async () => {
+    const x = ok(await stranger.post('/customer/bookings', book({ scheduledDate: day(9) })), 201), at = `/provider/bookings/${x.id}`, own = async () => ok(await stranger.get(`/customer/bookings/${x.id}`));
+    ok(await manager.post(`/admin/bookings/${x.id}/status`, { status: 'confirmed' })); ok(await manager.post(`/admin/bookings/${x.id}/assign`, { providerId })); // managers send people too, but do not cancel or set prices
+    expect((await manager.post(`/admin/bookings/${x.id}/status`, { status: 'cancelled', note: 'x' })).status).toBe(403); expect((await manager.post(`/admin/bookings/${x.id}/price`, { price: 1 })).status).toBe(403);
+    expect((await provider.post(`${at}/start`)).status).toBe(204);
+    expect(ok(await provider.get(at))).toMatchObject({ finishReady: false, finishNeedsCode: false }); expect((await provider.post(`${at}/complete`)).body.error.message).toMatch(/has not paid yet/);
+    ok(await root.post(`/admin/bookings/${x.id}/payments`, { kind: 'payment', method: 'cash', amount: 500 }), 201);
+    expect(await own()).toMatchObject({ startCode: null, finishCode: null, needsCodes: false }); expect(ok(await provider.get(at)).finishReady).toBe(true);
+    expect(JSON.stringify(ok(await stranger.get('/customer/notifications')).filter((n: any) => n.link === x.id))).not.toMatch(/code is|get a code/);
+    expect((await provider.post(`${at}/complete`)).status).toBe(204); expect((await own()).status).toBe('completed');
+    // Out of the way of the counts below.
+    await pool.query('DELETE FROM wallet_entries WHERE booking_id = $1', [x.id]); await pool.query('DELETE FROM bills WHERE booking_id = $1', [x.id]); await pool.query('DELETE FROM payments WHERE booking_id = $1', [x.id]); await pool.query('DELETE FROM bookings WHERE id = $1', [x.id]);
+  });
+  it('sends money back through Cashfree once, and counts it only when it went', async () => {
+    Object.assign(config, { CASHFREE_APP_ID: 'TEST-app', CASHFREE_SECRET_KEY: 'test-secret', CASHFREE_ENV: 'sandbox' });
+    const x = ok(await support.post('/admin/bookings', { customerId: ok(await stranger.get('/customer/me')).id, ...book({ scheduledDate: day(12) }) }), 201), asked: any[] = [], real = globalThis.fetch;
+    let says: () => Response | Promise<Response> = () => Response.json({}), looks = says;
+    globalThis.fetch = (async (url: string, o: any) => { expect(url).toMatch(/^https:\/\/sandbox\.cashfree\.com\/pg\/orders\/ord-[12]\/refunds/); if (o.method === 'POST') { asked.push(JSON.parse(o.body)); return says(); } return looks(); }) as typeof fetch;
+    const answer = (refund_status: string) => () => Response.json({ cf_refund_id: 'cf1', refund_id: asked.at(-1).refund_id, refund_amount: asked.at(-1).refund_amount, refund_status });
+    const back = (amount: number, who = root) => who.post(`/admin/bookings/${x.id}/refund`, { amount }), seen = async () => ok(await root.get(`/admin/bookings/${x.id}`)), wait = () => pool.query(`UPDATE refunds SET checked_at = now() - interval '5 minutes'`);
+    try {
+      expect((await back(10)).status).toBe(422); // nothing was paid online
+      for (const [id, amount] of [['ord-1', 100], ['ord-2', 400]] as const) { const p = (await one(`INSERT INTO payments (booking_id, kind, amount, method) VALUES ($1, 'payment', $2, 'gateway') RETURNING id`, [x.id, amount]))!; await pool.query(`INSERT INTO payment_orders (id, booking_id, amount, session_id, status, payment_id, created_at) VALUES ($1, $2, $3, 's', 'paid', $4, now() + $5::interval)`, [id, x.id, amount, p.id, id === 'ord-2' ? '1 second' : '0']); }
+      expect((await back(10, support)).status).toBe(403); expect((await back(501)).status).toBe(422); expect((await seen()).onlineLeft).toBe(500);
+      await pool.query(`UPDATE bookings SET status = 'completed', provider_id = $2 WHERE id = $1`, [x.id, providerId]); expect((await back(10, manager)).status).toBe(403); expect(asked).toHaveLength(0); await pool.query(`UPDATE bookings SET status = 'confirmed', provider_id = NULL WHERE id = $1`, [x.id]); // finished work is for admins
+      says = answer('SUCCESS'); expect(ok(await back(50, manager)).status).toBe('done');
+      expect(asked).toMatchObject([{ refund_amount: 50 }]); expect(await seen()).toMatchObject({ onlineLeft: 450, refunds: [] });
+      expect((await seen()).payments.at(-1)).toMatchObject({ kind: 'refund', amount: 50, method: 'gateway', reference: 'cf1' });
+      expect(ok(await stranger.get('/customer/notifications')).map((n: any) => n.title)).toContain('We sent back ₹50');
+      // The bank takes its time: it is on its way, so it cannot be sent again, by hand either.
+      says = answer('PENDING'); expect(ok(await back(300)).status).toBe('open'); expect(await seen()).toMatchObject({ onlineLeft: 150, refunds: [{ amount: 300, status: 'open' }] });
+      expect((await back(151)).status).toBe(422); expect((await root.post(`/admin/bookings/${x.id}/payments`, { kind: 'refund', method: 'cash', amount: 151 })).status).toBe(422);
+      looks = answer('SUCCESS'); await checkRefunds(); expect((await seen()).refunds).toHaveLength(1); // not asked again at once
+      await wait(); await Promise.all([checkRefunds(), checkRefunds()]); expect((await seen()).payments.filter((p: any) => p.kind === 'refund').map((p: any) => p.amount)).toEqual([50, 300]);
+      // No answer at all: the same id is used again, so the money cannot go twice.
+      says = () => { throw new Error('offline'); }; expect(ok(await back(50)).status).toBe('open'); const id = asked.at(-1).refund_id;
+      looks = () => Response.json({ message: 'none' }, { status: 404 }); says = answer('SUCCESS'); await wait(); await checkRefunds(); expect(asked.at(-1).refund_id).toBe(id); expect(await seen()).toMatchObject({ refunds: [], onlineLeft: 100 });
+      // Refused: the office hears why, and may try again.
+      says = () => Response.json({ message: 'Not enough balance' }, { status: 400 }); expect(ok(await back(100))).toEqual({ status: 'failed', problem: 'Not enough balance' }); expect((await seen()).onlineLeft).toBe(100);
+      expect(asked.at(-1).refund_amount).toBe(100); expect(await one(`SELECT 1 x FROM notifications WHERE title LIKE 'The refund of ₹100%'`)).toBeTruthy();
+    } finally { globalThis.fetch = real; Object.assign(config, { CASHFREE_APP_ID: '', CASHFREE_SECRET_KEY: '' }); await pool.query('UPDATE bookings SET rings = false WHERE id = $1', [x.id]); }
   });
   it('gives one bill for a finished, paid job, and keeps what it said', async () => {
     const bill = ok(await customer.get(`/customer/bookings/${booking.id}`)).bill; expect(bill).toMatchObject({ number: 'HW-00001', token: expect.stringMatching(/^[0-9a-f]{48}$/) });
@@ -595,7 +664,7 @@ describe('every read endpoint answers', () => {
     expect((await manager.put(`/admin/translations/service/${svc.id}/xx`, { name: 'x' })).status).toBe(400);
   });
   it('escapes spreadsheet formulas and keeps the audit log append-only', async () => {
-    ok(await root.post('/admin/customers', { fullName: '=HYPERLINK("x")', phone: '9000000199' }), 201);
+    ok(await root.post('/admin/customers', { fullName: '=HYPERLINK("x")', phone: '9000000199', email: 'formula@mail.test' }), 201);
     expect((await root.get('/admin/customers/export')).text).toContain(`"'=HYPERLINK(""x"")"`);
     await expect(pool.query('DELETE FROM audit_logs')).rejects.toThrow(/append-only/);
   });
@@ -657,7 +726,7 @@ describe('Google sign-in', () => {
     expect(r.status).toBe(409); expect(r.body.error.message).toMatch(/sign in with your password/); expect(r.body.data).toBeUndefined();
     await pool.query(`INSERT INTO customers (full_name, phone, email) VALUES ('Walk-in', '9876500003', 'walkin@gmail.test')`);
     const walk = client(ok(await post('site/google', { proof: { credential: token('c3', 'walkin@gmail.test') } })).accessToken);
-    expect(ok(await walk.get('/customer/me'))).toMatchObject({ phone: null }); // a new profile, not the office's
+    expect(ok(await walk.get('/customer/me'))).toMatchObject({ fullName: 'Walk-in', phone: '9876500003' }); // Google proved the email that the office typed
     const proof = { credential: token('c4', 'old-app@gmail.test') };
     for (const phone of ['9876500002', '9876500003']) expect((await post('site/google/join', { proof, fullName: 'V', phone })).status).toBe(422);
     expect((await post('site/google/join', { proof, fullName: 'V', phone: '9876500004' })).status).toBe(201);
@@ -688,9 +757,9 @@ describe('signing up with email, phone number and password', () => {
     for (const p of ['site', 'partner']) for (const k of ['phone', 'email', 'password']) expect((await post(`/auth/${p}/register`, { ...join, [k]: '' })).body.error.fields[k]).toBeTruthy();
     ok(await post('/auth/site/register', join), 201); ok(await post('/auth/partner/register', { ...join, locationId: village.id }), 201);
     for (const p of ['site', 'partner']) for (const login of [join.phone, join.email]) ok(await post(`/auth/${p}/login`, { login, password: PASSWORD }));
-    const made = ok(await root.post('/admin/customers', { fullName: 'Office made', phone: '9000000712' }), 201); ok(await root.post('/admin/providers', { fullName: 'Office made', phone: '9000000712' }), 201);
+    const made = ok(await root.post('/admin/customers', { fullName: 'Office made', phone: '9000000712', email: 'made@people.test' }), 201); ok(await root.post('/admin/providers', { fullName: 'Office made', phone: '9000000712', email: 'made@people.test' }), 201);
     const other = { ...join, phone: '9000000712', email: 'second@people.test' };
-    expect((await post('/auth/partner/register', other)).body.error.fields.phone).toMatch(/give you a password/);
+    expect((await post('/auth/partner/register', other)).body.error.fields.phone).toMatch(/emailed you a link/);
     const own = client(ok(await post('/auth/site/register', other), 201).accessToken); expect(ok(await own.get('/customer/me')).id).not.toBe(made.id); // a new profile, not the office's
   });
   it('lets the office give a password, which works once and replaces the old one', async () => {
@@ -739,21 +808,21 @@ describe('email and password, with the phone number later', () => {
     ok(await old.patch('/customer/me', { email: 'old@mail.test' })); expect(await can('old@mail.test')).toBe(200);
   });
   it('keeps an office profile closed to a number that was only typed', async () => {
-    const made = ok(await root.post('/admin/customers', { fullName: 'Office Lady', phone: '9000000804' }), 201), c = await join('typed@mail.test');
+    const made = ok(await root.post('/admin/customers', { fullName: 'Office Lady', phone: '9000000804', email: 'lady@mail.test' }), 201), c = await join('typed@mail.test');
     expect(ok(await c.patch('/customer/me', { phone: '9000000804' })).id).not.toBe(made.id);
     expect(await one(`SELECT phone FROM users WHERE email = 'typed@mail.test'`)).toEqual({ phone: null }); // their email still signs them in
-    const given = ok(await root.post(`/admin/customers/${made.id}/password`)); expect(given).toMatchObject({ phone: '9000000804', email: null });
-    ok(await post('/site/login', { login: given.phone, password: given.password }));
+    const given = ok(await root.post(`/admin/customers/${made.id}/password`)); expect(given).toMatchObject({ phone: '9000000804', email: 'lady@mail.test' });
+    ok(await post('/site/login', { login: given.email, password: given.password }));
   });
   it('lets the office add and edit people by email, and moves their sign-in', async () => {
-    expect((await root.post('/admin/customers', { fullName: 'Nobody' })).status).toBe(422);
+    expect((await root.post('/admin/customers', { fullName: 'Nobody', phone: '9000000899' })).body.error.fields.email).toBeTruthy();
     const c = ok(await root.post('/admin/customers', { fullName: 'Mail Only', email: 'only@mail.test' }), 201);
     const given = ok(await root.post(`/admin/customers/${c.id}/password`)); expect(given).toMatchObject({ phone: null, email: 'only@mail.test' });
     const s = client(ok(await post('/site/login', { login: given.email, password: given.password })).accessToken);
-    expect((await root.put(`/admin/customers/${c.id}`, { fullName: 'Mail Only', email: 'typed@mail.test' })).status).toBe(422);
+    expect((await root.put(`/admin/customers/${c.id}`, { fullName: 'Mail Only', email: 'typed@mail.test' })).body.error.fields.email).toMatch(/already exists/);
     ok(await root.put(`/admin/customers/${c.id}`, { fullName: 'Mail Only', email: 'moved@mail.test' })); expect((await s.get('/customer/me')).status).toBe(401);
     ok(await post('/site/login', { login: 'moved@mail.test', password: given.password }));
-    expect((await root.post('/admin/customers', { fullName: 'Twice', phone: '9000000804' })).status).toBe(409);
+    expect((await root.post('/admin/customers', { fullName: 'Twice', phone: '9000000804', email: 'twice@mail.test' })).status).toBe(409);
     expect(ok(await root.get('/admin/search?q=moved@mail')).customers ?? []).toBeDefined(); ok(await root.get('/admin/customers/export')); ok(await root.get('/admin/customers?search=moved'));
   });
   it('asks for a phone number before any online payment, and never books or charges without one', async () => {
@@ -775,6 +844,54 @@ describe('email and password, with the phone number later', () => {
       const stop = await d.post(`/customer/bookings/${x.id}/pay`); expect(stop.status).toBe(422); expect(stop.body.error.code).toBe('phone_required'); expect(asked).toHaveLength(n);
       ok(await d.post(`/customer/bookings/${x.id}/pay`, { phone: '9000000805' })); expect(ok(await d.get('/customer/me')).phone).toBe('9000000805');
     } finally { globalThis.fetch = real; Object.assign(config, { CASHFREE_APP_ID: '', CASHFREE_SECRET_KEY: '' }); }
+  });
+});
+
+describe('invitations and reports by providers', () => {
+  const post = (path: string, body: object) => http().post(`/api/v1${path}`).send(body);
+  /** The newest email to this address, and the token in its link. */
+  const letter = async (to: string) => { await sendInvites(); for (let i = 0; i < 40 && !sent.some((m) => m.to === to); i++) await new Promise((r) => setTimeout(r, 25)); const m = sent.findLast((x) => x.to === to)!; return { ...m, token: /invite\/([0-9a-f]+)/.exec(m.text)![1]! }; };
+  it('emails people whom the office adds a link that works once', async () => {
+    for (const [of, type, site] of [['providers', 'provider', 'partner'], ['customers', 'customer', 'site']] as const) {
+      const email = `invited-${type}@mail.test`, p = ok(await root.post(`/admin/${of}`, { fullName: 'Invited Person', phone: '9000000720', email }), 201), m = await letter(email);
+      expect(['sending', 'sent']).toContain(p.invite.state); expect(m.html).toContain('cid:logo@homiwell'); expect(m.html).toContain('Invited Person'); expect(m.to).toBe(email);
+      expect(ok(await root.get(`/admin/${of}/${p.id}`)).invite).toMatchObject({ state: 'sent', email }); expect(ok(await root.get(`/admin/${of}/${p.id}`)).invite.link).toBeUndefined();
+      expect((await root.post(`/admin/${of}/${p.id}/invite`)).status).toBe(429);
+      expect(ok(await http().get(`/api/v1/public/invites/${m.token}?type=${type}`))).toEqual({ state: 'open', name: 'Invited Person', email });
+      expect((await http().get(`/api/v1/public/invites/${m.token}?type=${type === 'customer' ? 'provider' : 'customer'}`)).status).toBe(404);
+      expect((await post('/auth/invite', { type, token: m.token.slice(0, -1) + (m.token.endsWith('0') ? '1' : '0'), password: PASSWORD })).status).toBe(404);
+      expect((await post('/auth/invite', { type, token: m.token, password: 'short' })).body.error.fields.password).toBeTruthy();
+      const both = await Promise.all([1, 2].map(() => post('/auth/invite', { type, token: m.token, password: PASSWORD }))); expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+      const me = client(ok(await post(`/auth/${site}/login`, { login: email, password: PASSWORD })).accessToken); expect(ok(await me.get(`/${type}/me`)).id).toBe(p.id);
+      expect(ok(await root.get(`/admin/${of}/${p.id}`)).invite).toBeNull(); expect((await root.post(`/admin/${of}/${p.id}/invite`)).status).toBe(409);
+      expect((await root.post(`/admin/${of}`, { fullName: 'Twin', phone: '9000000721', email: email.toUpperCase() })).body.error.fields.email).toMatch(/already exists/);
+    }
+  });
+  it('replaces a link that ran out, and one to an old address', async () => {
+    const p = ok(await root.post('/admin/providers', { fullName: 'Late One', phone: '9000000722', email: 'late@mail.test' }), 201), a = await letter('late@mail.test');
+    await pool.query(`UPDATE invites SET expires_at = now() - interval '1 hour', created_at = now() - interval '8 days' WHERE profile_id = $1`, [p.id]);
+    expect(ok(await root.get(`/admin/providers/${p.id}`)).invite.state).toBe('expired');
+    expect((await post('/auth/invite', { type: 'provider', token: a.token, password: PASSWORD })).status).toBe(409);
+    sent.length = 0; expect((await post('/auth/invite/again', { type: 'provider', token: a.token })).status).toBeLessThan(300); const b = await letter('late@mail.test'); expect(b.token).not.toBe(a.token);
+    ok(await root.put(`/admin/providers/${p.id}`, { fullName: 'Late One', phone: '9000000722', email: 'right@mail.test' }));
+    expect((await post('/auth/invite', { type: 'provider', token: b.token, password: PASSWORD })).status).toBe(409); // that mailbox may be somebody else's
+    ok(await post('/auth/invite', { type: 'provider', token: (await letter('right@mail.test')).token, password: PASSWORD }));
+  });
+  it('lets a provider report a problem that the customer never sees', async () => {
+    const guest = await app_('customer', '9000000730'), worker = await app_('provider', '9000000731'), stranger = await app_('provider', '9000000732'), who = ok(await worker.get('/provider/me')).id;
+    const s = ok(await manager.post('/admin/services', service(category, { allLocations: true, translations: { en: { name: 'Report rule', shortDescription: 'x', description: 'x' } } })), 201);
+    const b = ok(await guest.post('/customer/bookings', { serviceId: s.id, scheduledDate: day(3), startTime: '10:00', locationId: village.id, address: '9 Report street' }), 201);
+    await pool.query(`UPDATE bookings SET status = 'provider_assigned', provider_id = $2 WHERE id = $1`, [b.id, who]);
+    const say = { kind: 'behaviour', description: 'Shouted <b>at</b> me', bookingId: b.id }; sent.length = 0;
+    expect((await stranger.post('/provider/issues', say)).status).toBe(404); expect((await worker.post('/provider/issues', { kind: 'other' })).body.error.fields.description).toBeTruthy();
+    const two = await Promise.all([worker.post('/provider/issues', say), worker.post('/provider/issues', say)]); expect(two.filter((r) => r.status < 300)).toHaveLength(1); expect(two.some((r) => r.status === 409)).toBe(true);
+    for (let i = 0; i < 40 && !sent.length; i++) await new Promise((r) => setTimeout(r, 25)); expect(sent[0]!.subject).toMatch(/^URGENT/); expect(sent[0]!.html).toContain('&lt;b&gt;'); expect(sent[0]!.html).toContain('cid:logo@homiwell');
+    expect(ok(await guest.get(`/customer/bookings/${b.id}`)).issues).toEqual([]); expect(ok(await guest.get('/customer/issues'))).toEqual([]);
+    expect(ok(await worker.get(`/provider/bookings/${b.id}`)).issues).toHaveLength(1);
+    const [i] = ok(await root.get('/admin/issues?from=provider')); expect(i).toMatchObject({ kind: 'behaviour', raisedBy: 'provider', providerId: who }); expect(ok(await root.get(`/admin/issues?providerId=${who}`))).toEqual([]); // not a complaint about them
+    ok(await root.patch(`/admin/issues/${i.id}`, { status: 'resolved', resolution: 'We called the customer' }));
+    expect(ok(await worker.get('/provider/issues'))[0]).toMatchObject({ status: 'resolved', resolution: 'We called the customer', bookingId: b.id });
+    expect(JSON.stringify(ok(await guest.get('/customer/notifications')))).not.toContain('misbehaved'); expect(JSON.stringify(ok(await worker.get('/provider/notifications')))).toContain('We called the customer');
   });
 });
 
@@ -801,7 +918,7 @@ describe('ringing jobs', () => {
       if (i < 4) expect((await app.put('/provider/me/position', { latitude: 16.48 + i / 100, longitude: 79.43 })).status).toBe(204);
     }
   });
-  it('rings the three nearest first, then the others, and gives the job to the first who accepts', async () => {
+  it('rings the three nearest first, then the others, never anyone too far away, and gives the job to the first who accepts', async () => {
     const id = await book(0, soon()); pushed.length = 0;
     await ringJobs();
     expect(calls().map((p) => p.userId)).toEqual([people[0]!.user, people[1]!.user, people[2]!.user]);
@@ -809,17 +926,17 @@ describe('ringing jobs', () => {
     expect(JSON.stringify(calls())).not.toMatch(/Temple street|9800000001|Test customer/);
     await ringJobs(); expect(calls()).toHaveLength(3); // not yet time for the next ones
     await later(id); await ringJobs();
-    expect(calls().slice(3).map((p) => p.userId)).toEqual([people[3]!.user, people[4]!.user, ...[0, 1, 2].map(() => expect.any(String))]); // the first three have not answered, so they are alerted once more
-    const offers = await Promise.all(people.map((_, i) => ringing(i))); expect(offers.map((o) => o.length)).toEqual([1, 1, 1, 1, 1]);
+    expect(calls().slice(3).map((p) => p.userId)).toEqual([people[3]!.user, ...[0, 1, 2].map(() => expect.any(String))]); // the first three have not answered, so they are alerted once more
+    const offers = await Promise.all(people.map((_, i) => ringing(i))); expect(offers.map((o) => o.length)).toEqual([1, 1, 1, 1, 0]); offers.pop(); // the last one chose this area too, but is 152 km away
     expect(JSON.stringify(offers)).not.toMatch(/Temple street|9800000001/);
-    expect(offers.map((o) => o[0].distanceKm)).toEqual([0, 1.1, 2.2, 3.3, expect.closeTo(152, -1)]);
+    expect(offers.map((o) => o[0].distanceKm)).toEqual([0, 1.1, 2.2, 3.3]);
     // All at the same moment: exactly one wins.
-    const all = await Promise.all(people.map((p, i) => p.app.post(`/provider/offers/${offers[i]![0].id}/accept`)));
-    expect(all.map((r) => r.status).sort()).toEqual([200, 409, 409, 409, 409]);
+    const all = await Promise.all(people.slice(0, 4).map((p, i) => p.app.post(`/provider/offers/${offers[i]![0].id}/accept`)));
+    expect(all.map((r) => r.status).sort()).toEqual([200, 409, 409, 409]);
     const won = all.findIndex((r) => r.status === 200); pushed.length = 0;
     expect(ok(await people[won]!.app.get(`/provider/bookings/${id}`)).address).toBe('1 Temple street');
     await ringJobs();
-    expect(calls().map((p) => p.data.type)).toEqual(['stop', 'stop', 'stop', 'stop']);
+    expect(calls().map((p) => p.data.type)).toEqual(['stop', 'stop', 'stop']);
     expect(pushed.filter((p) => p.data.type === 'news').map((p) => p.data)).toMatchObject([{ title: 'Hurray! Your booking is accepted', body: expect.stringMatching(/^Test provider accepted your booking MS-\d+\. We are coming soon!$/), link: id }, { title: expect.stringMatching(/^Your start code is \d{4}$/), link: id }]);
     expect((await ringing((won + 1) % 5))).toHaveLength(0);
     // Handing it back calls the others again, but not the one who gave it up.
@@ -844,6 +961,44 @@ describe('ringing jobs', () => {
     ok(await guest.post(`/customer/bookings/${id}/cancel`, { reason: 'Test' }), 204); await ringJobs();
     await pool.query(`UPDATE providers SET status = 'inactive' WHERE id = ANY($1)`, [[close!.id, away!.id]]);
     await pool.query(`UPDATE providers SET status = 'approved' WHERE id = ANY($1)`, [people.map((p) => p.id)]);
+  });
+  it('checks again where someone is when they accept, and keeps time for the way between two jobs', async () => {
+    const [a, , , , distant] = people;
+    // For a visit in some days their home counts, not where they happen to be today.
+    await a!.app.put('/provider/me/position', { latitude: 17.4, longitude: 78.38 });
+    const some = async (id: string) => ok(await root.get(`/admin/bookings/${id}/candidates`)) as any[], who = (l: any[], p: any) => l.find((x) => x.id === p.id);
+    const later_ = await book(4, '10:00'); expect(who(await some(later_), a)).toMatchObject({ distanceKm: 0, warnings: [] }); expect(who(await some(later_), distant).warnings).toEqual(['Too far away']);
+    const now = await book(0, soon()); expect(who(await some(now), a).warnings).toEqual(['Too far away']);
+    expect((await distant!.app.patch('/provider/me', { travelKm: 500 })).status).toBe(422); ok(await distant!.app.patch('/provider/me', { travelKm: 200 })); expect(who(await some(now), distant).warnings).toEqual([]); ok(await distant!.app.patch('/provider/me', { travelKm: 25 }));
+    // The phone rang on an old position, and says the real one when they accept.
+    await a!.app.put('/provider/me/position', { latitude: 16.48, longitude: 79.43 }); await ringJobs();
+    const spotted = (await one('SELECT id FROM job_offers WHERE booking_id = $1 AND provider_id = $2', [now, a!.id]))!;
+    const no = await a!.app.post(`/provider/offers/${spotted.id}/accept`, { latitude: 17.4, longitude: 78.38 }); expect(no.status).toBe(409); expect(no.body.error).toMatchObject({ code: 'too_far', message: expect.stringMatching(/^You are too far away now/) });
+    expect((await one('SELECT status FROM job_offers WHERE id = $1', [spotted.id]))!.status).toBe('declined'); expect((await one('SELECT provider_id FROM bookings WHERE id = $1', [now]))!.provider_id).toBeNull();
+    for (const id of [now, later_]) ok(await guest.post(`/customer/bookings/${id}/cancel`, { reason: 'Test' }), 204);
+    await a!.app.put('/provider/me/position', { latitude: 16.48, longitude: 79.43 });
+    // 20 km apart takes about 52 minutes: 11:30 after a job that ends at 11:00 is too soon, 12:00 is fine.
+    const first = await book(5, '10:00'); ok(await root.post(`/admin/bookings/${first}/assign`, { providerId: a!.id, override: true }));
+    const [close, fine] = [await book(5, '11:30'), await book(5, '12:00')]; await pool.query('UPDATE bookings SET latitude = 16.66, longitude = 79.43 WHERE id = ANY($1)', [[close, fine]]);
+    expect(who(await some(close), a)).toMatchObject({ blockers: [], warnings: ['Not enough time to get there from another job'] }); expect(who(await some(fine), a).warnings).toEqual([]);
+    expect((await root.post(`/admin/bookings/${close}/assign`, { providerId: a!.id })).status).toBe(409); ok(await root.post(`/admin/bookings/${close}/assign`, { providerId: a!.id, override: true })); // the office may still decide so
+    await pool.query(`UPDATE bookings SET status = 'cancelled', rings = false WHERE id = ANY($1)`, [[first, close, fine]]); await ringJobs();
+  });
+  it('says when someone is on the way, reminds both an hour before, and warns when nobody starts', async () => {
+    const a = people[0]!, id = await book(6, '10:00'), at = (ago: string) => pool.query(`UPDATE bookings SET scheduled_date = (localtimestamp + $2::interval)::date, start_time = date_trunc('minute', localtimestamp + $2::interval)::time, end_time = '23:59:59' WHERE id = $1`, [id, ago]);
+    ok(await root.post(`/admin/bookings/${id}/assign`, { providerId: a.id, override: true })); await pool.query('DELETE FROM notifications');
+    const go = (c = a) => c.app.post(`/provider/bookings/${id}/on-way`), titles = async (c: Client, t: string) => (ok(await c.get(`/${t}/notifications`)) as any[]).filter((n) => n.link === id).map((n) => n.title);
+    expect(ok(await a.app.get(`/provider/bookings/${id}`))).toMatchObject({ canLeave: false, onWayAt: null }); expect((await go()).status).toBe(409); expect((await go(people[1])).status).toBe(404);
+    await at('50 minutes'); await watchVisits(); expect(await titles(guest, 'customer')).toEqual([]); // they were sent a moment ago
+    await pool.query(`UPDATE booking_status_history SET created_at = now() - interval '2 hours' WHERE booking_id = $1`, [id]);
+    await Promise.all([watchVisits(), watchVisits()]); expect(await titles(guest, 'customer')).toEqual([expect.stringMatching(/^Your visit is at \d+:\d\d [AP]M$/)]); expect(await titles(a.app, 'provider')).toEqual([expect.stringMatching(/^మీ పని /)]);
+    expect(ok(await a.app.get(`/provider/bookings/${id}`)).canLeave).toBe(true); expect((await go()).status).toBe(204); expect((await go()).status).toBe(204);
+    expect((await titles(guest, 'customer')).filter((t) => t === 'Test provider is on the way')).toHaveLength(1); expect(ok(await guest.get(`/customer/bookings/${id}`)).onWayAt).toBeTruthy(); expect(ok(await root.get(`/admin/bookings/${id}`)).history.at(-1).event).toBe('on_the_way');
+    const office = async (t: string) => (await rows('SELECT DISTINCT title, body FROM notifications WHERE link = $1 AND title LIKE $2', [`/bookings/${id}`, t]));
+    await at('-20 minutes'); expect(ok(await guest.get(`/customer/bookings/${id}`)).onWayAt).toBeNull(); // a new time is a new visit
+    await watchVisits(); await watchVisits(); expect(await office('%has not started')).toMatchObject([{ body: expect.stringContaining('has not said they are on the way') }]);
+    await pool.query(`UPDATE bookings SET provider_id = NULL, status = 'confirmed' WHERE id = $1`, [id]); await watchVisits(); expect(await office('Nobody was found%')).toHaveLength(1); expect(await titles(guest, 'customer')).toContain('We are sorry, nobody could come yet');
+    await pool.query(`UPDATE bookings SET status = 'cancelled', rings = false WHERE id = $1`, [id]);
   });
   it('makes one booking when the button is tapped twice', async () => {
     const [a, b] = await Promise.all([book(3), book(3)]);

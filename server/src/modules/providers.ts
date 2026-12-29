@@ -2,11 +2,12 @@ import { z } from 'zod';
 import { insert, one, rows, tx, update, Where, type Db, type Row } from '../db.ts';
 import { AppError, conflict, notFound } from '../errors.ts';
 import { moveLogin } from '../lib/codes.ts';
-import { csvList, limit, listQuery, optEmail, optText, optUpload, orderBy, Page, phone, route, text, uuid } from '../http.ts';
+import { csvList, email, limit, listQuery, optText, optUpload, orderBy, Page, phone, route, text, uuid } from '../http.ts';
 import { audit, diff, notifyProfile } from '../lib/activity.ts';
 import { decrypt, encrypt } from '../lib/crypto.ts';
 import { sendCsv } from '../lib/csv.ts';
 import { nameOf, placeOf } from '../lib/i18n.ts';
+import { freeEmail, invite, inviteAgain, inviteState, sendInvites } from '../lib/invites.ts';
 import { getSettings } from '../lib/settings.ts';
 import { slots } from './services.ts';
 
@@ -54,12 +55,12 @@ export async function setAvailability(id: string, list: Row[], db: Db) {
 }
 
 const body = z.object({
-  fullName: text(100, 'Name'), phone, email: optEmail, photoUrl: optUpload, bio: optText(1000), address: optText(300), locationId: uuid.nullish(), experienceYears: z.number().int().min(0).max(70).default(0),
+  fullName: text(100, 'Name'), phone, email, photoUrl: optUpload, bio: optText(1000), address: optText(300), locationId: uuid.nullish(), experienceYears: z.number().int().min(0).max(70).default(0), travelKm: z.number().int().min(5, 'Enter 5 to 200').max(200, 'Enter 5 to 200').optional(),
   serviceIds: z.array(uuid).max(200).optional(), areaIds: z.array(uuid).max(500).optional(), availability: slots.optional(),
 });
 async function save(id: string | null, b: z.infer<typeof body>, db: Db) {
   const { serviceIds, areaIds, availability, ...data } = b;
-  const row = { ...data, email: b.email ?? null, photoUrl: b.photoUrl ?? null, locationId: b.locationId ?? null };
+  const row = { ...data, photoUrl: b.photoUrl ?? null, locationId: b.locationId ?? null };
   const p = id ? await update('providers', id, row, db) : await insert('providers', row, db);
   if (!p) throw notFound('Provider');
   if (serviceIds) await assignServices(p.id, serviceIds, db);
@@ -84,19 +85,33 @@ route('get', '/admin/providers/export', { tag, summary: 'Export filtered provide
   await audit(user, 'export', 'provider', null, `Exported ${data.length} providers`);
   sendCsv(res, 'providers', [['Name', 'full_name'], ['Phone', 'phone'], ['Email', 'email'], ['Place', 'place'], ['Services', 'services'], ['Experience (years)', 'experience_years'], ['Status', 'status'], ['Identity', 'identity_status'], ['Rating', 'rating_avg'], ['Reviews', 'rating_count'], ['Completed bookings', 'completed_bookings'], ['Registered', 'created_at']], data.map((r) => ({ ...r, services: r.services.join('; ') })));
 });
-route('post', '/admin/providers', { tag, summary: 'Add a provider', auth: 'admin', perm: 'providers.manage', body }, ({ body: b, user }) => tx(async (db) => {
-  const p = await save(null, b, db);
-  await audit(user, 'create', 'provider', p.id, `Added provider "${p.full_name}"`, undefined, db);
-  return providerDetail(p.id, db);
-}));
-route('get', '/admin/providers/:id', { tag, summary: 'Provider profile. Bank and identity numbers are masked.', auth: 'admin', perm: 'providers.view' }, ({ params }) => providerDetail(params.id!));
-route('put', '/admin/providers/:id', { tag, summary: 'Update a provider', auth: 'admin', perm: 'providers.manage', body }, ({ params, body: b, user }) => tx(async (db) => {
+route('post', '/admin/providers', { tag, summary: 'Add a provider', auth: 'admin', perm: 'providers.manage', body }, async ({ body: b, user }) => {
+  const id = await tx(async (db) => {
+    await freeEmail('provider', b.email, db);
+    const p = await save(null, b, db);
+    await audit(user, 'create', 'provider', p.id, `Added provider "${p.full_name}"`, undefined, db);
+    await invite('provider', p, user, db);
+    return p.id as string;
+  });
+  void sendInvites();
+  return withInvite(id);
+});
+/** Only for the office: how the invitation of someone who cannot sign in yet is doing. */
+const withInvite = async (id: string) => { const p = await providerDetail(id); return { ...p, invite: await inviteState('provider', p) }; };
+route('post', '/admin/providers/:id/invite', { tag, summary: 'Email a provider a new link to choose their password', auth: 'admin', perm: 'providers.manage' }, async ({ params, user }) => { await inviteAgain('provider', params.id!, user); return withInvite(params.id!); });
+route('get', '/admin/providers/:id', { tag, summary: 'Provider profile. Bank and identity numbers are masked.', auth: 'admin', perm: 'providers.view' }, ({ params }) => withInvite(params.id!));
+route('put', '/admin/providers/:id', { tag, summary: 'Update a provider', auth: 'admin', perm: 'providers.manage', body }, async ({ params, body: b, user }) => {
+  await tx(async (db) => {
   const before = await one('SELECT * FROM providers WHERE id = $1 FOR UPDATE', [params.id], db);
+  const moved = b.email !== before?.email?.toLowerCase(); if (before && moved) await freeEmail('provider', b.email, db, before);
   const p = await save(params.id!, b, db);
+  if (moved) await invite('provider', p, user, db);
   await moveLogin('provider', before!, p, db, 'staff');
   await audit(user, 'update', 'provider', p.id, `Updated provider "${p.full_name}"`, diff(before!, p, ['full_name', 'phone', 'email', 'address', 'location_id', 'experience_years']), db);
-  return providerDetail(p.id, db);
-}));
+  });
+  void sendInvites();
+  return withInvite(params.id!);
+});
 route('post', '/admin/providers/:id/status', { tag, summary: 'Approve, reject, suspend or change activity', auth: 'admin', perm: 'providers.approve', body: z.object({ status: z.enum(STATUSES), reason: optText(500) }).refine((b) => !['rejected', 'suspended'].includes(b.status) || b.reason, { path: ['reason'], message: 'Give a reason. The provider will see it.' }) }, ({ params, body: b, user, res }) => tx(async (db) => {
   const p = await one('SELECT * FROM providers WHERE id = $1 FOR UPDATE', [params.id], db);
   if (!p) throw notFound('Provider');
