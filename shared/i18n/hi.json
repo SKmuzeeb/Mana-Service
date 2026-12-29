@@ -1474,5 +1474,7 @@
  "Already paid": "पेमेंट हो चुका है",
  "Customer still pays": "ग्राहक से लेना बाकी",
  "You do deliveries": "आप डिलीवरी करते हैं",
- "You do service work": "आप सर्विस का काम करते हैं"
+ "You do service work": "आप सर्विस का काम करते हैं",
+ "g": "ग्राम",
+ "Closed now": "अभी बंद"
 }

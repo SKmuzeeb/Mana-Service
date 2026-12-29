@@ -34,7 +34,7 @@ export function price(p: Pricing | null | undefined, t: T) {
   }
 }
 /** `250 gram` for a quarter of a kilo, `2 litre`. Empty when nothing is counted. */
-export const qty = (n: number | null | undefined, unit: string | null | undefined, t: T) => { if (n == null || !unit) return ''; const small = n < 1 ? { kg: 'gram', litre: 'ml' }[unit] : undefined; return small ? `${Math.round(n * 1000)} ${t(small)}` : `${n} ${t(unit)}`; };
+export const qty = (n: number | null | undefined, unit: string | null | undefined, t: T) => { if (n == null || !unit) return ''; const small = n < 1 ? { kg: 'g', litre: 'ml' }[unit] : undefined; return small ? `${Math.round(n * 1000)} ${t(small)}` : `${n} ${t(unit)}`; };
 export function duration(m: number | null, t: T) {
   if (!m) return '';
   const h = Math.floor(m / 60), r = m % 60;
