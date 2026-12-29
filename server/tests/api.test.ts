@@ -156,8 +156,15 @@ describe('catalogue', () => {
 });
 
 describe('roles', () => {
-  it('keeps service managers away from money, people and security', async () => {
-    for (const p of ['/admin/team', '/admin/audit', '/admin/customers', `/admin/reports/revenue?from=${day(-30)}&to=${day(0)}`]) expect((await manager.get(p)).status, p).toBe(403);
+  it('lets managers add, invite and see customers with everything about them', async () => {
+    const c = ok(await manager.post('/admin/customers', { fullName: 'Added By Manager', email: 'bymanager@people.test' }), 201); expect(c).toMatchObject({ addresses: [], reviews: [], stats: { total: 0, orders: 0, paid: 0, due: 0 } }); expect(c.invite.state).not.toBe('no_email');
+    expect(await one(`SELECT email FROM invites WHERE user_type = 'customer' AND profile_id = $1`, [c.id])).toMatchObject({ email: 'bymanager@people.test' });
+    for (const show of ['new', 'waiting']) expect(ok(await manager.get(`/admin/customers?show=${show}&search=bymanager`))).toHaveLength(1);
+    expect(ok(await manager.get('/admin/customers?show=booked&search=bymanager'))).toHaveLength(0);
+    const n = ok(await manager.get('/admin/customers/counts')); expect(n.all).toBeGreaterThanOrEqual(n.waiting); expect(ok(await manager.get('/admin/customers?sort=-paid'))[0]).toHaveProperty('orderCount');
+  });
+  it('keeps service managers away from money, the team and security', async () => {
+    for (const p of ['/admin/team', '/admin/audit', `/admin/reports/revenue?from=${day(-30)}&to=${day(0)}`]) expect((await manager.get(p)).status, p).toBe(403);
     expect((await manager.put('/admin/settings', {})).status).toBe(403);
     expect(ok(await manager.get('/admin/dashboard')).revenue).toBeNull();
     const r = ok(await manager.get(`/admin/reports/services?from=${day(-30)}&to=${day(0)}`));

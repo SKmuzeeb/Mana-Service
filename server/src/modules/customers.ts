@@ -5,36 +5,45 @@ import { moveLogin } from '../lib/codes.ts';
 import { csvList, email, isoDate, limit, listQuery, optText, orderBy, Page, phone, route, text, uuid } from '../http.ts';
 import { audit, diff, notifyProfile } from '../lib/activity.ts';
 import { sendCsv } from '../lib/csv.ts';
+import { DELIVERY } from '../lib/groups.ts';
 import { nameOf, placeOf } from '../lib/i18n.ts';
 import { freeEmail, invite, inviteAgain, inviteState, sendInvites } from '../lib/invites.ts';
 
 const tag = 'Customers';
-const query = listQuery.extend({ status: csvList, locationId: uuid.optional(), from: isoDate.optional(), to: isoDate.optional() });
-const select = `SELECT c.id, c.full_name, c.phone, c.email, c.status, c.created_at, c.user_id IS NOT NULL has_app, ${placeOf('c.location_id')} place, (SELECT count(*) FROM bookings b WHERE b.customer_id = c.id) booking_count,
-  (SELECT count(*) FROM customer_issues i WHERE i.customer_id = c.id AND i.status <> 'resolved') open_issues FROM customers c`;
-const filters = (q: z.infer<typeof query>) => new Where().search(q.search, 'c.full_name', 'c.phone', 'c.email').when(q.status?.length, 'c.status = ANY(?)', q.status)
+/** What the office asks about its customers, each with its own list. */
+const SHOW = { new: `c.created_at >= date_trunc('month', now() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata'`, booked: 'EXISTS (SELECT 1 FROM bookings b WHERE b.customer_id = c.id)', waiting: 'c.user_id IS NULL' };
+const query = listQuery.extend({ show: z.enum(['new', 'booked', 'waiting']).optional(), status: csvList, locationId: uuid.optional(), from: isoDate.optional(), to: isoDate.optional() });
+/** What a customer paid for booking b, less what we gave back. */
+const PAID = `coalesce((SELECT sum(CASE p.kind WHEN 'payment' THEN p.amount ELSE -p.amount END) FROM payments p WHERE p.booking_id = b.id), 0)`;
+const select = `SELECT c.id, c.full_name, c.phone, c.email, c.status, c.created_at, c.user_id IS NOT NULL has_app, ${placeOf('c.location_id')} place, coalesce(s.n, 0) booking_count, coalesce(s.orders, 0) order_count, s.last_booking_at, coalesce(s.running, 0) running, coalesce(s.paid, 0) paid,
+  (SELECT count(*) FROM customer_issues i WHERE i.customer_id = c.id AND i.status <> 'resolved') open_issues FROM customers c
+  LEFT JOIN LATERAL (SELECT count(*) n, count(*) FILTER (WHERE ${DELIVERY}) orders, max(b.created_at) last_booking_at, count(*) FILTER (WHERE b.status NOT IN ('completed','cancelled','rejected')) running, sum(${PAID}) paid FROM bookings b WHERE b.customer_id = c.id) s ON true`;
+const filters = (q: z.infer<typeof query>) => new Where().search(q.search, 'c.full_name', 'c.phone', 'c.email').when(q.status?.length, 'c.status = ANY(?)', q.status).when(q.show && SHOW[q.show], q.show ? SHOW[q.show] : '')
   .when(q.locationId, 'EXISTS (SELECT 1 FROM locations l WHERE l.id = c.location_id AND l.path @> ARRAY[?::uuid])', q.locationId)
   .when(q.from, 'c.created_at >= ?::date', q.from).when(q.to, 'c.created_at < ?::date + 1', q.to);
-const sorts = { name: 'c.full_name', createdAt: 'c.created_at', bookings: 'booking_count' };
+const sorts = { name: 'c.full_name', createdAt: 'c.created_at', bookings: 'booking_count', paid: 'paid', last: 's.last_booking_at' };
 
 route('get', '/admin/customers', { tag, summary: 'List customers', auth: 'admin', perm: ['customers.view', 'bookings.manage'], query }, async ({ query: q }) => {
   const w = filters(q);
   const [data, total] = await Promise.all([rows(`${select} ${w.sql} ${orderBy(q.sort, sorts, 'c.created_at DESC, c.id')} ${limit(q)}`, w.values), one(`SELECT count(*) n FROM customers c ${w.sql}`, w.values)]);
   return new Page(data, q, total!.n);
 });
-route('get', '/admin/customers/counts', { tag, summary: 'Number of customers in each status', auth: 'admin', perm: 'customers.view' }, () => one(`SELECT count(*) "all", count(*) FILTER (WHERE status = 'active') active, count(*) FILTER (WHERE status = 'inactive') inactive, count(*) FILTER (WHERE status = 'suspended') suspended FROM customers`));
+route('get', '/admin/customers/counts', { tag, summary: 'Number of customers in each list', auth: 'admin', perm: 'customers.view' }, () => one(`SELECT count(*) "all", ${Object.entries(SHOW).map(([k, v]) => `count(*) FILTER (WHERE ${v}) "${k}"`).join(', ')} FROM customers c`));
 route('get', '/admin/customers/export', { tag, summary: 'Export filtered customers as CSV', auth: 'admin', perm: 'customers.view', query }, async ({ query: q, res, user }) => {
   const w = filters(q);
   const data = await rows(`${select} ${w.sql} ${orderBy(q.sort, sorts, 'c.created_at DESC, c.id')}`, w.values);
   await audit(user, 'export', 'customer', null, `Exported ${data.length} customers`);
-  sendCsv(res, 'customers', [['Name', 'full_name'], ['Phone', 'phone'], ['Email', 'email'], ['Place', 'place'], ['Status', 'status'], ['Bookings', 'booking_count'], ['Registered', 'created_at']], data);
+  sendCsv(res, 'customers', [['Name', 'full_name'], ['Phone', 'phone'], ['Email', 'email'], ['Place', 'place'], ['Status', 'status'], ['Bookings', 'booking_count'], ['Of these, deliveries', 'order_count'], ['Paid', 'paid'], ['Last booking', 'last_booking_at'], ['Registered', 'created_at']], data);
 });
 const body = z.object({ fullName: text(100, 'Name'), phone: z.union([z.literal('').transform(() => null), phone]).nullish().transform((x) => x ?? null), email, address: optText(300), locationId: uuid.nullish(), notes: optText(2000) });
 /** Two people may give us the same number themselves. Staff should find the customer who is already there instead. */
 const free = async (number: string | null, db?: Db) => { if (number && (await one('SELECT 1 FROM customers WHERE phone = $1', [number], db))) throw conflict('A customer with this phone number already exists', { phone: 'A customer with this phone number already exists' }); };
 export const customerDetail = async (id: string) => {
   const c = await one(`SELECT c.*, c.user_id IS NOT NULL has_app, ${placeOf('c.location_id')} place,
-    (SELECT jsonb_build_object('total', count(*), 'completed', count(*) FILTER (WHERE status = 'completed'), 'cancelled', count(*) FILTER (WHERE status IN ('cancelled','rejected')), 'open', count(*) FILTER (WHERE status NOT IN ('completed','cancelled','rejected')), 'last_booking_at', max(created_at)) FROM bookings WHERE customer_id = c.id) stats,
+    (SELECT jsonb_build_object('total', count(*), 'completed', count(*) FILTER (WHERE status = 'completed'), 'cancelled', count(*) FILTER (WHERE status IN ('cancelled','rejected')), 'open', count(*) FILTER (WHERE status NOT IN ('completed','cancelled','rejected')), 'last_booking_at', max(created_at),
+      'orders', count(*) FILTER (WHERE ${DELIVERY}), 'paid', coalesce(sum(${PAID}), 0), 'due', coalesce(sum(greatest(b.total - ${PAID}, 0)) FILTER (WHERE b.status = 'completed'), 0)) FROM bookings b WHERE b.customer_id = c.id) stats,
+    (SELECT coalesce(jsonb_agg(jsonb_build_object('id', a.id, 'label', a.label, 'address', a.address, 'landmark', a.landmark, 'place', ${placeOf('a.location_id')}, 'contact_name', a.contact_name, 'contact_phone', a.contact_phone) ORDER BY a.created_at), '[]') FROM customer_addresses a WHERE a.customer_id = c.id) addresses,
+    (SELECT coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'rating', r.rating, 'comment', r.comment, 'status', r.status, 'created_at', r.created_at, 'booking_id', r.booking_id, 'service_name', ${nameOf('service', 'r.service_id')}, 'provider_name', (SELECT p.full_name FROM providers p WHERE p.id = r.provider_id)) ORDER BY r.created_at DESC), '[]') FROM reviews r WHERE r.customer_id = c.id) reviews,
     (SELECT coalesce(jsonb_agg(to_jsonb(i) || jsonb_build_object('booking_code', b.code, 'provider_name', (SELECT p.full_name FROM providers p WHERE p.id = i.provider_id)) ORDER BY i.status = 'resolved', i.created_at DESC), '[]') FROM customer_issues i LEFT JOIN bookings b ON b.id = i.booking_id WHERE i.customer_id = c.id) issues FROM customers c WHERE c.id = $1`, [id]);
   if (!c) throw notFound('Customer');
   return c;
