@@ -1,17 +1,20 @@
 import { useNavigation } from '@react-navigation/native';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Animated, Image, KeyboardAvoidingView, Modal, Pressable, RefreshControl, ScrollView, Text, TextInput, View, type StyleProp, type TextInputProps, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Animated, Dimensions, Image, KeyboardAvoidingView, Modal, Pressable, RefreshControl, ScrollView, Text, TextInput, View, type StyleProp, type TextInputProps, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { pic } from '../lib/api';
 import { label } from '../lib/format';
 import { useI18n, useT } from '../lib/i18n';
 import { ArrowLeft, ArrowRight, Check, ChevronDown, Clock, Eye, EyeOff, Star, StarFull, WifiOff, X, type Icon } from './icons';
+import Svg, { Path } from 'react-native-svg';
+import { CATEGORY_ICONS } from './category-icons';
 import { pictureFor } from './pictures';
 import { C, font, MONO, R, row, shadow, SIZE, type Weight } from './theme';
 
-export function T({ s = 'body', w = 'regular', color = C.ink, center, mono, style, ...p }: TextProps & { s?: keyof typeof SIZE; w?: Weight; color?: string; center?: boolean; mono?: boolean }) {
+/** Large text of the phone is followed up to a limit, lower on narrow phones, so that no word breaks in the middle. `fit` keeps short texts and amounts on one line, a little smaller if they must be. */
+export function T({ s = 'body', w = 'regular', color = C.ink, center, mono, fit, style, ...p }: TextProps & { fit?: boolean; s?: keyof typeof SIZE; w?: Weight; color?: string; center?: boolean; mono?: boolean }) {
   const { lang } = useI18n(), [fontSize, lineHeight] = SIZE[s][w === 'semi' || w === 'bold' ? 1 : 0];
-  return <Text maxFontSizeMultiplier={1.4} {...p} style={[{ fontSize, lineHeight: lang === 'en' ? lineHeight : Math.round(lineHeight * 1.18), color, letterSpacing: lang !== 'en' ? 0 : fontSize >= 20 ? -0.25 : w === 'semi' && fontSize < 15 ? 0.2 : 0 }, center && { textAlign: 'center' }, mono ? { fontFamily: MONO, letterSpacing: 0 } : font(w, lang), style]} />;
+  return <Text maxFontSizeMultiplier={Dimensions.get('window').width < 350 ? 1.1 : 1.25} {...(fit && { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.68 })} {...p} style={[{ fontSize, lineHeight: lang === 'en' ? lineHeight : Math.round(lineHeight * 1.18), color, letterSpacing: lang !== 'en' ? 0 : fontSize >= 20 ? -0.25 : w === 'semi' && fontSize < 15 ? 0.2 : 0 }, center && { textAlign: 'center' }, mono ? { fontFamily: MONO, letterSpacing: 0 } : font(w, lang), style]} />;
 }
 const press = ({ pressed }: { pressed: boolean }) => pressed && { opacity: 0.75 };
 /** The hairline that goes around every white box. */
@@ -46,7 +49,7 @@ export const Badge = ({ tone, children }: { tone: Tone; children: string }) => <
 const MARK = { green: ['#E4F3E6', '#17602A', '#1F8A3B'], orange: ['#FDEFDA', '#8A4B08', '#D9820F'], blue: ['#E6EEFB', '#1B55AE', '#2468D2'], red: [C.badSoft, C.badInk, C.bad], gray: [C.mid, C.soft, '#8C8980'] } as const;
 export type MarkTone = keyof typeof MARK;
 export const markInk = (tone: MarkTone) => MARK[tone][1];
-export const Mark = ({ tone, children }: { tone: MarkTone; children: string }) => <View style={[row, { alignSelf: 'flex-start', gap: 6, backgroundColor: MARK[tone][0], borderRadius: R.pill, paddingHorizontal: 10, paddingVertical: 5 }]}>{tone === 'orange' ? <Clock size={14} color={MARK.orange[2]} /> : <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: MARK[tone][2] }} />}<T s="tiny" w="semi" color={MARK[tone][1]} style={{ flexShrink: 1 }}>{children}</T></View>;
+export const Mark = ({ tone, children }: { tone: MarkTone; children: string }) => <View style={[row, { alignSelf: 'flex-start', gap: 6, backgroundColor: MARK[tone][0], borderRadius: R.pill, paddingHorizontal: 10, paddingVertical: 5 }]}>{tone === 'orange' ? <Clock size={14} color={MARK.orange[2]} /> : <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: MARK[tone][2] }} />}<T s="tiny" w="semi" color={MARK[tone][1]} numberOfLines={1} style={{ flexShrink: 1 }}>{children}</T></View>;
 const STATUS: Record<string, [MarkTone, string?]> = { requested: ['orange', 'Request sent'], pending_confirmation: ['orange', 'Request sent'], confirmed: ['blue'], provider_assigned: ['blue', 'Accepted'], in_progress: ['blue', 'Work under way'], completed: ['green', 'Finished'], cancelled: ['red'], rejected: ['red'], paid: ['green'], partially_paid: ['orange'], unpaid: ['orange'], refunded: ['gray'], pending: ['orange', 'Waiting for approval'], approved: ['green'], open: ['orange'], looking: ['blue', 'We are on it'], resolved: ['green'] };
 /** States in the words of someone outside our office. */
 export const Status = ({ value }: { value: string }) => { const t = useT(), [tone, text] = STATUS[value] ?? ['gray']; return <Mark tone={tone}>{t(text ?? label(value))}</Mark>; };
@@ -56,8 +59,9 @@ export const Rating = ({ value, count, light }: { value: number; count?: number;
 
 /** A photo that appears softly. Without one of its own, it shows our photo of that kind of work. */
 export function Photo({ src, icon, style, round = R.m }: { src?: string | null; icon?: string | null; style?: StyleProp<ViewStyle>; round?: number }) {
-  const uri = pic(src), [bad, setBad] = useState(false);
-  return <View style={[{ backgroundColor: C.mid, borderRadius: round, overflow: 'hidden' }, style]}><Image source={uri && !bad ? { uri } : pictureFor(icon)} onError={() => setBad(true)} fadeDuration={180} resizeMode="cover" resizeMethod="resize" style={{ width: '100%', height: '100%' }} /></View>;
+  const uri = pic(src), [bad, setBad] = useState(false), source = uri && !bad ? { uri } : pictureFor(icon);
+  if (!source) return <View style={[{ backgroundColor: C.sand, borderRadius: round, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }, style]}><Svg viewBox="0 0 24 24" width="44%" height="44%">{(CATEGORY_ICONS[icon ?? ''] ?? CATEGORY_ICONS.wrench ?? []).map((d) => <Path key={d} d={d} stroke={C.goldInk} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" fill="none" />)}</Svg></View>;
+  return <View style={[{ backgroundColor: C.mid, borderRadius: round, overflow: 'hidden' }, style]}><Image source={source} onError={() => setBad(true)} fadeDuration={180} resizeMode="cover" resizeMethod="resize" style={{ width: '100%', height: '100%' }} /></View>;
 }
 const letters = (name: string) => name.trim().split(/\s+/).slice(0, 2).map((x) => x.charAt(0).toUpperCase()).join('');
 export const Avatar = ({ name, src, size = 56 }: { name: string; src?: string | null; size?: number }) => { const uri = pic(src); return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: C.sand, borderWidth: 2, borderColor: C.gold, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>{uri ? <Image source={{ uri }} style={{ width: size, height: size }} /> : <T w="bold" color={C.goldInk} style={{ fontSize: size * 0.36, lineHeight: size * 0.5 }}>{letters(name)}</T>}</View>; };
@@ -100,7 +104,7 @@ export const Segments = <V extends string>({ value, onChange, items }: { value: 
 export function Head({ title, over, sub, mono, right, back, big, children }: { title?: string; over?: string; sub?: string; mono?: boolean; right?: ReactNode; back?: boolean | (() => void); /** More room below the title, on short pages. */ big?: boolean; children?: ReactNode }) {
   const nav = useNavigation(), t = useT(), i = useSafeAreaInsets(), canBack = back ?? nav.canGoBack();
   return <View style={{ backgroundColor: C.navy, borderBottomLeftRadius: R.xl, borderBottomRightRadius: R.xl, paddingHorizontal: 16, paddingTop: i.top + 12, paddingBottom: big ? 24 : 16, gap: 16 }}>
-    {title != null && <View style={[row, { gap: 16, minHeight: 44 }]}>{canBack && <IconButton icon={ArrowLeft} label={t('Back')} bg={C.glass} color={C.white} onPress={typeof back === 'function' ? back : () => nav.goBack()} />}<View style={{ flex: 1 }}>{over && <T s="tiny" w="semi" color={C.gold} style={{ textTransform: 'uppercase', letterSpacing: 0.6 }}>{over}</T>}<T s="big" w="bold" color={C.white} accessibilityRole="header" numberOfLines={2}>{title}</T>{sub && <T s={mono ? 'body' : 'small'} mono={mono} color={C.onNavy}>{sub}</T>}</View>{right}</View>}{children}</View>;
+    {title != null && <View style={[row, { gap: 16, minHeight: 44 }]}>{canBack && <IconButton icon={ArrowLeft} label={t('Back')} bg={C.glass} color={C.white} onPress={typeof back === 'function' ? back : () => nav.goBack()} />}<View style={{ flex: 1 }}>{over && <T s="tiny" w="semi" color={C.gold} style={{ textTransform: 'uppercase', letterSpacing: 0.6 }}>{over}</T>}<T s="big" w="bold" color={C.white} accessibilityRole="header" {...(title.length <= 22 ? { fit: true } : { numberOfLines: 2 })}>{title}</T>{sub && <T s={mono ? 'body' : 'small'} mono={mono} color={C.onNavy}>{sub}</T>}</View>{right}</View>}{children}</View>;
 }
 export const Pill = ({ children, big }: { children: string; big?: boolean }) => <View style={{ backgroundColor: C.gold, borderRadius: R.pill, paddingHorizontal: big ? 10 : 9, paddingVertical: 4 }}><T s={big ? 'title' : 'tiny'} w={big ? 'bold' : 'semi'} color={C.goldInk}>{children}</T></View>;
 /** The white bar at the bottom that holds the main button. */

@@ -6,7 +6,7 @@ import { useT } from '../lib/i18n';
 import type { Job, MyReview } from '../lib/types';
 import { useGo } from '../shared/nav';
 import { History as Clock, Star, StarFull } from '../ui/icons';
-import { Avatar, Badge, Card, Chip, Empty, Failed, Head, Line, Loading, Notice, Stars, T } from '../ui/kit';
+import { Avatar, Card, Chip, Empty, Failed, Head, Line, Loading, Notice, Stars, T } from '../ui/kit';
 import { C, R, row } from '../ui/theme';
 import { JobStatus, useProvider } from './bits';
 
@@ -15,7 +15,7 @@ const SHOW = { all: 'completed,cancelled', done: 'completed', off: 'cancelled' }
 export function History() {
   const t = useT(), { me } = useProvider(), [show, setShow] = useState<keyof typeof SHOW>('all'), [pulling, setPulling] = useState(false), q = useEndless<Job>('/provider/bookings', { status: SHOW[show] });
   return <View style={{ flex: 1, backgroundColor: C.bg }}><Head back={false} over={t('Everything you worked on')} title={t('Job history')} sub={t('For whom, when, and for how much')}>
-      {me && <View style={{ flexDirection: 'row', gap: 8 }}>{([['Jobs done', me.stats.completed], ['Cancelled', me.stats.cancelled], ['Rating', me.ratingCount ? Number(me.ratingAvg).toFixed(1) : '–']] as const).map(([a, b]) => <View key={a} style={{ flex: 1, backgroundColor: C.glass, borderWidth: 1, borderColor: C.glassLine, borderRadius: R.m, paddingVertical: 8, alignItems: 'center' }}>{a === 'Rating' && !!me.ratingCount ? <View style={[row, { gap: 4 }]}><T s="title" w="bold" color={C.white}>{b}</T><StarFull size={17} color={C.goldBright} /></View> : <T s="title" w="bold" color={C.white}>{b}</T>}<T s="tiny" w="semi" color={C.onNavy}>{t(a)}</T></View>)}</View>}</Head>
+      {me && <View style={{ flexDirection: 'row', gap: 8 }}>{([['Jobs done', me.stats.completed], ['Cancelled', me.stats.cancelled], ['Rating', me.ratingCount ? Number(me.ratingAvg).toFixed(1) : '–']] as const).map(([a, b]) => <View key={a} style={{ flex: 1, backgroundColor: C.glass, borderWidth: 1, borderColor: C.glassLine, borderRadius: R.m, paddingVertical: 8, paddingHorizontal: 4, alignItems: 'center' }}>{a === 'Rating' && !!me.ratingCount ? <View style={[row, { gap: 4 }]}><T s="title" w="bold" color={C.white}>{b}</T><StarFull size={17} color={C.goldBright} /></View> : <T s="title" w="bold" color={C.white}>{b}</T>}<T s="tiny" w="semi" color={C.onNavy} fit>{t(a)}</T></View>)}</View>}</Head>
     <View style={[row, { gap: 8, padding: 16, paddingBottom: 0 }]}>{([['all', 'All'], ['done', 'Finished'], ['off', 'Cancelled']] as const).map(([k, name]) => <Chip key={k} on={show === k} onPress={() => setShow(k)}>{t(name)}</Chip>)}</View>
     {q.error && !q.list ? <Failed error={q.error} retry={q.refetch} /> : !q.list || q.isPlaceholderData ? <View style={{ padding: 16 }}><Loading height={150} /></View>
       : <FlatList data={q.list} keyExtractor={(j) => j.id} renderItem={({ item }) => <Past j={item} />} showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 16, gap: 12, flexGrow: 1 }} onEndReached={q.more} onEndReachedThreshold={0.6} refreshControl={<RefreshControl refreshing={pulling} colors={[C.navy]} onRefresh={() => { setPulling(true); void q.refetch().finally(() => setPulling(false)); }} />}
@@ -25,8 +25,8 @@ export function History() {
 function Past({ j }: { j: Job }) {
   const t = useT(), nav = useGo(), done = j.status === 'completed';
   return <Card label={`${j.serviceName}, ${j.customerName}`} onPress={() => nav.navigate('Job', { id: j.id })}>
-    <View style={[row, { gap: 12 }]}><Avatar name={j.customerName} size={46} /><View style={{ flex: 1, gap: 2 }}><T s="tiny" color={C.soft}>{t('Work done for')}</T><T s="lead" w="semi" numberOfLines={1}>{j.customerName}</T></View><View style={{ alignItems: 'flex-end', gap: 6 }}>{j.price != null && <T s="lead" w="bold" color={C.navy}>{inr(j.providerEarning ?? j.total)}</T>}<JobStatus value={j.status} /></View></View>
-    <Line style={{ marginVertical: 12 }} /><View style={[row, { gap: 10 }]}><View style={{ flex: 1, gap: 2 }}><T w="semi" numberOfLines={2}>{j.serviceName}</T><T s="small" color={C.soft}>{[date(j.completedAt ?? j.scheduledDate), j.place?.split(', ')[0]].filter(Boolean).join(' • ')}</T></View>{done && (j.rating ? <Stars value={j.rating} size={16} /> : <Badge tone="gray">{t('Not rated yet')}</Badge>)}</View>
+    <View style={[row, { gap: 12 }]}><Avatar name={j.customerName} size={46} /><View style={{ flex: 1, gap: 2 }}><T s="tiny" color={C.soft}>{t('Work done for')}</T><T s="lead" w="semi" fit>{j.customerName}</T></View>{j.price != null && <T s="lead" w="bold" color={C.navy}>{inr(j.providerEarning ?? j.total)}</T>}</View>
+    <Line style={{ marginVertical: 12 }} /><View style={{ gap: 10 }}><View style={{ gap: 2 }}><T w="semi" numberOfLines={2}>{j.serviceName}</T><T s="small" color={C.soft}>{[date(j.completedAt ?? j.scheduledDate), j.place?.split(', ')[0]].filter(Boolean).join(' • ')}</T></View><View style={[row, { justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }]}><JobStatus value={j.status} />{done && (j.rating ? <Stars value={j.rating} size={16} /> : <T s="small" color={C.soft}>{t('Not rated yet')}</T>)}</View></View>
   </Card>;
 }
 export function Reviews() {
