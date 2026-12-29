@@ -2,7 +2,6 @@ import { randomInt, randomUUID } from 'node:crypto';
 import type { Request, Response } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import multer from 'multer';
-import sharp from 'sharp';
 import { heavy } from '../lib/heavy.ts';
 import { z } from 'zod';
 import { endSession, loadUser, refreshSession, startSession, type AuthUser, type Site } from '../auth.ts';
@@ -249,7 +248,8 @@ route('delete', '/admin/me/sessions/:id', { tag: 'Account', summary: 'Sign out a
 });
 
 /* ---------- uploads ---------- */
-sharp.cache(false); sharp.concurrency(1); // small server
+/** Loaded with the first photo, not at the start: it takes a lot of memory, and most days nobody uploads one. */
+const photos = async () => { const { default: sharp } = await import('sharp'); sharp.cache(false); sharp.concurrency(1); return sharp; };
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 8 * 1024 * 1024, files: 1 } }).single('file');
 route('post', '/admin/uploads', { tag: 'Uploads', summary: 'Upload an image (multipart field `file`: JPEG, PNG or WebP up to 8 MB)', auth: 'admin' }, async ({ req, res, user }) => {
   // Parsed only after authentication, so anonymous callers cannot make the server buffer files.
@@ -260,7 +260,7 @@ route('post', '/admin/uploads', { tag: 'Uploads', summary: 'Upload an image (mul
   try {
     const { buffer } = req.file;
     image = await heavy(async () => {
-      const img = sharp(buffer, { limitInputPixels: 50_000_000 });
+      const img = (await photos())(buffer, { limitInputPixels: 50_000_000 });
       const meta = await img.metadata(); // reads the real content, not the file name
       if (!['jpeg', 'png', 'webp'].includes(meta.format ?? '')) throw new Error('format');
       // Re-encoding strips embedded scripts and private EXIF data such as GPS position.
