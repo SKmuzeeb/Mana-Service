@@ -11,6 +11,24 @@ export const saveFile = (name: string, type: string, data: Buffer) =>
 export const appFile = async (name: string): Promise<Buffer | null> =>
   (config.APP_ENV === 'local' ? readFile(join(config.appsDir, name)).catch(() => null) : ((await one('SELECT data FROM files WHERE name = $1', [`apps/${name}`]))?.data ?? null));
 
+const PIECE = 1024 * 1024;
+/** An app in small pieces, so that the download starts at once. One read of the whole file takes longer than the host waits for an answer. */
+export async function appPieces(name: string): Promise<{ bytes: number; pieces: AsyncGenerator<Buffer> } | null> {
+  if (config.APP_ENV === 'local') {
+    const f = await appFile(name);
+    return f && { bytes: f.length, pieces: (async function* () { yield f; })() };
+  }
+  const key = `apps/${name}`, f = await one('SELECT octet_length(data) bytes, created_at::text made FROM files WHERE name = $1', [key]);
+  if (!f) return null;
+  return { bytes: f.bytes, pieces: (async function* () {
+    for (let at = 1; at <= f.bytes; at += PIECE) {
+      const p = await one('SELECT substring(data FROM $2::int FOR $3::int) piece FROM files WHERE name = $1 AND created_at::text = $4', [key, at, PIECE, f.made]);
+      if (!p) throw new Error(`${name} was replaced during a download`); // half of each would not install
+      yield p.piece as Buffer;
+    }
+  })() };
+}
+
 /** Names never change their content, so browsers keep images for a year and rarely ask again. */
 export const images: RequestHandler = async (q, r) => {
   const name = q.path.slice(1);
