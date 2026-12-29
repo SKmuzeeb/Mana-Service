@@ -2,7 +2,6 @@ import { randomInt, randomUUID } from 'node:crypto';
 import type { Request, Response } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import multer from 'multer';
-import { heavy } from '../lib/heavy.ts';
 import { z } from 'zod';
 import { endSession, loadUser, refreshSession, startSession, type AuthUser, type Site } from '../auth.ts';
 import { config } from '../config.ts';
@@ -14,6 +13,7 @@ import { hashPassword, verifyPassword } from '../lib/crypto.ts';
 import { accountOf, checkCode, consumeCode, emailTaken, phoneTaken, sendCode } from '../lib/codes.ts';
 import { challenge, credential, makePass, proof, verifyGoogle, whoIs, type GoogleUser } from '../lib/google.ts';
 import { acceptInvite, inviteKnown, openInvite, renewInvite } from '../lib/invites.ts';
+import { cleanPhoto } from '../lib/photo.ts';
 import { getSettings } from '../lib/settings.ts';
 import { saveFile } from '../lib/storage.ts';
 
@@ -248,28 +248,17 @@ route('delete', '/admin/me/sessions/:id', { tag: 'Account', summary: 'Sign out a
 });
 
 /* ---------- uploads ---------- */
-/** Loaded with the first photo, not at the start: it takes a lot of memory, and most days nobody uploads one. */
-const photos = async () => { const { default: sharp } = await import('sharp'); sharp.cache(false); sharp.concurrency(1); return sharp; };
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 8 * 1024 * 1024, files: 1 } }).single('file');
-route('post', '/admin/uploads', { tag: 'Uploads', summary: 'Upload an image (multipart field `file`: JPEG, PNG or WebP up to 8 MB)', auth: 'admin' }, async ({ req, res, user }) => {
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 4 * 1024 * 1024, files: 1 } }).single('file');
+route('post', '/admin/uploads', { tag: 'Uploads', summary: 'Upload an image (multipart field `file`: JPEG, PNG or WebP up to 4 MB, best no larger than 1280 pixels)', auth: 'admin' }, async ({ req, res, user }) => {
   // Parsed only after authentication, so anonymous callers cannot make the server buffer files.
   await new Promise<void>((ok, fail) => upload(req, res, (e: unknown) => (e ? fail(e) : ok())));
   if (![...user.permissions].some((p) => p.endsWith('.manage'))) throw forbidden();
   if (!req.file) throw badRequest('Choose an image to upload');
-  let image: Buffer;
-  try {
-    const { buffer } = req.file;
-    image = await heavy(async () => {
-      const img = (await photos())(buffer, { limitInputPixels: 50_000_000 });
-      const meta = await img.metadata(); // reads the real content, not the file name
-      if (!['jpeg', 'png', 'webp'].includes(meta.format ?? '')) throw new Error('format');
-      // Re-encoding strips embedded scripts and private EXIF data such as GPS position.
-      return img.rotate().resize(1280, 1280, { fit: 'inside', withoutEnlargement: true }).webp({ quality: 78 }).toBuffer();
-    });
-  } catch {
+  let photo: ReturnType<typeof cleanPhoto>;
+  try { photo = cleanPhoto(req.file.buffer); } catch {
     throw badRequest('That file is not a JPEG, PNG or WebP image');
   }
-  const name = `${randomUUID()}.webp`;
-  await saveFile(name, 'image/webp', image);
+  const name = `${randomUUID()}.${photo.ext}`;
+  await saveFile(name, photo.type, photo.data);
   return { url: `/uploads/${name}` };
 });

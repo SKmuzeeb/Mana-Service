@@ -148,8 +148,8 @@ describe('catalogue', () => {
     const send = (buf: Buffer, name: string) => http().post('/api/v1/admin/uploads').set('Authorization', `Bearer ${manager.token}`).attach('file', buf, name);
     const png = await sharp({ create: { width: 20, height: 20, channels: 3, background: '#287A43' } }).png().toBuffer();
     const up = ok(await send(png, 'a.png'), 201);
-    expect(up.url).toMatch(/^\/uploads\/.+\.webp$/);
-    expect((await http().get(up.url)).headers['content-type']).toBe('image/webp');
+    expect(up.url).toMatch(/^\/uploads\/.+\.png$/);
+    expect((await http().get(up.url)).headers['content-type']).toBe('image/png');
     expect((await send(Buffer.from('<svg onload="alert(1)"/>'), 'a.png')).status).toBe(400);
     expect((await http().post('/api/v1/admin/uploads').attach('file', png, 'a.png')).status).toBe(401);
   });

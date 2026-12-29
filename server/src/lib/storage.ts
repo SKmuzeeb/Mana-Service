@@ -32,7 +32,7 @@ export async function appPieces(name: string): Promise<{ bytes: number; pieces: 
 /** Names never change their content, so browsers keep images for a year and rarely ask again. */
 export const images: RequestHandler = async (q, r) => {
   const name = q.path.slice(1);
-  const f = q.method === 'GET' && /^[a-f0-9-]{36}\.webp$/.test(name) ? await one('SELECT type, data FROM files WHERE name = $1', [name]) : undefined;
+  const f = q.method === 'GET' && /^[a-f0-9-]{36}\.(webp|jpg|png)$/.test(name) ? await one('SELECT type, data FROM files WHERE name = $1', [name]) : undefined;
   if (!f) return void r.status(404).end();
   r.set({ 'Content-Type': f.type, 'Cache-Control': 'public, max-age=31536000, immutable' }).send(f.data);
 };
