@@ -19,8 +19,10 @@ const bundle = await rolldown({
   plugins: [{ name: 'places', transform: (code, id) => (code.includes('import.meta.dirname') && id.includes('server') ? code.replaceAll('import.meta.dirname', `(import.meta.dirname + '/${relative(root, dirname(id)).replaceAll('\\', '/')}')`) : null) }],
 });
 await bundle.write({ file: join(out, 'server.mjs'), format: 'esm', codeSplitting: false });
-const { dependencies } = JSON.parse(readFileSync(join(root, 'server/package.json'), 'utf8'));
-writeFileSync(join(out, 'package.json'), JSON.stringify({ name: 'seva-connect', version: '1.0.0', private: true, type: 'module', dependencies: Object.fromEntries(native.map((n) => [n, dependencies[n]])) }, null, 2));
+// Every library has exactly the version of our lock file, the one that was tested. Without this npm takes whatever was published last.
+const locked = JSON.parse(readFileSync(join(root, 'package-lock.json'), 'utf8')).packages as Record<string, { version: string; optional?: boolean }>, version = (n: string) => (locked[`server/node_modules/${n}`] ?? locked[`node_modules/${n}`])!.version;
+const overrides = Object.fromEntries(Object.keys(locked).filter((k) => /^node_modules\/(@[^/]+\/)?[^/]+$/.test(k) && locked[k]!.version).map((k) => k.slice(13)).filter((n) => !native.includes(n)).map((n) => [n, version(n)]));
+writeFileSync(join(out, 'package.json'), JSON.stringify({ name: 'seva-connect', version: '1.0.0', private: true, type: 'module', dependencies: Object.fromEntries(native.map((n) => [n, version(n)])), overrides }, null, 2));
 execSync('npm install --omit=dev --ignore-scripts --no-audit --no-fund --no-package-lock --os=linux --cpu=x64 --libc=glibc', { cwd: out, stdio: 'inherit' });
 const modules = join(out, 'node_modules'), ui = join(modules, 'swagger-ui-dist');
 for (const p of readdirSync(join(modules, 'argon2/prebuilds'))) if (p !== 'linux-x64') rmSync(join(modules, 'argon2/prebuilds', p), { recursive: true });
