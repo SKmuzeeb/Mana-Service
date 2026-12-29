@@ -10,11 +10,11 @@ import { useT, type T as Say } from '../lib/i18n';
 import { useSession } from '../lib/session';
 import type { Service as Full, Slot } from '../lib/types';
 import { useGo, type Pages } from '../shared/nav';
-import { ArrowLeft, CircleCheck, Clock, House, Phone, SearchX } from '../ui/icons';
+import { ArrowLeft, ChevronRight, CircleCheck, Clock, House, Phone, SearchX, Store } from '../ui/icons';
 import { Badge, Button, Card, Empty, Failed, Foot, H, Head, IconButton, Loading, Photo, Screen, Skeleton, T } from '../ui/kit';
 import { ReviewCard, ReviewList } from '../ui/reviews';
 import { C, R, row } from '../ui/theme';
-import { inBasket, Step, useBaskets } from './basket';
+import { bagOf, inBasket, Step, useBaskets } from './basket';
 import { VisitFirst } from './mix';
 import { WHERE } from './bits';
 
@@ -33,7 +33,7 @@ export function ServicePage() {
   const back = <View style={{ position: 'absolute', top: i.top + 8, left: 16 }}><IconButton icon={ArrowLeft} label={t('Back')} bg="rgba(15,30,58,0.85)" color={C.white} onPress={() => nav.goBack()} /></View>;
   if (!s) return <View style={{ flex: 1, backgroundColor: C.bg }}><Skeleton style={{ height: high, borderRadius: 0 }} /><View style={{ padding: 16 }}><Loading rows={3} height={130} /></View>{back}</View>;
   const book = () => { nav.navigate('Book', { slug }); if (!user) nav.navigate('SignIn'); };
-  const mine = baskets[s.groupId]?.list.some((x) => x.id === s.id), r = s.rules, goods = s.kind === 'goods', shots = [...new Set([s.thumbnailUrl, ...s.gallery].filter(Boolean))] as string[], note = priceNote(s);
+  const mine = baskets[bagOf(s)]?.list.some((x) => x.id === s.id), r = s.rules, goods = s.kind === 'goods', shots = [...new Set([s.thumbnailUrl, ...s.gallery].filter(Boolean))] as string[], note = priceNote(s);
   const rules = [r.rescheduleAllowed ? t('Change the time up to {h} hours before the visit.', { h: r.rescheduleWindowHours }) : t('The time cannot be changed online after booking.'), !r.cancellationAllowed ? t('To cancel, please contact us.') : r.cancellationFeePercent > 0 ? t('Cancel free up to {h} hours before a confirmed visit. After that the fee is {p}% of the price.', { h: r.cancellationWindowHours, p: r.cancellationFeePercent }) : t('Cancel free at any time before work starts.')];
   return <View style={{ flex: 1, backgroundColor: C.bg }}><ScrollView showsVerticalScrollIndicator={false} scrollEventThrottle={32} onScroll={(e) => setDown(e.nativeEvent.contentOffset.y > high - i.top - 56)} contentContainerStyle={{ paddingBottom: 24 }}>
     <View><FlatList horizontal pagingEnabled data={shots.length ? shots : ['']} keyExtractor={(u) => u} showsHorizontalScrollIndicator={false} onMomentumScrollEnd={(e) => setAt(Math.round(e.nativeEvent.contentOffset.x / width))} renderItem={({ item }) => <Photo src={item || null} icon={s.categoryIcon} round={0} style={{ width, height: high }} />} />
@@ -41,14 +41,15 @@ export function ServicePage() {
     <View style={{ marginTop: -16, backgroundColor: C.bg, borderTopLeftRadius: R.xl, borderTopRightRadius: R.xl, paddingHorizontal: 16, paddingTop: 24, gap: 16 }}>
       <Card style={{ gap: 8 }}><View style={[row, { justifyContent: 'space-between', gap: 8 }]}><View style={{ flexShrink: 1 }}><Badge tone="amber">{s.categoryName}</Badge></View>{s.ratingCount > 0 && <T s="small" w="semi"><T s="small" color={C.star}>★</T> {Number(s.ratingAvg).toFixed(1)} ({t(s.ratingCount === 1 ? '{n} review' : '{n} reviews', { n: s.ratingCount })})</T>}</View><T s="big" w="bold" accessibilityRole="header">{s.name}</T>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16 }}>{!!s.durationMinutes && !goods && <View style={[row, { gap: 4 }]}><Clock size={18} color={C.navy} /><T s="small" color={C.soft}>{duration(s.durationMinutes, t)}</T></View>}<View style={[row, { gap: 4 }]}><House size={18} color={C.navy} /><T s="small" color={C.soft}>{t(goods && s.serviceType === 'home' ? 'Brought to your home' : WHERE[s.serviceType] ?? s.serviceType)}</T></View></View>
-        <T color={C.soft}>{s.description || s.shortDescription}</T></Card>
+        {!!(s.description || s.shortDescription) && <T color={C.soft}>{s.description || s.shortDescription}</T>}</Card>
+      {!!s.stallId && <Card label={s.stallName!} onPress={() => nav.navigate('Stall', { id: s.stallId!, name: s.stallName! })} style={[row, { gap: 12 }]}><Store size={24} color={C.bronze} /><View style={{ flex: 1 }}><T s="small" color={C.soft}>{t('Sold by')}</T><T s="lead" w="semi">{s.stallName!}</T></View><ChevronRight size={22} color={C.soft} /></Card>}
       {!!s.inclusions?.length && <Card style={{ gap: 8 }}><H>{t("What's included")}</H>{s.inclusions.map((x) => <View key={x} style={{ flexDirection: 'row', gap: 8 }}><CircleCheck size={20} color={C.navy} /><T color={C.soft} style={{ flex: 1 }}>{x}</T></View>)}</Card>}
       {!!s.bookingRequirements && <Card style={{ gap: 4 }}><H>{t(goods ? 'Good to know' : 'Before the visit')}</H><T color={C.soft}>{s.bookingRequirements}</T></Card>}
       <Card style={{ gap: 4 }}><H>{t('Changes and cancelling')}</H><T color={C.soft}>{rules.join(' ')}</T></Card>
       <Card style={{ gap: 6 }}><H>{t('Service hours')}</H>{week(s.availability, t).map((x) => <View key={x.days} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}><T s="small" color={C.soft}>{x.days}</T><T s="small">{x.text}</T></View>)}</Card>
       <ReviewCard title={t('Customer reviews')} list={s.reviews} count={s.ratingCount} onAll={() => nav.navigate('ServiceReviews', { slug, name: s.name })} />
     </View></ScrollView>{down && <View style={{ position: 'absolute', top: 0, left: 0, right: 0, height: i.top + 60, backgroundColor: C.navy, borderBottomLeftRadius: R.xl, borderBottomRightRadius: R.xl, paddingTop: i.top, paddingLeft: 72, paddingRight: 16, justifyContent: 'center' }}><T s="lead" w="semi" color={C.white} numberOfLines={1}>{s.name}</T></View>}{back}
-    {mine && <View style={{ backgroundColor: C.white, paddingHorizontal: 16, paddingTop: 12 }}><Button kind="gold" next onPress={() => nav.navigate('Basket', { group: s.groupId })}>{t('See basket')}</Button></View>}
+    {mine && <View style={{ backgroundColor: C.white, paddingHorizontal: 16, paddingTop: 12 }}><Button kind="gold" next onPress={() => nav.navigate('Basket', { group: bagOf(s) })}>{t('See basket')}</Button></View>}
     <Foot style={[row, { gap: 16 }]}><View style={{ flexShrink: 1, maxWidth: '44%' }}><T s="small" color={C.soft}>{t(note || s.pricing?.model === 'unit' ? 'Price' : 'Total price')}</T><T s="title" w="bold" color={C.navy}>{price(s.pricing, t)}</T>{note && <T s="small" color={C.faint}>{t(note, { n: s.pricing.minimumHours ?? 1 })}</T>}</View>
       {inBasket(s) ? <View style={{ flex: 1 }}><Step s={s} wide /></View> : s.onlineBooking ? <Button next style={{ flex: 1 }} onPress={() => (Object.keys(baskets).length ? setAsk(true) : book())}>{t(goods ? 'Order now' : 'Book now')}</Button> : c?.supportPhone ? <Button style={{ flex: 1 }} icon={Phone} onPress={() => void Linking.openURL(`tel:${c.supportPhone}`)}>{t('Call to book')}</Button> : null}</Foot>{ask && <VisitFirst onClose={() => setAsk(false)} onBook={book} />}
   </View>;

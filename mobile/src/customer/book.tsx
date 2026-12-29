@@ -5,7 +5,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { api, ApiError } from '../lib/api';
 import { inr, price, qty } from '../lib/format';
-import { cleanPhone, phoneError, useCategories, useForm, useGet } from '../lib/hooks';
+import { cleanPhone, phoneError, useForm, useGet } from '../lib/hooks';
 import { useI18n, useT } from '../lib/i18n';
 import { locate } from '../lib/phone';
 import { useMe, useSession } from '../lib/session';
@@ -38,20 +38,20 @@ function AskIn({ title }: { title: string }) {
 }
 /** Everything they chose from one group, and the order itself on the same page. */
 export function BasketPage() {
-  const { group } = useRoute<RouteProp<Pages, 'Basket'>>().params, t = useT(), nav = useGo(), { user } = useSession(), all = useBaskets(), g = pickBasket(all, group), list = g ? all[g]!.list : [], q = useInside(list), cats = useCategories().data;
+  const { group } = useRoute<RouteProp<Pages, 'Basket'>>().params, t = useT(), nav = useGo(), { user } = useSession(), all = useBaskets(), g = pickBasket(all, group), list = g ? all[g]!.list : [], q = useInside(list);
   useTidy(g ?? '', list, q.data, !q.isPlaceholderData);
-  const others = Object.keys(all), head = <Head title={t('Your basket')} sub={cats?.find((c) => c.id === g)?.name} />;
-  const back = () => (nav.canGoBack() ? nav.goBack() : nav.navigate('Tabs'));
+  const others = Object.keys(all), head = <Head title={t('Your basket')} sub={g ? all[g]!.name : undefined} />;
+  const back = () => (g && q.data?.stall ? nav.navigate('Stall', { id: g, name: all[g]!.name }) : nav.canGoBack() ? nav.goBack() : nav.navigate('Tabs'));
   if (!g || (q.data && !q.data.items.length)) return <Screen head={head}><Empty icon={Basket} title={t('Your basket is empty')} action={t('See what we have')} onPress={back}>{t('Add what you need, and we bring all of it together.')}</Empty></Screen>;
   if (q.error && !q.data) return <Screen head={head}><Failed error={q.error} retry={q.refetch} /></Screen>;
   if (!q.data) return <Screen head={head}><Loading rows={3} height={150} /></Screen>;
-  const top = others.length > 1 && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{others.map((x) => <Chip key={x} on={x === g} onPress={() => nav.setParams({ group: x })}>{cats?.find((c) => c.id === x)?.name ?? '…'}</Chip>)}</View>;
+  const top = others.length > 1 && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{others.map((x) => <Chip key={x} on={x === g} onPress={() => nav.setParams({ group: x })}>{all[x]!.name}</Chip>)}</View>;
   const items = q.data.items.filter((x) => list.some((w) => w.id === x.id));
   if (!items.length) return <Screen head={head}><Loading rows={3} height={150} /></Screen>;
   if (!user) return <Screen head={head}>{top}<Card style={{ gap: 14 }}><Things group={g} list={list} items={items} tried={false} /></Card><Card style={{ gap: 14 }}><T center>{t('Sign in to place your order. Your basket stays as it is.')}</T><Button next onPress={() => nav.navigate('SignIn')}>{t('Sign in')}</Button><Button kind="line" onPress={() => nav.navigate('SignUp')}>{t('Create account')}</Button></Card></Screen>;
-  return <BookForm key={g} s={{ ...items[0]!, ...q.data, slug: items.map((x) => x.slug).join(','), kind: 'goods', fields: [], pricing: null as never, bookingRequirements: null } as unknown as Service} bag={{ group: g, list, items, head, top, more: back }} />;
+  return <BookForm key={g} s={{ ...items[0]!, ...q.data, slug: items.map((x) => x.slug).join(','), kind: 'goods', fields: [], pricing: null as never, bookingRequirements: null } as unknown as Service} bag={{ group: g, stall: q.data.stall ?? null, list, items, head, top, more: back }} />;
 }
-interface Bag { group: string; list: Want[]; items: InBasket['items']; head: ReactNode; top: ReactNode; more: () => void }
+interface Bag { group: string; stall: InBasket['stall']; list: Want[]; items: InBasket['items']; head: ReactNode; top: ReactNode; more: () => void }
 /** What is in the basket, each with its amount and the questions about it. */
 function Things({ group, list, items, prices, tried }: Pick<Bag, 'group' | 'list' | 'items'> & { prices?: Quote['items']; tried: boolean }) {
   const t = useT(), asked = askedOf(items, list);
@@ -95,9 +95,11 @@ function BookForm({ s, bag }: { s: Service; bag?: Bag }) {
   mustPay.current = !!quote?.advance;
   const apply = async () => { if (!code.trim()) return; setChecking(true); setCouponError(''); try { await api.post('/customer/quote', { ...body, couponCode: code.trim() }); setCoupon(code.trim().toUpperCase()); setCode(''); } catch (e) { setCouponError((e as ApiError).fields?.couponCode ?? (e as Error).message); } finally { setChecking(false); } };
   const find = async () => { setFinding(true); const p = await locate().catch(() => null); setFinding(false); if (p) setSpot(p); else toast('Your phone could not find where you are. Turn on location and try again.', 'bad'); };
+  // Each shop has its own least amount, and may be closed for now.
+  const less = bag?.stall && quote?.price != null ? Math.max(0, bag.stall.minOrder - quote.price) : 0, shut = bag?.stall?.isOpen === false;
   let n = 0;
-  return <Screen head={bag?.head ?? <Head title={t(goods ? 'Your order' : 'Book a visit')} sub={`${s.name} • ${price(s.pricing, t)}`} />} footer={<Button next busy={f.busy} onPress={() => void f.submit()}>{quote?.advance ? t(goods ? 'Pay {amount} and order' : 'Pay {amount} and book', { amount: inr(quote.advance) }) : t(goods ? 'Place order' : s.confirmationType === 'instant' ? 'Confirm booking' : 'Send booking request')}</Button>}>
-    {bag && <>{bag.top}{!!bag.top && <Notice tone="amber">{t('Each basket is its own order, because different people bring them. The others stay on hold until you order them.')}</Notice>}<Part n={++n} title={t('What we bring')}><Things {...bag} prices={quote?.items} tried={!!f.errors.answers} /><Button kind="soft" small icon={Plus} onPress={bag.more}>{t('Add more')}</Button></Part></>}
+  return <Screen head={bag?.head ?? <Head title={t(goods ? 'Your order' : 'Book a visit')} sub={`${s.name} • ${price(s.pricing, t)}`} />} footer={<Button next busy={f.busy} disabled={shut || less > 0} onPress={() => void f.submit()}>{quote?.advance ? t(goods ? 'Pay {amount} and order' : 'Pay {amount} and book', { amount: inr(quote.advance) }) : t(goods ? 'Place order' : s.confirmationType === 'instant' ? 'Confirm booking' : 'Send booking request')}</Button>}>
+    {bag && <>{bag.top}{!!bag.top && <Notice tone="amber">{t('Each basket is its own order, because each shop packs its own. The others stay on hold until you order them.')}</Notice>}{shut ? <Notice tone="red" title={t('This shop is closed for now')}>{t('Your list stays here. Please order when it opens again.')}</Notice> : less > 0 && <Notice tone="amber" title={t('Add {amount} more to order', { amount: inr(less) })}>{t('{name} takes orders from {amount}.', { name: bag.stall!.name, amount: inr(bag.stall!.minOrder) })}</Notice>}<Part n={++n} title={t('What we bring')}><Things {...bag} prices={quote?.items} tried={!!f.errors.answers} /><Button kind="soft" small icon={Plus} onPress={bag.more}>{t('Add more')}</Button></Part></>}
     {(sold || fields.length > 0) && <Part n={++n} title={t(sold ? 'How much do you need?' : 'A few details')}>{sold && <Amount p={s.pricing!} value={v.quantity} onChange={f.put('quantity')} />}<Questions list={fields} value={v.answers} onChange={f.put('answers')} tried={!!f.errors.answers} /></Part>}
     <Part n={++n} title={t(goods ? 'When should we bring it?' : 'When should we come?')}>{hourly && <View style={[row, { justifyContent: 'space-between' }]}><T w="semi">{t('Hours')}</T><View style={[row, { gap: 16 }]}><IconButton icon={Minus} label={t('Fewer hours')} bg={C.low} color={C.navy} disabled={v.hours <= min} onPress={() => f.put('hours')(v.hours - 1)} /><T s="title" w="bold" style={{ minWidth: 26, textAlign: 'center' }}>{v.hours}</T><IconButton icon={Plus} label={t('More hours')} bg={C.low} color={C.navy} disabled={v.hours >= 12} onPress={() => f.put('hours')(v.hours + 1)} /></View></View>}
       <When s={s} place={home ? chosen?.locationId ?? v.place?.id : undefined} day={v.day} time={v.time} error={f.errors.day} onChange={(d, x) => { f.put('time')(x); f.put('day')(d); }} /></Part>

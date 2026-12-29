@@ -9,9 +9,9 @@ export interface Address { id: string; label: string; locationId: string; place:
 /** What a group asks when someone books. */
 export interface Ask { key: string; type: 'choice' | 'yesno' | 'number' | 'text'; required: boolean; label: string; options: { value: string; label: string }[] }
 /** One thing in an order. */
-export interface Item { serviceId: string; slug: string; groupId: string; name: string; thumbnailUrl: string | null; icon: string; published: boolean; quantity: number; unit: string; price: number; details: { label: string; value: string }[] }
+export interface Item { serviceId: string; slug: string; groupId: string; stallId?: string | null; stallName?: string | null; name: string; thumbnailUrl: string | null; icon: string; published: boolean; quantity: number; unit: string; price: number; details: { label: string; value: string }[] }
 /** Everything in a basket, with the rules and hours that all of it shares. */
-export interface InBasket extends Pick<Service, 'serviceType' | 'confirmationType' | 'requiredCustomerInfo' | 'rules' | 'availability'> { items: (Card & Pick<Service, 'fields'>)[] }
+export interface InBasket extends Pick<Service, 'serviceType' | 'confirmationType' | 'requiredCustomerInfo' | 'rules' | 'availability'> { stall?: { id: string; name: string; photoUrl: string | null; minOrder: number; isOpen: boolean } | null; items: (Card & Pick<Service, 'fields'>)[] }
 interface Amount { /** Brought to the door. False for work that someone comes to do. */ delivery?: boolean; items?: Item[]; quantity?: number | null; unit?: string | null; details?: { label: string; value: string }[] }
 export interface Config { businessName: string; supportPhone: string; supportEmail: string; acceptNewProviders: boolean; googleClientId: string | null }
 export interface Message { id: string; senderType: string; senderName: string; body: string; createdAt: string }
@@ -21,7 +21,9 @@ interface Step { event: string; from: string | null; to: string; at: string }
 export interface Customer { id: string; fullName: string; phone: string | null; email: string | null; address: string | null; locationId: string | null; place: string | null }
 export interface Category { id: string; parentId: string | null; icon: string; coverUrl: string | null; kind?: 'visit' | 'goods'; name: string; serviceCount: number }
 export type Kind = 'visit' | 'goods';
-export interface Card { id: string; /** The group service it belongs to. */ groupId: string; /** Work at a home, or something that is brought. */ kind?: Kind; slug: string; name: string; shortDescription: string | null; categoryId: string; categoryName: string; categoryIcon: string; serviceType: string; durationMinutes: number | null; thumbnailUrl: string | null; onlineBooking: boolean; ratingAvg: number; ratingCount: number; pricing: Pricing }
+export interface Card { id: string; /** The group service it belongs to. */ groupId: string; /** The shop that sells it. */ stallId?: string | null; stallName?: string | null; /** False while it is sold out or its shop is closed for now. */ inStock?: boolean; /** Has questions, such as how to cut it. */ asks?: boolean; /** Work at a home, or something that is brought. */ kind?: Kind; slug: string; name: string; shortDescription: string | null; categoryId: string; categoryName: string; categoryIcon: string; serviceType: string; durationMinutes: number | null; thumbnailUrl: string | null; onlineBooking: boolean; ratingAvg: number; ratingCount: number; pricing: Pricing }
+/** A shop in one of the delivery groups. */
+export interface Stall { id: string; name: string; description: string; photoUrl: string | null; categoryId: string; categoryName: string; categoryIcon: string; opensAt: string; closesAt: string; daysOff: number[]; /** Takes orders at all. */ isOpen: boolean; /** Open at this moment. */ openNow: boolean; minOrder: number; itemCount: number; names: string[] }
 export interface Rules { cancellationAllowed: boolean; cancellationWindowHours: number; cancellationFeePercent: number; rescheduleAllowed: boolean; rescheduleWindowHours: number; minAdvanceHours: number; maxAdvanceDays: number }
 export interface Service extends Card {
   description: string | null; bookingRequirements: string | null; inclusions: string[] | null; requiredCustomerInfo: string[]; kind?: 'visit' | 'goods'; fields?: Ask[]; confirmationType: string; rules: Rules; gallery: string[]; availability: Slot[];
