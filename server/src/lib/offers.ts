@@ -9,11 +9,12 @@ import { DELIVERING, keepsQuiet, assignProvider, candidates, lock, type Actor } 
 import { amountText, DELIVERY, itemsIn, LOOKS_UNTIL } from './groups.ts';
 import { jobName, placeOf } from './i18n.ts';
 import { push, type Push } from './push.ts';
+import { callStalls } from './stall-orders.ts';
 
 // A phone rings at any hour of the day. Whoever wants quiet turns off new jobs in their app.
 /** This many phones ring at once. If nobody accepts, the next nearest join in while the first keep ringing. */
 const AT_ONCE = 3, NEXT_AFTER = 45, LOOK_AGAIN = 60, TELL_OFFICE = 5;
-const WAITING = `b.provider_id IS NULL AND b.rings AND b.status IN ('requested','pending_confirmation','confirmed') AND ${LOOKS_UNTIL} > localtimestamp`;
+const WAITING = `b.provider_id IS NULL AND b.rings AND coalesce(b.stall_answer, 'accepted') = 'accepted' AND b.status IN ('requested','pending_confirmation','confirmed') AND ${LOOKS_UNTIL} > localtimestamp`;
 
 /** Lets the phone answer one offer from its lock screen without a signed-in page. */
 const keyOf = (id: string) => createHmac('sha256', config.JWT_SECRET).update(`job-offer:${id}`).digest('base64url');
@@ -40,7 +41,7 @@ const when = (o: Row, lang: string) => {
 async function call(id: string): Promise<Push[]> {
   return tx(async (db) => {
     // Two copies of the program may look at the same time, so the second one skips it.
-    const b = await one(`SELECT b.*, b.created_at < now() - interval '${TELL_OFFICE} minutes' waited FROM bookings b WHERE b.id = $1 AND ${WAITING} AND b.ring_next_at <= now() FOR UPDATE SKIP LOCKED`, [id], db);
+    const b = await one(`SELECT b.*, coalesce(b.stall_answered_at, b.created_at) < now() - interval '${TELL_OFFICE} minutes' waited FROM bookings b WHERE b.id = $1 AND ${WAITING} AND b.ring_next_at <= now() FOR UPDATE SKIP LOCKED`, [id], db);
     if (!b) return [];
     const asked = new Map((await rows('SELECT provider_id, status FROM job_offers WHERE booking_id = $1', [id], db)).map((o) => [o.provider_id, o.status]));
     const next = (await candidates(db, b)).filter((p) => p.user_id && !p.blockers.length && !keepsQuiet(p.warnings) && !asked.has(p.id)).slice(0, AT_ONCE);
@@ -73,6 +74,7 @@ export async function ringJobs() {
       // Out with an order now: this one stops ringing, is forgotten, and rings again as soon as they have delivered.
       gone.push(...(await rows(`DELETE FROM job_offers o USING providers p WHERE p.id = o.provider_id AND o.status = 'ringing' AND p.kind = 'goods' AND ${DELIVERING('p.id')} RETURNING o.id, p.user_id`)));
       const out: Push[] = gone.map((o) => ({ userId: o.user_id, data: { type: 'stop', id: o.id } }));
+      out.push(...(await callStalls()));
       for (const b of await rows(`SELECT b.id FROM bookings b WHERE ${WAITING} AND b.ring_next_at <= now() ORDER BY b.scheduled_date, b.start_time LIMIT 25`)) out.push(...(await call(b.id)));
       // Whoever marks a notification sends it, so two copies of the program never send it twice. Old ones are only kept in the list.
       const news = await rows(`UPDATE notifications n SET push_due = false FROM users u WHERE n.push_due AND u.id = n.user_id RETURNING n.id, n.user_id, n.title, n.body, n.link, n.created_at > now() - interval '30 minutes' fresh`);

@@ -81,7 +81,7 @@ export function GooglePage() {
   const challenge = params.get('challenge') ?? '';
   const done = async (credential: string) => {
     setError('');
-    try { const { pass } = await api.post<{ pass: string }>(`${authPath}/google/pass`, { credential, challenge }); const to = `${APP_ID[audience]}://signin?google=${encodeURIComponent(pass)}`; setBack(to); location.href = to; } catch (e) { setError((e as Error).message); }
+    try { const { pass } = await api.post<{ pass: string }>(`${authPath}/google/pass`, { credential, challenge }); const to = `${APP_ID[audience as "customer"]}://signin?google=${encodeURIComponent(pass)}`; setBack(to); location.href = to; } catch (e) { setError((e as Error).message); }
   };
   return <div className="wrap flex justify-center py-16"><div className="w-full max-w-sm space-y-6 rounded-[14px] border bg-white p-8 text-center"><div className="flex justify-center"><Logo height={56} /></div>
     <h1 className="text-xl font-semibold">{t(back ? 'You are signed in' : 'Continue with Google')}</h1>

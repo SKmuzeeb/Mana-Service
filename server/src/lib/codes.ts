@@ -9,7 +9,7 @@ import { mailCode, mailReady } from './mail.ts';
 /** Whether a forgotten password can be reset by email. */
 export const resetWay = (): '' | 'email' => (config.isTest || config.RESET_CODES || mailReady() ? 'email' : '');
 
-type Type = 'customer' | 'provider';
+type Type = 'customer' | 'provider' | 'owner';
 export const CODE_MINUTES = 10, RESEND_SECONDS = 45;
 const MAX_ATTEMPTS = 5, PER_HOUR = 5;
 /** Keyed, so a leaked table cannot be reversed by trying all million codes. */

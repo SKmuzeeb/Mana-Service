@@ -6,20 +6,20 @@ import { one, pool, type Db, type Row } from './db.ts';
 import { AppError, forbidden, unauthorized } from './errors.ts';
 import { sha256 } from './lib/crypto.ts';
 
-export type UserType = 'admin' | 'customer' | 'provider';
+export type UserType = 'admin' | 'customer' | 'provider' | 'owner';
 export interface AuthUser {
   id: string; type: UserType; name: string; email: string | null; phone: string | null; avatarUrl: string | null; language: string;
   roleId: string | null; roleKey: string | null; roleName: string | null; permissions: Set<string>; sessionId: string;
-  /** Row id in `customers` or `providers` for mobile users. */
+  /** Row id in `customers`, `providers` or `owners` for mobile users. */
   profileId: string | null; profileStatus: string | null;
 }
 
 export async function loadUser(id: string, sessionId: string): Promise<AuthUser | undefined> {
   const u = await one(`
-    SELECT u.*, r.key role_key, r.name role_name, coalesce(c.id, p.id) profile_id, coalesce(c.status, p.status) profile_status,
+    SELECT u.*, r.key role_key, r.name role_name, coalesce(c.id, p.id, o.id) profile_id, coalesce(c.status, p.status, o.status) profile_status,
       (SELECT array_agg(permission_key) FROM role_permissions WHERE role_id = u.role_id) perms
     FROM users u JOIN sessions s ON s.id = $2 AND s.user_id = u.id AND s.revoked_at IS NULL AND s.expires_at > now()
-    LEFT JOIN roles r ON r.id = u.role_id LEFT JOIN customers c ON c.user_id = u.id LEFT JOIN providers p ON p.user_id = u.id
+    LEFT JOIN roles r ON r.id = u.role_id LEFT JOIN customers c ON c.user_id = u.id LEFT JOIN providers p ON p.user_id = u.id LEFT JOIN owners o ON o.user_id = u.id
     WHERE u.id = $1 AND u.is_active`, [id, sessionId]);
   return u && {
     id: u.id, type: u.user_type, name: u.full_name, email: u.email, phone: u.phone, avatarUrl: u.avatar_url, language: u.language,

@@ -2,7 +2,7 @@
 import { createSocket } from 'node:dgram';
 import { config } from '../config.ts';
 
-export const APPS = ['customer', 'provider'] as const;
+export const APPS = ['customer', 'provider', 'stall'] as const;
 export type AppName = (typeof APPS)[number];
 
 /** The address of the network card that leads to the internet. Connecting a UDP socket picks the card without sending anything. */
@@ -14,5 +14,6 @@ const lanAddress = () => new Promise<string>((done) => {
 });
 export async function siteUrls(): Promise<Record<AppName, string>> {
   const lan = config.SITE_URL && config.PROVIDER_URL ? '' : await lanAddress();
-  return { customer: config.SITE_URL || `http://${lan}:${config.SITE_PORT}`, provider: config.PROVIDER_URL || `http://${lan}:${config.PROVIDER_PORT}` };
+  const customer = config.SITE_URL || `http://${lan}:${config.SITE_PORT}`;
+  return { customer, stall: `${customer}/stallresto`, provider: config.PROVIDER_URL || `http://${lan}:${config.PROVIDER_PORT}` };
 }

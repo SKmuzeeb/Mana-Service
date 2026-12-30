@@ -2,8 +2,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { createContext, use, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api, ApiError, refresh, setAuthPath, setToken, whenSignedOut } from '@/lib/api';
 
-export type Audience = 'customer' | 'provider';
-const AUTH = { customer: '/auth/site', provider: '/auth/partner' };
+export type Audience = 'customer' | 'provider' | 'owner';
+const AUTH = { customer: '/auth/site', provider: '/auth/partner', owner: '/auth/stall' };
 /** Only says that a session may exist, so visitors who never signed in do not trigger a failing request. The session itself is an httpOnly cookie. */
 const hint = (a: Audience) => `mana-signed-in-${a}`;
 export interface Person { id: string; fullName: string; phone: string | null; email: string | null; hasPassword?: boolean }
@@ -48,6 +48,8 @@ export function SessionProvider({ audience, children }: { audience: Audience; ch
   }), [audience, path, user, ready, start, clear]);
   return <Ctx value={value}>{children}</Ctx>;
 }
+/** The few pages for shop owners on the customer website. Owners sign in only in their app, so a customer who is signed in here stays that. */
+export const OwnerPages = ({ children }: { children: ReactNode }) => <Ctx value={useMemo(() => ({ audience: 'owner', user: null, ready: true, signIn: async () => {} }) as unknown as Session<Person>, [])}>{children}</Ctx>;
 export const useSession = <Me extends Person = Person>() => use(Ctx) as Session<Me>;
 /** Only paths on this site are followed after sign-in. */
 export const safeNext = (n: string | null) => (n && /^\/(?![/\\])/.test(n) ? n : '/');

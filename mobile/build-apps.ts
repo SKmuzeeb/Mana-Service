@@ -1,4 +1,4 @@
-// Builds both signed Android apps and puts them where the API serves them. Run with `npm run apps`.
+// Builds the three signed Android apps and puts them where the API serves them. Run with `npm run apps`.
 // For a deployed environment: `npm run apps:upload prod` builds them for its address and saves them there. `--store prod` makes the Google Play files.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -24,7 +24,7 @@ if (!existsSync(join(signing, 'signing.properties'))) {
 }
 
 const at = process.argv.findIndex((a) => a === '--stage' || a === '--store'), stage = at > 0 && process.argv[at + 1] ? envFrom(process.argv[at + 1]) : undefined;
-const urls = stage ? { customer: ADDRESSES[stage], provider: `${ADDRESSES[stage]}/work` } : await siteUrls(), buildNumber = Math.floor(Date.now() / 60_000);
+const urls = stage ? { customer: ADDRESSES[stage], provider: `${ADDRESSES[stage]}/work`, stall: `${ADDRESSES[stage]}/stallresto` } : await siteUrls(), buildNumber = Math.floor(Date.now() / 60_000);
 const store = process.argv.includes('--store');
 for (const app of APPS) {
   if (store && !urls[app].startsWith('https://')) { console.error('Google Play needs the real websites. Run: npm run apps:store -- prod'); process.exit(1); }
@@ -32,12 +32,13 @@ for (const app of APPS) {
 }
 // The connection to Firebase, kept out of the public code. Both apps still work without it, but cannot ring on a locked phone.
 const fcmFile = join(mobile, '../deploy/private/firebase.json');
-const fcm = existsSync(fcmFile) ? (JSON.parse(readFileSync(fcmFile, 'utf8')) as { project: string; apiKey: string; sender: string; customer: string; provider: string }) : null;
+const fcm = existsSync(fcmFile) ? (JSON.parse(readFileSync(fcmFile, 'utf8')) as { project: string; apiKey: string; sender: string; customer: string; provider: string; stall?: string }) : null;
+if (fcm && !fcm.stall) console.warn('StallResto is not registered in Firebase yet, so it rings only while it is open. Put its app id in deploy/private/firebase.json as "stall".');
 if (!fcm) console.warn('deploy/private/firebase.json is missing, so these apps cannot ring on a locked phone.');
-const push = fcm ? [`-PfcmProject=${fcm.project}`, `-PfcmApiKey=${fcm.apiKey}`, `-PfcmSender=${fcm.sender}`, `-PfcmApp_customer=${fcm.customer}`, `-PfcmApp_provider=${fcm.provider}`] : [];
+const push = fcm ? [`-PfcmProject=${fcm.project}`, `-PfcmApiKey=${fcm.apiKey}`, `-PfcmSender=${fcm.sender}`, `-PfcmApp_customer=${fcm.customer}`, `-PfcmApp_provider=${fcm.provider}`, ...(fcm.stall ? [`-PfcmApp_stall=${fcm.stall}`] : [])] : [];
 await appCode(!!stage);
-const tasks = store ? ['bundleCustomerRelease', 'bundleProviderRelease'] : ['assembleCustomerRelease', 'assembleProviderRelease'];
-const r = spawnSync(win ? 'cmd.exe' : join(here, 'gradlew'), [...(win ? ['/c', join(here, 'gradlew.bat')] : []), ...tasks, `-PcustomerUrl=${urls.customer}`, `-PproviderUrl=${urls.provider}`, `-PbuildNumber=${buildNumber}`, `-Pstage=${stage === 'prod' ? '' : stage ?? 'dev'}`, ...(store ? ['-Pstore=yes'] : []), ...push, ...(process.argv.includes('--emulator') ? ['-PreactNativeArchitectures=x86_64,arm64-v8a'] : []), '--console=plain', '-q'], { cwd: here, stdio: 'inherit' });
+const tasks = store ? ['bundleCustomerRelease', 'bundleProviderRelease', 'bundleStallRelease'] : ['assembleCustomerRelease', 'assembleProviderRelease', 'assembleStallRelease'];
+const r = spawnSync(win ? 'cmd.exe' : join(here, 'gradlew'), [...(win ? ['/c', join(here, 'gradlew.bat')] : []), ...tasks, `-PcustomerUrl=${urls.customer}`, `-PproviderUrl=${urls.provider}`, `-PstallUrl=${urls.stall}`, `-PbuildNumber=${buildNumber}`, `-Pstage=${stage === 'prod' ? '' : stage ?? 'dev'}`, ...(store ? ['-Pstore=yes'] : []), ...push, ...(process.argv.includes('--emulator') ? ['-PreactNativeArchitectures=x86_64,arm64-v8a'] : []), '--console=plain', '-q'], { cwd: here, stdio: 'inherit' });
 if (r.status) process.exit(r.status);
 if (store) { for (const app of APPS) console.log(`Upload to Google Play: mobile/android/app/build/outputs/bundle/${app}Release/app-${app}-release.aab`); process.exit(); }
 
@@ -52,7 +53,7 @@ const made = Object.fromEntries(APPS.map((app) => {
 writeFileSync(join(out, 'apps.json'), JSON.stringify(made, null, 2));
 for (const app of APPS) console.log(`Built ${app}.apk, ${(made[app]!.bytes / 1024 / 1024).toFixed(1)} MB`);
 
-/** The app's own code goes into both apps. GitHub turns it into the form that phones start fastest (.github/workflows/app-code.yml), because Windows may block that tool here. Without it, for trying things out, the app starts a little slower. */
+/** The app's own code goes into every app. GitHub turns it into the form that phones start fastest (.github/workflows/app-code.yml), because Windows may block that tool here. Without it, for trying things out, the app starts a little slower. */
 async function appCode(release: boolean) {
   const to = join(here, 'app/js');
   rmSync(to, { recursive: true, force: true });

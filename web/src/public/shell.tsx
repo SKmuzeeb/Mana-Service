@@ -67,7 +67,7 @@ const queries = new QueryClient({ defaultOptions: { queries: { staleTime: 15_000
 function Opened() { useSplash(useSession().ready); return null; }
 /** Starts a public website with everything the shared components need around it. */
 export function start(audience: Audience, app: ReactNode) {
-  watch(`${audience}_site`);
+  watch(`${audience as "customer"}_site`);
   createRoot(document.getElementById('root')!).render(<StrictMode><QueryClientProvider client={queries}><I18nProvider><SessionProvider audience={audience}><TooltipProvider><ConfirmProvider>
     <Opened />{app}<Toaster position="top-center" toastOptions={{ style: { fontFamily: 'var(--font-sans)', borderRadius: 10, borderColor: '#e5e0d7' } }} />
   </ConfirmProvider></TooltipProvider></SessionProvider></I18nProvider></QueryClientProvider></StrictMode>);

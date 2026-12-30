@@ -7,7 +7,7 @@ import { AppState, Linking, Pressable, StatusBar, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, ApiError, audience } from './lib/api';
 import { I18nProvider, useI18n, useT } from './lib/i18n';
-import { about, isProvider, kept, phone } from './lib/phone';
+import { about, isOwner, isProvider, kept, phone } from './lib/phone';
 import { report } from './lib/report';
 import { SessionProvider, useSession } from './lib/session';
 import { Notices, PasswordPage } from './shared/account';
@@ -35,7 +35,11 @@ import { useProvider } from './provider/bits';
 import { Jobs } from './provider/jobs';
 import { Money } from './provider/salary';
 import { MyServices } from './provider/services';
-import { Briefcase, Receipt, CircleAlert, Payments, Truck, History as Clock, House, LayoutGrid, User, Wallet as WalletIcon, type Icon } from './ui/icons';
+import { Menu, DishPage } from './owner/menu';
+import { Money as Takings } from './owner/money';
+import { OrderPage, Orders } from './owner/orders';
+import { Account as ShopAccount, Details as OwnerDetails, ShopPage } from './owner/shop';
+import { Briefcase, Receipt, CircleAlert, Payments, Truck, History as Clock, House, LayoutGrid, User, Utensils, Wallet as WalletIcon, type Icon } from './ui/icons';
 import { Button, Dot, T } from './ui/kit';
 import { LogoMark, StageTag } from './ui/logo';
 import { C, R } from './ui/theme';
@@ -43,7 +47,7 @@ import { Toaster } from './ui/toast';
 
 const cache = new QueryClient({ defaultOptions: { queries: { staleTime: 5000, gcTime: 30 * 60_000, retry: (n, e) => n < 2 && !(e instanceof ApiError && e.status >= 400 && e.status < 500) } } });
 const Stack = createNativeStackNavigator<Pages>(), Tab = createBottomTabNavigator();
-const TABS: Record<string, [Icon, string]> = { Home: [House, 'Home'], Explore: [LayoutGrid, 'Services'], Bookings: [Receipt, 'Bookings'], History: [Clock, 'History'], Account: [User, 'Account'], Jobs: [Briefcase, 'Jobs'], Wallet: [WalletIcon, 'Wallet'], MyServices: [LayoutGrid, 'Services'] };
+const TABS: Record<string, [Icon, string]> = { Home: [House, 'Home'], Explore: [LayoutGrid, 'Services'], Bookings: [Receipt, 'Bookings'], History: [Clock, 'History'], Account: [User, 'Account'], Jobs: [Briefcase, 'Jobs'], Wallet: [WalletIcon, 'Wallet'], MyServices: [LayoutGrid, 'Services'], Orders: [Receipt, 'Orders'], Menu: [Utensils, 'Menu'], Takings: [Payments, 'Money'] };
 /** People on a salary have no wallet. */
 const DELIVERY: typeof TABS = { ...TABS, Wallet: [Payments, 'Salary'], MyServices: [Briefcase, 'My work'], Jobs: [Truck, 'Orders'] };
 const WorkBar = (p: BottomTabBarProps) => <Bar {...p} tabs={useProvider().me?.kind === 'goods' ? DELIVERY : TABS} />;
@@ -53,13 +57,13 @@ function Bar({ state, navigation, tabs = TABS }: BottomTabBarProps & { tabs?: ty
 }
 const Explore = () => <Services tab />;
 const bar = (p: BottomTabBarProps) => (isProvider ? <WorkBar {...p} /> : <Bar {...p} />);
-const Tabs = () => <Tab.Navigator tabBar={bar} screenOptions={{ headerShown: false }}>{isProvider ? <><Tab.Screen name="Jobs" component={Jobs} /><Tab.Screen name="Wallet" component={Money} /><Tab.Screen name="History" component={JobHistory} /><Tab.Screen name="MyServices" component={MyServices} /><Tab.Screen name="Account" component={WorkAccount} /></> : <><Tab.Screen name="Home" component={Home} /><Tab.Screen name="Explore" component={Explore} /><Tab.Screen name="Bookings" component={Bookings} /><Tab.Screen name="History" component={History} /><Tab.Screen name="Account" component={MyAccount} /></>}</Tab.Navigator>;
+const Tabs = () => <Tab.Navigator tabBar={bar} screenOptions={{ headerShown: false }}>{isOwner ? <><Tab.Screen name="Orders" component={Orders} /><Tab.Screen name="Menu" component={Menu} /><Tab.Screen name="Takings" component={Takings} /><Tab.Screen name="Account" component={ShopAccount} /></> : isProvider ? <><Tab.Screen name="Jobs" component={Jobs} /><Tab.Screen name="Wallet" component={Money} /><Tab.Screen name="History" component={JobHistory} /><Tab.Screen name="MyServices" component={MyServices} /><Tab.Screen name="Account" component={WorkAccount} /></> : <><Tab.Screen name="Home" component={Home} /><Tab.Screen name="Explore" component={Explore} /><Tab.Screen name="Bookings" component={Bookings} /><Tab.Screen name="History" component={History} /><Tab.Screen name="Account" component={MyAccount} /></>}</Tab.Navigator>;
 
 /** A notification or an accepted job opens its page, also when the app was closed. */
 function useOpen(ready: boolean, signedIn: boolean) {
   const wanted = useRef<string | null>(null), on = useRef(false);
   on.current = ready && signedIn;
-  const open = () => { if (wanted.current && on.current && go.isReady()) { const id = wanted.current; wanted.current = null; if (id === 'wallet') { if (isProvider) go.navigate('Tabs', { screen: 'Wallet' }); } else go.navigate(isProvider ? 'Job' : 'Booking', { id }); } };
+  const open = () => { if (wanted.current && on.current && go.isReady()) { const id = wanted.current; wanted.current = null; if (id === 'wallet') { if (isProvider) go.navigate('Tabs', { screen: 'Wallet' }); } else go.navigate(isOwner ? 'Order' : isProvider ? 'Job' : 'Booking', { id }); } };
   useEffect(() => {
     const take = (url: string | null | undefined) => { const id = url?.startsWith(`${about.applicationId}://open/`) ? /open\/([0-9a-fA-F-]{36}|wallet)$/.exec(url)?.[1] : undefined; if (id) { wanted.current = id; open(); } };
     void Linking.getInitialURL().then(take); const s = Linking.addEventListener('url', (e) => take(e.url)); return () => s.remove();
@@ -70,13 +74,13 @@ function useOpen(ready: boolean, signedIn: boolean) {
 const theme = { ...DefaultTheme, colors: { ...DefaultTheme.colors, background: C.bg, primary: C.navy } };
 function Root() {
   const { user } = useSession(), { lang } = useI18n(), open = useOpen(user !== undefined, !!user);
-  useEffect(() => { if (user !== undefined) requestAnimationFrame(() => phone.drawn()); if (user && !isProvider) { kept.seen = '1'; phone.keep('seen', '1'); } }, [user]);
+  useEffect(() => { if (user !== undefined) requestAnimationFrame(() => phone.drawn()); if (user && !isProvider && !isOwner) { kept.seen = '1'; phone.keep('seen', '1'); } }, [user]);
   // The server writes the notifications, so it has to know the language chosen on this phone.
   useEffect(() => { const now = `${user?.id}:${lang}`; if (user && kept.langSaved !== now) api.patch(`/${audience}/me`, { language: lang }).then(() => { kept.langSaved = now; phone.keep('langSaved', now); }, () => {}); }, [user?.id, lang]); // eslint-disable-line
   if (user === undefined) return <View style={{ flex: 1, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center', gap: 14 }}><LogoMark size={96} /><StageTag /></View>;
   const outside = <><Stack.Screen name="Welcome" component={Welcome} /><Stack.Screen name="SignIn" component={SignIn} /><Stack.Screen name="SignUp" component={SignUp} /><Stack.Screen name="Reset" component={Reset} /></>, both = <><Stack.Screen name="Notices" component={Notices} /><Stack.Screen name="Password" component={PasswordPage} /><Stack.Screen name="DeleteAccount" component={DeleteAccount} /></>;
-  return <NavigationContainer ref={go} theme={theme} onReady={open}><Stack.Navigator initialRouteName={isProvider ? undefined : user || kept.seen ? 'Tabs' : 'Welcome'} screenOptions={{ headerShown: false, animation: 'slide_from_right', contentStyle: { backgroundColor: C.bg } }}>
-    {isProvider ? user ? <><Stack.Screen name="Tabs" component={Tabs} /><Stack.Screen name="Job" component={JobPage} /><Stack.Screen name="Hours" component={Hours} /><Stack.Screen name="Reviews" component={Reviews} /><Stack.Screen name="Tickets" component={Reports} /><Stack.Screen name="Details" component={WorkDetails} />{both}</> : outside
+  return <NavigationContainer ref={go} theme={theme} onReady={open}><Stack.Navigator initialRouteName={isProvider || isOwner ? undefined : user || kept.seen ? 'Tabs' : 'Welcome'} screenOptions={{ headerShown: false, animation: 'slide_from_right', contentStyle: { backgroundColor: C.bg } }}>
+    {isOwner ? user ? <><Stack.Screen name="Tabs" component={Tabs} /><Stack.Screen name="Order" component={OrderPage} /><Stack.Screen name="Dish" component={DishPage} /><Stack.Screen name="Shop" component={ShopPage} /><Stack.Screen name="Details" component={OwnerDetails} />{both}</> : outside : isProvider ? user ? <><Stack.Screen name="Tabs" component={Tabs} /><Stack.Screen name="Job" component={JobPage} /><Stack.Screen name="Hours" component={Hours} /><Stack.Screen name="Reviews" component={Reviews} /><Stack.Screen name="Tickets" component={Reports} /><Stack.Screen name="Details" component={WorkDetails} />{both}</> : outside
       : <><Stack.Screen name="Tabs" component={Tabs} />{outside}<Stack.Screen name="Services" component={Services} /><Stack.Screen name="Service" component={ServicePage} /><Stack.Screen name="Stall" component={StallPage} /><Stack.Screen name="ServiceReviews" component={ServiceReviews} /><Stack.Screen name="Book" component={BookPage} /><Stack.Screen name="Basket" component={BasketPage} /><Stack.Screen name="Booking" component={BookingPage} />{user && <><Stack.Screen name="Pay" component={PayPage} /><Stack.Screen name="Tickets" component={Tickets} /><Stack.Screen name="Details" component={MyDetails} /><Stack.Screen name="Address" component={AddressPage} /><Stack.Screen name="Addresses" component={Addresses} />{both}</>}</>}
   </Stack.Navigator></NavigationContainer>;
 }

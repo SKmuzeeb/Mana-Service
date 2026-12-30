@@ -30,7 +30,7 @@ export async function codeFor(login: string, type: 'customer' | 'provider' = 'cu
 }
 /** Their email address follows from the phone number. */
 export const mailOf = (phone: string) => `p${phone.replace(/\D/g, '').slice(-10)}@people.test`;
-export async function app_(type: 'customer' | 'provider', phone: string, extra = {}) {
+export async function app_(type: 'customer' | 'provider' | 'owner', phone: string, extra = {}) {
   const r = await http().post(`/api/v1/auth/register/${type}`).send({ fullName: `Test ${type}`, phone, email: mailOf(phone), password: PASSWORD, ...extra });
   if (r.status !== 201) throw new Error(JSON.stringify(r.body));
   return client(r.body.data.accessToken);

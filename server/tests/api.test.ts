@@ -315,7 +315,7 @@ describe('android apps', () => {
     await writeFile(join(config.appsDir, 'apps.json'), JSON.stringify({ customer: { version: '1.0.0', versionCode: 1, bytes: 7, builtAt: new Date().toISOString(), opens: 'http://x' } }));
     const r = await http().get('/api/v1/public/apps/customer/download');
     expect(r.status).toBe(200); expect(r.headers['content-type']).toBe('application/vnd.android.package-archive'); expect(r.headers['content-disposition']).toContain('homiwell.apk');
-    expect(ok(await root.get('/admin/apps')).map((a: any) => [a.app, a.page.endsWith('/app'), !!a.build])).toEqual([['customer', true, true], ['provider', true, false]]);
+    expect(ok(await root.get('/admin/apps')).map((a: any) => [a.app, a.page.endsWith('/app'), !!a.build])).toEqual([['customer', true, true], ['provider', true, false], ['stall', true, false]]);
     expect(ok(await http().get('/api/v1/public/apps/customer')).build).toMatchObject({ versionCode: 1, bytes: 7 }); // how an installed app knows that it is old
     expect((await http().get('/api/v1/admin/apps')).status).toBe(401);
   });
@@ -1047,6 +1047,43 @@ describe('group services', () => {
     // An item keeps its own words when only the price changes.
     const again = ok(await root.put(`/admin/stalls/${other.id}/items/${leg.id}`, { name: { en: 'Leg piece', te: 'లెగ్ పీస్' }, price: 320, unit: 'kg', step: 0.5, inStock: false })); expect(again).toMatchObject({ id: leg.id, slug: leg.slug, price: 320, inStock: false, names: { en: 'Leg piece', te: 'లెగ్ పీస్' } });
     expect(ok(await root.get('/admin/search?q=Sai')).stalls).toMatchObject([{ title: 'Sai Chicken' }]);
+  });
+  it('lets the owner of a stall run it, and calls delivery people only after the stall says yes', async () => {
+    const boss = await app_('owner', '9810000088'), rival = await app_('owner', '9810000089'), eleven = { name: 'Biryani House', type: 'restaurant', categoryId: milk.id, phone: '9820000088', address: 'Bus stand road', locationId: town.id, opensAt: '00:00', closesAt: '23:59' };
+    expect(ok(await boss.get('/owner/me'))).toMatchObject({ phone: '9810000088', stall: null }); expect((await boss.get('/owner/items')).body.error.code).toBe('no_stall');
+    for (const p of ['/admin/stalls', '/provider/me', '/customer/me']) expect((await boss.get(p)).status).toBeGreaterThanOrEqual(400);
+    // They add it and fill the menu. Nobody sees it until the office says yes.
+    const mineNow = ok(await boss.put('/owner/stall', eleven)).stall; expect(mineNow).toMatchObject({ state: 'pending', type: 'restaurant', commissionPercent: 10 });
+    ok(await boss.put('/owner/stall', { ...eleven, minOrder: 100, commissionPercent: 0 })); expect(ok(await boss.get('/owner/me')).stall).toMatchObject({ id: mineNow.id, minOrder: 100, commissionPercent: 10 });
+    const dish = ok(await boss.post('/owner/items', { name: { en: 'Chicken biryani' }, price: 220, unit: 'plate' }), 201), id = mineNow.id;
+    const seen = async () => (ok(await buyer.get(`/public/stalls?locationId=${town.id}&categoryId=${milk.id}`)) as any[]).map((x) => x.name); expect(await seen()).not.toContain('Biryani House'); expect((await buyer.get(`/public/services/${dish.slug}`)).status).toBe(404);
+    // Another owner reaches nothing of it.
+    expect((await rival.put(`/owner/items/${dish.id}`, { name: { en: 'Mine' }, price: 1, unit: 'plate' })).status).toBe(404); ok(await rival.put('/owner/stall', { ...eleven, name: 'Rival' })); expect((await rival.patch(`/owner/items/${dish.id}`, { price: 1 })).status).toBe(404); expect((await rival.del(`/owner/items/${dish.id}`)).status).toBe(404); expect(ok(await rival.get('/owner/items'))).toEqual([]);
+    // Sent back with a reason, changed, and accepted.
+    expect((await support.post(`/admin/stalls/${id}/review`, { accept: true })).status).toBe(403); expect((await root.post(`/admin/stalls/${id}/review`, { accept: false })).status).toBe(422);
+    ok(await root.post(`/admin/stalls/${id}/review`, { accept: false, reason: 'Add a photo' })); expect(ok(await boss.get('/owner/me')).stall).toMatchObject({ state: 'rejected', stateReason: 'Add a photo' }); expect(ok(await boss.put('/owner/stall', eleven)).stall.state).toBe('pending');
+    ok(await root.post(`/admin/stalls/${id}/review`, { accept: true, commissionPercent: 20 })); expect(await seen()).toContain('Biryani House'); expect((await buyer.get(`/public/services/${dish.slug}`)).status).toBe(200);
+    expect(ok(await boss.patch(`/owner/items/${dish.id}`, { price: 250 })).price).toBe(250); const tea = ok(await boss.post('/owner/items', { name: { en: 'Tea' }, price: 20, unit: 'cup' }), 201); expect((await buyer.get(`/public/services/${tea.slug}`)).status).toBe(200); ok(await boss.del(`/owner/items/${tea.id}`), 204);
+    // An order rings at the stall only.
+    ok(await seller.patch('/provider/me', { locationId: town.id })); const order = async () => ok(await buyer.post('/customer/bookings', { items: [{ serviceId: dish.id, quantity: 2 }], locationId: town.id, address: '1 Milk street' }), 201), offers = async () => (ok(await seller.get('/provider/offers')) as any[]).filter((o) => o.stallName === 'Biryani House');
+    const a = await order(); pushed.length = 0; await ringJobs(); expect(await offers()).toEqual([]);
+    const rang = ok(await boss.get('/owner/offers')); expect(rang).toMatchObject([{ id: a.id, stallAnswer: 'waiting', price: 500, ringing: true }]); expect(JSON.stringify(rang)).not.toContain('1 Milk street'); expect(ok(await rival.get('/owner/offers'))).toEqual([]);
+    expect((await root.post(`/admin/bookings/${a.id}/assign`, { providerId: sellerId, override: true })).status).toBe(409); expect((await rival.post(`/owner/orders/${a.id}/accept`)).status).toBe(404); expect((await http().post(`/api/v1/owner/ringing/${a.id}/answer`).send({ key: 'x'.repeat(43), accept: true })).status).toBe(404);
+    // Yes, from the lock screen. Now the delivery person rings.
+    const say = (key: string, accept: boolean, order: string) => http().post(`/api/v1/owner/ringing/${order}/answer`).send({ key, accept }); expect((await http().post(`/api/v1/owner/ringing/${a.id}`).send({ key: rang[0].key })).body.data.ringing).toBe(true);
+    expect((await say(rang[0].key, true, a.id)).status).toBe(200); expect((await boss.post(`/owner/orders/${a.id}/accept`)).status).toBe(200); expect(ok(await boss.get('/owner/offers'))).toEqual([]);
+    await ringJobs(); expect(await offers()).toHaveLength(1); ok(await boss.post(`/owner/orders/${a.id}/ready`), 204);
+    expect(ok(await seller.post(`/provider/offers/${(await offers())[0].id}/accept`, {}))).toBeTruthy(); expect((ok(await boss.get('/owner/notifications')) as any[])[0].title).toContain('is coming to collect'); expect(ok(await boss.get(`/owner/orders/${a.id}`)).rider.phone).toBeTruthy();
+    ok(await root.post(`/admin/bookings/${a.id}/status`, { status: 'in_progress' })); await seller.post(`/provider/bookings/${a.id}/cash`, { amount: ok(await root.get(`/admin/bookings/${a.id}`)).total }); ok(await root.post(`/admin/bookings/${a.id}/status`, { status: 'completed' }));
+    expect(ok(await boss.get('/owner/money'))).toMatchObject({ earned: 400, owed: 400, todayOrders: 1, todaySales: 500 }); expect(ok(await boss.get('/owner/orders?which=done'))).toHaveLength(1);
+    // No: the customer pays nothing. No answer: the office hears it and answers for them.
+    const b = await order(); ok(await boss.post(`/owner/orders/${b.id}/decline`, { reason: 'No rice left' })); expect(ok(await buyer.get(`/customer/bookings/${b.id}`))).toMatchObject({ status: 'cancelled', cancellationFee: 0, cancelReason: 'Biryani House: No rice left' });
+    const c = await order(); await pool.query("UPDATE bookings SET created_at = now() - interval '4 minutes' WHERE id = $1", [c.id]); await ringJobs(); expect(await offers()).toEqual([]); expect(JSON.stringify(ok(await root.get('/admin/notifications')))).toContain(`Biryani House has not answered ${c.code}`);
+    expect((await boss.post('/owner/me/delete', { password: PASSWORD })).status).toBe(409); ok(await root.post(`/admin/bookings/${c.id}/stall-answer`, { accept: true })); await ringJobs(); expect(await offers()).toHaveLength(1); ok(await buyer.post(`/customer/bookings/${c.id}/cancel`, { reason: 'Test' }), 204); expect((ok(await boss.get('/owner/notifications')) as any[]).map((n) => n.title)).toContain(`Order ${c.code} was cancelled`);
+    ok(await root.post(`/admin/stalls/${id}/payments`, { amount: 400 }), 201); ok(await boss.post('/owner/me/delete', { password: PASSWORD }), 204); expect(ok(await root.get(`/admin/stalls/${id}`))).toMatchObject({ owner: null, isOpen: false, name: 'Biryani House' });
+    // The office adds one for somebody who finds it hard, and sends them the link.
+    const made = ok(await root.post('/admin/stalls', { ...eleven, name: 'Amma Tiffins', ownerEmail: 'amma@test.example' }), 201); expect(made).toMatchObject({ state: 'live', owner: { email: 'amma@test.example', signedIn: false } }); expect((await root.post('/admin/stalls', { ...eleven, name: 'Second', ownerEmail: 'amma@test.example' })).status).toBe(409);
+    await pool.query('DELETE FROM job_offers'); await pool.query('UPDATE bookings SET rings = false WHERE provider_id IS NULL');
   });
   it('hides everything in a group that is switched off, and tells its providers', async () => {
     const news = async () => (ok(await seller.get('/provider/notifications')) as any[]).map((n) => n.title), listed = async () => ok(await buyer.get('/public/services?pageSize=100')).some((s: any) => s.id === cow.id);

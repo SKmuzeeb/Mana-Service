@@ -5,6 +5,8 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { BookingHistory } from '@/components/booking-list';
 import { FormField } from '@/components/form-field';
 import { Thumb } from '@/components/icons';
+import { GivePassword } from '@/components/give-password';
+import { InviteNote } from '@/components/invite-note';
 import { ImageField } from '@/components/pickers';
 import { Questions } from '@/components/questions';
 import { DAYS } from '@/components/schedule';
@@ -30,15 +32,25 @@ export default function StallDetail() {
   return <>
     <Link to="/stalls" className="mb-4 inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink"><ArrowLeft className="size-4" />{t('All stalls')}</Link>
     <header className="mb-6 flex flex-wrap items-start gap-5">{x.photoUrl ? <img src={x.photoUrl} alt="" className="size-20 rounded-panel object-cover" /> : <span className="grid size-20 place-items-center rounded-panel bg-brand-soft text-brand"><Store className="size-8" strokeWidth={1.5} /></span>}
-      <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-3"><h1 className="text-[22px] font-semibold leading-tight">{x.name}</h1><Badge tone={x.isOpen ? 'green' : 'gray'}>{t(x.isOpen ? 'Taking orders' : 'Closed for now')}</Badge></div>
+      <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-3"><h1 className="text-[22px] font-semibold leading-tight">{x.name}</h1>{x.state === 'live' && <Badge tone={x.isOpen ? 'green' : 'gray'}>{t(x.isOpen ? 'Taking orders' : 'Closed for now')}</Badge>}{x.type === 'restaurant' && <Badge tone="blue">{t('Restaurant')}</Badge>}{x.owner?.signedIn && <Badge>{t('Runs it in StallResto')}</Badge>}</div>
         <p className="mt-1 text-sm text-muted">{x.categoryName} · {clock(x.opensAt)} – {clock(x.closesAt)}{x.daysOff.length > 0 && ` · ${t('Closed on {days}', { days: x.daysOff.map((d) => t(DAYS[d]!)).join(', ') })}`}</p>
         <div className="mt-1.5 flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted">{x.phone && <a href={`tel:+91${x.phone}`} className="tnum flex items-center gap-1.5 hover:text-ink"><Phone className="size-3.5" />{[x.ownerName, phoneText(x.phone)].filter(Boolean).join(' · ')}</a>}{(x.address || x.place) && <span className="flex items-center gap-1.5"><MapPin className="size-3.5" />{[x.address, x.place].filter(Boolean).join(', ')}</span>}</div></div>
-      <div className="flex flex-wrap items-center gap-2">{x.phone && <Button asChild variant="outline"><a href={`https://wa.me/91${x.phone}`} target="_blank" rel="noreferrer"><MessageCircle />{t('WhatsApp')}</a></Button>}{manage && <Button variant="outline" onClick={() => setEdit(true)}><Pencil />{t('Edit')}</Button>}{manage && <Button variant={x.isOpen ? 'outline' : 'primary'} loading={open.isPending} onClick={() => open.mutate({ id: x.id, isOpen: !x.isOpen })}>{t(x.isOpen ? 'Close for now' : 'Open the stall')}</Button>}
+      <div className="flex flex-wrap items-center gap-2">{x.phone && <Button asChild variant="outline"><a href={`https://wa.me/91${x.phone}`} target="_blank" rel="noreferrer"><MessageCircle />{t('WhatsApp')}</a></Button>}{manage && <Button variant="outline" onClick={() => setEdit(true)}><Pencil />{t('Edit')}</Button>}{x.owner && can('providers.approve') && <GivePassword of="owners" id={x.owner.id} name={x.owner.name} />}{manage && x.state === 'live' && <Button variant={x.isOpen ? 'outline' : 'primary'} loading={open.isPending} onClick={() => open.mutate({ id: x.id, isOpen: !x.isOpen })}>{t(x.isOpen ? 'Close for now' : 'Open the stall')}</Button>}
         {can('services.delete') && <Menu trigger={<Button variant="ghost" size="icon" aria-label={t('Actions')}><EllipsisVertical /></Button>} items={[{ label: t('Remove stall'), icon: <Trash2 />, danger: true, onSelect: () => confirm({ title: t('Remove “{name}”?', { name: x.name }), body: t('Its items go too. Old orders keep their records. This cannot be undone.'), confirm: t('Remove'), danger: true, run: () => del.mutateAsync() }) }]} />}</div></header>
+    {x.state !== 'live' && <Review x={x} manage={manage} />}
+    <InviteNote of="stalls" id={x.id} invite={x.invite ?? null} manage={manage} who={x.owner?.name} />
     <Tabs className="mb-5" value={tab} onChange={setTab} items={[{ value: 'items', label: t('Items'), count: x.itemCount }, ...(can('bookings.view') ? [{ value: 'orders', label: t('Orders'), count: x.openOrders || undefined }] : []), ...(money ? [{ value: 'money', label: t('Money') }] : [])]} />
     {tab === 'items' ? <Items stall={x} cats={cats ?? []} /> : tab === 'orders' ? <Panel className="overflow-hidden"><BookingHistory filter={`stallId=${x.id}`} /></Panel> : <Money stall={x} />}
     {edit && <StallForm stall={x} groups={groups} close={() => setEdit(false)} />}
   </>;
+}
+
+/** A shop that its owner sent in. Customers see it only after somebody here accepts it. */
+function Review({ x, manage }: { x: Stall; manage: boolean }) {
+  const t = useT(), [share, setShare] = useState<number | null>(x.commissionPercent), [back, setBack] = useState(false), [why, setWhy] = useState(''), send = useAction((b: { accept: boolean; commissionPercent?: number; reason?: string }) => api.post(`/admin/stalls/${x.id}/review`, b), { success: (_, b) => (b.accept ? 'Live. The owner has been told.' : 'Sent back. The owner has been told.'), onSuccess: () => setBack(false) });
+  return <section className="mb-5 rounded-panel border border-warn/30 bg-warn-soft p-5"><h2 className="text-base font-semibold">{t(x.state === 'pending' ? 'The owner sent this in. Is everything right?' : 'Sent back to the owner')}</h2><p className="mt-1 text-sm">{x.state === 'pending' ? t('Check the name, the address and the prices. Customers see it only after you accept it.') : x.stateReason}</p>
+    {manage && <div className="mt-4 flex flex-wrap items-end gap-3"><label className="w-36 text-sm"><span className="mb-1.5 block">{t('Homiwell keeps')}</span><NumberInput value={share} onChange={setShare} suffix="%" /></label><Button loading={send.isPending && send.variables?.accept} disabled={share == null} onClick={() => send.mutate({ accept: true, commissionPercent: share! })}>{t('Accept and go live')}</Button>{x.state === 'pending' && <Button variant="outline" onClick={() => setBack(true)}>{t('Send back')}</Button>}</div>}
+    {back && <Dialog open onClose={() => setBack(false)} title={t('What should they change?')} description={t('The owner reads this in the app and can send it again.')} footer={<><Button variant="outline" onClick={() => setBack(false)}>{t('Cancel')}</Button><Button disabled={!why.trim()} loading={send.isPending} onClick={() => send.mutate({ accept: false, reason: why.trim() })}>{t('Send back')}</Button></>}><Textarea autoFocus rows={3} maxLength={300} value={why} onChange={(e) => setWhy(e.target.value)} aria-label={t('What should they change?')} /></Dialog>}</section>;
 }
 
 function Items({ stall: x, cats }: { stall: Stall; cats: Category[] }) {

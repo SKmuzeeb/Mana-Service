@@ -21,6 +21,7 @@ import './modules/categories.ts';
 import './modules/services.ts';
 import './modules/locations.ts';
 import './modules/stalls.ts';
+import './modules/owner.ts';
 import './modules/delivery.ts';
 import './modules/providers.ts';
 import './modules/customers.ts';

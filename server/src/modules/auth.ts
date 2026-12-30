@@ -24,7 +24,7 @@ const signUps = rateLimit({ windowMs: 60 * 60_000, limit: 40, standardHeaders: '
 const codes = rateLimit({ windowMs: 60 * 60_000, limit: 40, standardHeaders: 'draft-8', legacyHeaders: false, skip: () => config.isTest, message: { error: { code: 'rate_limited', message: 'Too many codes were asked for from this network. Please try again later.' } } });
 const decoy = await hashPassword(randomUUID());
 
-async function signIn(type: 'admin' | 'customer' | 'provider', where: 'lower(email)' | 'phone', value: string, pass: string) {
+async function signIn(type: 'admin' | 'customer' | 'provider' | 'owner', where: 'lower(email)' | 'phone', value: string, pass: string) {
   const u = await one(`SELECT * FROM users WHERE user_type = $1 AND ${where} = $2`, [type, value]);
   const ok = await verifyPassword(u?.password_hash ?? decoy, pass); // same work whether or not the account exists
   if (u?.locked_until && u.locked_until > new Date()) throw new AppError(429, 'locked', 'Too many failed attempts. Try again in 15 minutes.');
@@ -53,15 +53,15 @@ const login = z.object({ login: z.string().trim().max(254).optional(), phone: z.
   if (!value) { ctx.addIssue({ code: 'custom', path: [b.login === undefined ? 'phone' : 'login'], message: byEmail ? 'Enter a valid email address' : b.login === undefined ? 'Enter a 10-digit Indian mobile number' : NOT_WHO }); return z.NEVER; }
   return { where: byEmail ? 'lower(email)' as const : 'phone' as const, value, password: b.password };
 });
-route('post', '/auth/mobile/login', { tag: 'Auth', summary: 'Customer or provider sign-in with an email address or phone number (mobile apps)', use: [strict], body: z.object({ type: z.enum(['customer', 'provider']) }).loose().pipe(z.intersection(z.object({ type: z.enum(['customer', 'provider']) }), login)) },
+route('post', '/auth/mobile/login', { tag: 'Auth', summary: 'Customer or provider sign-in with an email address or phone number (mobile apps)', use: [strict], body: z.object({ type: z.enum(['customer', 'provider', 'owner']) }).loose().pipe(z.intersection(z.object({ type: z.enum(['customer', 'provider', 'owner']) }), login)) },
   async ({ body, req, res }) => startSession(await signIn(body.type, body.where, body.value, body.password), req, res));
 
 /** `login` is what they typed. Older apps send `phone`. */
 const whom = { login: z.string().trim().max(254).optional(), phone: z.string().trim().max(20).optional() };
 const known = <B extends { login?: string; phone?: string }>(b: B, ctx: z.RefinementCtx) => { const { value } = who(b.login ?? b.phone ?? ''); if (!value) { ctx.addIssue({ code: 'custom', path: [b.login === undefined ? 'phone' : 'login'], message: NOT_WHO }); return z.NEVER; } return { ...b, who: value }; };
 const code = z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code');
-const appUser = z.enum(['customer', 'provider']);
-route('post', '/auth/code', { tag: 'Auth', summary: 'Email a 6-digit code to the account with this email address or phone number, to reset its password', use: [codes], body: z.object({ type: appUser.default('customer'), ...whom }).transform(known) },
+const appUser = z.enum(['customer', 'provider']), anyone = z.enum(['customer', 'provider', 'owner']);
+route('post', '/auth/code', { tag: 'Auth', summary: 'Email a 6-digit code to the account with this email address or phone number, to reset its password', use: [codes], body: z.object({ type: anyone.default('customer'), ...whom }).transform(known) },
   async ({ body, res }) => {
     res.locals.ok = true;
     const r = await sendCode(body.type, body.who);
@@ -69,7 +69,7 @@ route('post', '/auth/code', { tag: 'Auth', summary: 'Email a 6-digit code to the
     if (!(await accountOf(body.type, body.who))) void inviteKnown(body.type, body.who.includes('@') ? { email: body.who } : { phone: body.who }).catch(() => {});
     return r;
   });
-route('post', '/auth/password/reset', { tag: 'Auth', summary: 'Set a new password with a code. Signs out every device.', use: [strict], body: z.object({ type: appUser.default('customer'), ...whom, code, newPassword: password }).transform(known) }, async ({ body }) => {
+route('post', '/auth/password/reset', { tag: 'Auth', summary: 'Set a new password with a code. Signs out every device.', use: [strict], body: z.object({ type: anyone.default('customer'), ...whom, code, newPassword: password }).transform(known) }, async ({ body }) => {
   const id = await checkCode(body.type, body.who, body.code), account = await accountOf(body.type, body.who);
   const passwordHash = await hashPassword(body.newPassword);
   await tx(async (db) => {
@@ -81,17 +81,17 @@ route('post', '/auth/password/reset', { tag: 'Auth', summary: 'Set a new passwor
 });
 
 /* ---------- an invitation from the office ---------- */
-const token = z.string().trim().max(100), guest = z.object({ type: appUser });
+const token = z.string().trim().max(100), guest = z.object({ type: anyone });
 route('get', '/public/invites/:token', { tag: 'Auth', summary: 'Whose invitation this is, and whether it still works', use: [strict], query: guest }, async ({ params, query, res }) => { res.locals.ok = true; return openInvite(query.type, params.token!); });
-route('post', '/auth/invite', { tag: 'Auth', summary: 'Accept an invitation by choosing a password. They then sign in with it.', use: [strict], body: z.object({ type: appUser, token, password, language: z.enum(['en', 'te', 'hi']).default('en') }) }, async ({ body, res }) => { res.locals.ok = true; return acceptInvite(body.type, body.token, body.password, body.language); });
-route('post', '/auth/invite/again', { tag: 'Auth', summary: 'Email a new link in place of one that ran out', use: [codes], body: z.object({ type: appUser, token }) }, async ({ body, res }) => { res.locals.ok = true; await renewInvite(body.type, body.token); });
+route('post', '/auth/invite', { tag: 'Auth', summary: 'Accept an invitation by choosing a password. They then sign in with it.', use: [strict], body: z.object({ type: anyone, token, password, language: z.enum(['en', 'te', 'hi']).default('en') }) }, async ({ body, res }) => { res.locals.ok = true; return acceptInvite(body.type, body.token, body.password, body.language); });
+route('post', '/auth/invite/again', { tag: 'Auth', summary: 'Email a new link in place of one that ran out', use: [codes], body: z.object({ type: anyone, token }) }, async ({ body, res }) => { res.locals.ok = true; await renewInvite(body.type, body.token); });
 
 const OFFICE_HAS_IT = 'Our office already has this number. Please call us and we will give you a password.', INVITED = 'Our office already added you. We have emailed you a link to choose your password.';
 /** The number is only typed, so it never opens a profile that staff created. */
-async function freeNumber(type: 'customer' | 'provider', number: string) {
+async function freeNumber(type: 'customer' | 'provider' | 'owner', number: string) {
   if (await one('SELECT 1 FROM users WHERE user_type = $1 AND phone = $2', [type, number])) throw invalid('phone', 'An account with this phone number already exists');
   // A customer may still sign up when the office knows their number: they get their own profile, and the office's stays closed. A provider's number belongs to one profile.
-  if (type === 'provider' && (await phoneTaken(type, number, pool))) throw invalid('phone', (await inviteKnown(type, { phone: number })) ? INVITED : OFFICE_HAS_IT);
+  if (type !== 'customer' && (await phoneTaken(type, number, pool))) throw invalid('phone', (await inviteKnown(type, { phone: number })) ? INVITED : OFFICE_HAS_IT);
 }
 const EMAIL_USED = 'An account with this email already exists';
 const optPhone = z.union([z.literal('').transform(() => null), phone]).nullish();
@@ -123,6 +123,17 @@ const registerProvider = (site?: Site) => async ({ body, req, res }: { body: z.i
   });
 };
 route('post', '/auth/register/provider', { tag: 'Auth', summary: 'Apply as a service provider (mobile app)', use: [strict, signUps], body: application }, registerProvider());
+
+route('post', '/auth/register/owner', { tag: 'Auth', summary: 'Create an account for the owner of a stall or restaurant (StallResto app)', use: [strict, signUps], body: person }, async ({ body, req, res }) => {
+  await freeNumber('owner', body.phone);
+  if (await inviteKnown('owner', { email: body.email })) throw invalid('email', INVITED);
+  return tx(async (db) => {
+    if (await emailTaken('owner', body.email, db)) throw invalid('email', EMAIL_USED);
+    const u = await insert('users', { userType: 'owner', fullName: body.fullName, phone: body.phone, email: body.email, passwordHash: await hashPassword(body.password), language: body.language }, db);
+    await insert('owners', { userId: u.id, fullName: body.fullName, phone: body.phone, email: body.email }, db);
+    return startSession(u, req, res, db);
+  });
+});
 
 /* The websites: the same accounts, with the refresh token in an httpOnly cookie instead of the body. */
 route('post', '/auth/site/register', { tag: 'Auth', summary: 'Create a customer account (website)', use: [strict, signUps], body: person }, registerCustomer('customer'));
@@ -204,12 +215,12 @@ route('post', '/auth/mobile/google/join', { tag: 'Auth', summary: 'Create an acc
 // No 0/O or 1/l/I, because the office reads it out over the phone.
 const LETTERS = 'abcdefghjkmnpqrstuvwxyz', DIGITS = '23456789';
 const pick = (from: string, n: number) => Array.from({ length: n }, () => from[randomInt(from.length)]).join('');
-for (const [type, table, perm] of [['customer', 'customers', 'customers.manage'], ['provider', 'providers', 'providers.approve']] as const) {
-  route('post', `/admin/${table}/:id/password`, { tag: type === 'customer' ? 'Customers' : 'Providers', summary: `Give a ${type} a new password for signing in with their email address or phone number. It is shown once. Signs out their devices.`, auth: 'admin', perm, use: [strict] }, async ({ params, user, req, res }) => {
+for (const [type, table, perm] of [['customer', 'customers', 'customers.manage'], ['provider', 'providers', 'providers.approve'], ['owner', 'owners', 'services.publish']] as const) {
+  route('post', `/admin/${table}/:id/password`, { tag: type === 'customer' ? 'Customers' : type === 'owner' ? 'Stalls' : 'Providers', summary: `Give a ${type} a new password for signing in with their email address or phone number. It is shown once. Signs out their devices.`, auth: 'admin', perm, use: [strict] }, async ({ params, user, req, res }) => {
     const plain = `${pick(LETTERS, 4)}-${pick(DIGITS, 4)}-${pick(LETTERS, 4)}`, passwordHash = await hashPassword(plain);
     return tx(async (db) => {
       const p = await one(`SELECT id, user_id, full_name, phone, email FROM ${table} WHERE id = $1 FOR UPDATE`, [params.id], db);
-      if (!p) throw notFound(type === 'customer' ? 'Customer' : 'Provider');
+      if (!p) throw notFound(type === 'customer' ? 'Customer' : type === 'owner' ? 'Owner' : 'Provider');
       let u = p.user_id && await one('SELECT id, phone, email FROM users WHERE id = $1', [p.user_id], db);
       if (u) {
         await update('users', p.user_id, { passwordHash, failedAttempts: 0, lockedUntil: null }, db);
@@ -233,7 +244,7 @@ route('patch', '/admin/me', { tag: 'Account', summary: 'Update own profile', aut
   await update('users', user.id, body);
   return me((await loadUser(user.id, user.sessionId))!);
 });
-for (const type of ['admin', 'customer', 'provider'] as const) route('post', `/${type}/me/password`, { tag: type === 'admin' ? 'Account' : type === 'customer' ? 'Customer app' : 'Provider app', summary: 'Change own password', auth: type, use: [strict], body: z.object({ currentPassword: z.string().max(128).default(''), newPassword: password }) }, async ({ body, user, req }) => {
+for (const type of ['admin', 'customer', 'provider', 'owner'] as const) route('post', `/${type}/me/password`, { tag: { admin: 'Account', customer: 'Customer app', provider: 'Provider app', owner: 'StallResto' }[type], summary: 'Change own password', auth: type, use: [strict], body: z.object({ currentPassword: z.string().max(128).default(''), newPassword: password }) }, async ({ body, user, req }) => {
   const u = await one('SELECT password_hash FROM users WHERE id = $1', [user.id]);
   // Someone who joined with Google has no password yet, and may set a first one.
   if (u!.password_hash && !(await verifyPassword(u!.password_hash, body.currentPassword))) throw invalid('currentPassword', 'That is not your current password');
@@ -249,10 +260,10 @@ route('delete', '/admin/me/sessions/:id', { tag: 'Account', summary: 'Sign out a
 
 /* ---------- uploads ---------- */
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 4 * 1024 * 1024, files: 1 } }).single('file');
-route('post', '/admin/uploads', { tag: 'Uploads', summary: 'Upload an image (multipart field `file`: JPEG, PNG or WebP up to 4 MB, best no larger than 1280 pixels)', auth: 'admin' }, async ({ req, res, user }) => {
+for (const type of ['admin', 'owner'] as const) route('post', `/${type}/uploads`, { tag: 'Uploads', summary: 'Upload an image (multipart field `file`: JPEG, PNG or WebP up to 4 MB, best no larger than 1280 pixels)', auth: type }, async ({ req, res, user }) => {
   // Parsed only after authentication, so anonymous callers cannot make the server buffer files.
   await new Promise<void>((ok, fail) => upload(req, res, (e: unknown) => (e ? fail(e) : ok())));
-  if (![...user.permissions].some((p) => p.endsWith('.manage'))) throw forbidden();
+  if (type === 'admin' && ![...user.permissions].some((p) => p.endsWith('.manage'))) throw forbidden();
   if (!req.file) throw badRequest('Choose an image to upload');
   let photo: ReturnType<typeof cleanPhoto>;
   try { photo = cleanPhoto(req.file.buffer); } catch {

@@ -1,7 +1,7 @@
-import { isProvider, origin, phone } from './phone';
+import { isOwner, isProvider, origin, phone } from './phone';
 
 const BASE = `${origin}/api/v1`, OFFLINE = 'Cannot reach the server. Check your connection and try again.';
-export const audience = isProvider ? 'provider' : 'customer';
+export const audience = isOwner ? 'owner' : isProvider ? 'provider' : 'customer';
 let token: string | null = null, refreshToken: string | null = null, lang = 'en', onSignedOut = () => {};
 export const setApiLang = (l: string) => { lang = l; };
 export const whenSignedOut = (fn: () => void) => { onSignedOut = fn; };
@@ -19,9 +19,9 @@ export class ApiError extends Error {
 export interface Paged<T> { data: T[]; meta: { page: number; pageSize: number; total: number } }
 
 async function ask(method: string, path: string, body?: unknown) {
-  const stop = new AbortController(), late = setTimeout(() => stop.abort(), 25_000);
+  const file = body instanceof FormData, stop = new AbortController(), late = setTimeout(() => stop.abort(), file ? 90_000 : 25_000);
   try {
-    return await fetch(BASE + path, { method, signal: stop.signal, body: body === undefined ? undefined : JSON.stringify(body), headers: { Accept: 'application/json', 'X-Language': lang, ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) } });
+    return await fetch(BASE + path, { method, signal: stop.signal, body: body === undefined ? undefined : file ? body : JSON.stringify(body), headers: { Accept: 'application/json', 'X-Language': lang, ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body === undefined || file ? {} : { 'Content-Type': 'application/json' }) } });
   } catch { throw new ApiError(0, OFFLINE); } finally { clearTimeout(late); }
 }
 let renewing: Promise<boolean> | null = null;
@@ -56,6 +56,8 @@ export const api = {
   del: async (p: string) => { await send('DELETE', p); },
   patch: async <T = any>(p: string, b?: unknown) => (await send('PATCH', p, b ?? {})).data as T,
 };
+/** Sends a photo of the phone and gives its address on our server. */
+export const upload = (uri: string) => { const f = new FormData(); f.append('file', { uri, name: 'photo.jpg', type: 'image/jpeg' } as unknown as Blob); return api.post<{ url: string }>(`/${audience}/uploads`, f); };
 export const qs = (o: Record<string, unknown>) => {
   const s = Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`).join('&');
   return s ? `?${s}` : '';

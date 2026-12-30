@@ -3,7 +3,7 @@ import { randomInt } from 'node:crypto';
 import type { z } from 'zod';
 import { insert, one, rows, update, type Db, type Row } from '../db.ts';
 import { AppError, conflict, invalid, notFound } from '../errors.ts';
-import { notifyProfile, notifyTeam, tellCustomer } from './activity.ts';
+import { notifyProfile, notifyTeam, tellCustomer, tellShop } from './activity.ts';
 import { issueBill } from './bills.ts';
 import { checkAnswers, checkQuantity, isDelivery, type answers } from './groups.ts';
 import { jobNameOf, nameOf } from './i18n.ts';
@@ -226,6 +226,7 @@ export async function createBooking(db: Db, n: NewBooking, actor: Actor) {
   const b = await insert('bookings', {
     customerId: c.id, stallId: first.s.stall_id ?? null, serviceId: first.serviceId, more: list.length - 1, source: actor.type === 'admin' ? 'admin' : 'app', instant, scheduledDate: date, startTime: time, endTime: endTime(time, s, n.hours), hours: n.hours ?? null, quantity: many ? null : first.quantity, unit: many || first.quantity == null ? null : first.s.pricing.unit, details: JSON.stringify(many ? [] : first.details), contactName: n.contactPhone ? n.contactName ?? null : null, contactPhone: n.contactPhone ?? null,
     locationId: n.locationId ?? null, address: n.address ?? '', latitude: n.latitude ?? null, longitude: n.longitude ?? null, customerNotes: n.customerNotes ?? '', price, discount: offer?.discount ?? 0, promotionId: offer?.promotionId ?? null, couponId: offer?.couponId ?? null, status, advance, advanceWaiting: advance > 0, rings: !advance, ...commissionOf(list),
+    stallAnswer: first.s.stall_id && (await one(`SELECT 1 FROM stalls x JOIN owners o ON o.id = x.owner_id AND o.user_id IS NOT NULL AND o.status = 'active' WHERE x.id = $1`, [first.s.stall_id], db)) ? 'waiting' : null, // the stall says yes before anyone is sent
   }, db);
   for (const [i, x] of list.entries()) if (x.quantity != null) await insert('booking_items', { bookingId: b.id, position: i + 1, serviceId: x.serviceId, quantity: x.quantity, unit: x.s.pricing.unit, price: many ? x.price : price, details: JSON.stringify(x.details) }, db);
   await history(db, b.id, actor, 'created', null, status, offer?.discount ? `${offer.name}: ₹${offer.discount} off` : '');
@@ -259,6 +260,7 @@ export async function setBookingStatus(db: Db, id: string, to: BookingStatus, ac
   }
 }
 
+/** News for the owner of a stall. */
 /** Someone who delivers is free: orders that wait ring at once. */
 const nextOrder = (db: Db) => db.query(`UPDATE bookings SET ring_next_at = now() WHERE provider_id IS NULL AND rings AND stall_id IS NOT NULL AND status IN ('requested','pending_confirmation','confirmed') AND ring_next_at > now()`);
 /** The job is free again. Other providers are called, but not the one who just had it. */
@@ -285,6 +287,7 @@ async function cancelBooking(db: Db, b: Row, actor: Actor, reason: string) {
   await update('bookings', b.id, { status: 'cancelled', cancelReason: reason, cancelledBy: actor.type === 'system' ? 'admin' : actor.type, cancellationFee: fee, advanceWaiting: false, startCode: null, finishCode: null }, db);
   await history(db, b.id, actor, 'status_changed', b.status, 'cancelled', reason + (fee ? ` (late cancellation fee ₹${fee})` : ''));
   await askRefund(db, b, fee);
+  if (b.stall_answer === 'accepted' || b.stall_answer === 'waiting') { const now = await one('SELECT stall_answer FROM bookings WHERE id = $1', [b.id], db); if (now?.stall_answer !== 'declined') await tellShop(b.stall_id, 'cancelled', {}, db, b); }
   if (b.salaried) await nextOrder(db);
   const n = { type: 'booking', title: `${isDelivery(b) ? 'Order' : 'Booking'} ${b.code} was cancelled`, body: reason, link: b.id };
   if (actor.type !== 'customer') await notifyProfile('customers', b.customer_id, n, db);
@@ -325,6 +328,7 @@ const TOO_FAR = 'Too far away', DELIVERS_NOW = 'Out with another order now', BOO
 export async function assignProvider(db: Db, id: string, providerId: string, actor: Actor, override: boolean) {
   const b = await lock(db, id);
   if (!['requested', 'pending_confirmation', 'confirmed', 'provider_assigned'].includes(b.status)) throw conflict(`A provider cannot be assigned while the booking is ${label(b.status)}`);
+  if (b.stall_answer === 'waiting') throw conflict('The stall has not accepted this order yet. Accept it for them first.');
   if (b.provider_id === providerId) throw conflict('This provider is already assigned');
   await db.query('SELECT 1 FROM providers WHERE id = $1 FOR UPDATE', [providerId]); // two staff cannot double-book one provider
   const [p] = await candidates(db, b, providerId);
@@ -340,6 +344,7 @@ export async function assignProvider(db: Db, id: string, providerId: string, act
   if (actor.type !== 'provider') await notifyProfile('providers', providerId, { type: 'booking', title: `New ${isDelivery(b) ? 'delivery' : 'job'}: ${b.code}`, body: b.instant ? 'Please bring it now.' : `${b.scheduled_date} at ${b.start_time}`, link: id }, db);
   await notifyProfile('providers', b.provider_id, { type: 'booking', title: `You are no longer assigned to ${b.code}`, link: id }, db);
   await tellCustomer(b, 'accepted', { name: p.full_name }, db);
+  if (b.stall_answer) await tellShop(b.stall_id, 'rider', { name: p.full_name }, db, b);
   if (actor.type === 'provider') await giveStartCode(db, b, p.full_name); else await update('bookings', id, { startCode: null }, db);
 }
 

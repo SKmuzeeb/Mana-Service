@@ -11,11 +11,11 @@ import { emailTaken, phoneTaken } from './codes.ts';
 import { hashPassword } from './crypto.ts';
 import { button, contactOf, esc, layout, mailReady, sendMail, sent } from './mail.ts';
 
-type Type = 'customer' | 'provider';
+type Type = 'customer' | 'provider' | 'owner';
 const DAYS = 7, TRIES = 5;
 const sign = (id: string) => createHmac('sha256', config.JWT_SECRET).update(`invite:${id}`).digest('hex').slice(0, 40);
 const tokenOf = (id: string) => id.replaceAll('-', '') + sign(id);
-const linkOf = async (type: Type, id: string) => `${(await siteUrls())[type]}/invite/${tokenOf(id)}?next=/app`;
+const linkOf = async (type: Type, id: string) => `${(await siteUrls())[type === 'owner' ? 'stall' : type]}/invite/${tokenOf(id)}${type === 'owner' ? '' : '?next=/app'}`;
 /** Outside production nothing is emailed, so Admin shows the link instead. */
 const testing = () => config.RESET_CODES === 'console' && !config.isTest;
 
@@ -28,7 +28,7 @@ export async function invite(type: Type, p: Row, by: AuthUser | null, db: Db = p
 export async function inviteAgain(type: Type, id: string, by: AuthUser) {
   await tx(async (db) => {
     const p = await one(`SELECT id, user_id, email, full_name FROM ${type}s WHERE id = $1 FOR UPDATE`, [id], db);
-    if (!p) throw notFound(type === 'customer' ? 'Customer' : 'Provider');
+    if (!p) throw notFound(type === 'customer' ? 'Customer' : type === 'owner' ? 'Owner' : 'Provider');
     if (p.user_id) throw conflict('This person can already sign in. If they forgot their password, they can choose a new one on the sign-in page.');
     if (!p.email) throw invalid('email', 'Add an email address to this profile first');
     if (await emailTaken(type, p.email, db)) throw conflict('Somebody else already signs in with this email. Change it on this profile first.');
@@ -51,7 +51,7 @@ export async function inviteKnown(type: Type, by: { email?: string; phone?: stri
 /** No two profiles share an email, because it signs a person in. */
 export async function freeEmail(type: Type, email: string, db: Db, self: { id?: string; user_id?: string | null } = {}) {
   if ((await emailTaken(type, email, db, self.user_id ?? null)) || (await one(`SELECT 1 FROM ${type}s WHERE lower(email) = lower($1) AND id IS DISTINCT FROM $2::uuid`, [email, self.id ?? null], db)))
-    throw conflict(type === 'customer' ? 'A customer with this email already exists' : 'A provider with this email already exists', { email: type === 'customer' ? 'A customer with this email already exists' : 'A provider with this email already exists' });
+    throw conflict(type === 'customer' ? 'A customer with this email already exists' : type === 'owner' ? 'An owner with this email already exists' : 'A provider with this email already exists', { email: type === 'customer' ? 'A customer with this email already exists' : type === 'owner' ? 'An owner with this email already exists' : 'A provider with this email already exists' });
 }
 /** What Admin shows on a profile without a sign-in. Null when they can sign in already. */
 export async function inviteState(type: Type, p: Row) {
@@ -99,6 +99,8 @@ export async function acceptInvite(type: Type, token: string, password: string, 
 }
 
 const SAY = {
+  owner: { subject: 'Your StallResto account is ready', title: 'Welcome to StallResto', text: 'Our office has made an account for your stall or restaurant. Choose a password, then sign in to the StallResto app to change your menu and prices and to accept orders.', points: ['New orders ring on your phone', 'Change your menu and prices yourself', 'See what you sold and what we owe you'],
+    te: 'మా ఆఫీస్ మీ షాప్ కోసం అకౌంట్ తయారు చేసింది. పై బటన్ నొక్కి పాస్‌వర్డ్ పెట్టుకోండి.', hi: 'हमारे ऑफ़िस ने आपकी दुकान का अकाउंट बना दिया है। ऊपर का बटन दबाकर अपना पासवर्ड चुनें।' },
   provider: { subject: 'You are invited to work with Homiwell', title: 'Welcome to the team', text: 'Our office has made your Homiwell provider account. Choose a password, then sign in to get jobs near you, see your earnings and withdraw your money.', points: ['Jobs near you ring on your phone', 'See what you earn on every job', 'Our office is there when you need help'],
     te: 'మా ఆఫీస్ మీ కోసం హోమీవెల్ అకౌంట్ తయారు చేసింది. పై బటన్ నొక్కి పాస్‌వర్డ్ పెట్టుకోండి.', hi: 'हमारे ऑफ़िस ने आपका होमीवेल अकाउंट बना दिया है। ऊपर का बटन दबाकर अपना पासवर्ड चुनें।' },
   customer: { subject: 'Your Homiwell account is ready', title: 'Welcome to Homiwell', text: 'Our office has made an account for you. Choose a password, then sign in to book home services, follow your bookings and see your bills.', points: ['Book trusted people for work at home', 'See who is coming, and when', 'Pay safely and keep every bill'],

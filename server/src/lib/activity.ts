@@ -21,12 +21,13 @@ export function notifyTeam(permission: string, n: { type: string; title: string;
     AND u.is_active AND u.id IS DISTINCT FROM $6::uuid`, [permission, n.type, n.title, n.body ?? '', n.link ?? null, except ?? null]);
 }
 /** Notifies the app user behind a customer or provider, if they have an account. Their phone shows it too. */
-export function notifyProfile(table: 'customers' | 'providers', id: string | null, n: { type: string; title: string; body?: string; link?: string }, db: Db = pool) {
+export function notifyProfile(table: 'customers' | 'providers' | 'owners', id: string | null, n: { type: string; title: string; body?: string; link?: string }, db: Db = pool) {
   return id ? db.query(`INSERT INTO notifications (user_id, type, title, body, link, push_due) SELECT user_id, $2, $3, $4, $5, true FROM ${table} WHERE id = $1 AND user_id IS NOT NULL`,
     [id, n.type, n.title, n.body ?? '', n.link ?? null]) : undefined;
 }
 
 const NEWS = {
+  shopyes: { en: ['{shop} accepted your order', '{code} is being packed. We are calling a delivery person now.'], te: ['{shop} మీ ఆర్డర్ తీసుకున్నారు', '{code} ప్యాక్ చేస్తున్నారు. డెలివరీ వ్యక్తికి కాల్ చేస్తున్నాం.'], hi: ['{shop} ने आपका ऑर्डर ले लिया', '{code} पैक हो रहा है। हम डिलीवरी वाले को बुला रहे हैं।'] },
   accepted: {
     en: ['Hurray! Your booking is accepted', '{name} accepted your booking {code}. We are coming soon!'],
     te: ['సూపర్! మీ బుకింగ్ ఓకే అయింది', '{name} మీ బుకింగ్ {code} తీసుకున్నారు. త్వరలో వస్తున్నాం!'],
@@ -62,17 +63,26 @@ const DELIVERIES: Partial<Record<keyof typeof NEWS, Record<'en' | 'te' | 'hi', r
   done: { en: ['Your order is delivered', 'Thank you for choosing Homiwell. Tap to rate it.'], te: ['మీ ఆర్డర్ డెలివరీ అయింది', 'హోమీవెల్‌లో ఆర్డర్ చేసినందుకు థ్యాంక్స్. రేటింగ్ ఇవ్వడానికి నొక్కండి.'], hi: ['आपका ऑर्डर पहुंच गया', 'होमीवेल चुनने के लिए धन्यवाद। रेटिंग देने के लिए टैप करें।'] },
 };
 const JOBS = {
+  packed: { en: ['{code} is ready to collect', '{shop} has packed it.'], te: ['{code} రెడీగా ఉంది, తీసుకెళ్లండి', '{shop} ప్యాక్ చేశారు.'], hi: ['{code} तैयार है, ले जाएं', '{shop} ने पैक कर दिया है।'] },
   soon: { en: ['Your job is at {time}', '{code} starts soon. Tap "I am on the way" when you leave.'], te: ['మీ పని {time}కి ఉంది', '{code} త్వరలో మొదలవుతుంది. బయలుదేరినప్పుడు "బయలుదేరాను" నొక్కండి.'], hi: ['आपका काम {time} बजे है', '{code} जल्द शुरू होगा। निकलते समय "मैं निकल गया" दबाएं।'] },
   lateorder: { en: ['{code} is not delivered yet', 'The customer is waiting. Take it to them now, or call them if you are late.'], te: ['{code} ఇంకా డెలివరీ కాలేదు', 'కస్టమర్ వెయిట్ చేస్తున్నారు. ఇప్పుడే తీసుకెళ్లండి, లేట్ అయితే వాళ్లకి కాల్ చేయండి.'], hi: ['{code} अभी नहीं पहुंचा', 'ग्राहक इंतज़ार कर रहे हैं। अभी ले जाएं, देर हो तो उन्हें कॉल करें।'] },
   late: { en: ['You have not started {code}', 'It was planned for {time}. Start the job, or call the customer if you are late.'], te: ['{code} పని ఇంకా మొదలుపెట్టలేదు', 'ఇది {time}కి ఉంది. పని మొదలుపెట్టండి, లేట్ అయితే కస్టమర్‌కి కాల్ చేయండి.'], hi: ['आपने {code} शुरू नहीं किया', 'यह {time} बजे था। काम शुरू करें, या देर हो तो ग्राहक को कॉल करें।'] },
 } as const;
+/** For the owner of a stall or restaurant. */
+const SHOP = {
+  cancelled: { en: ['Order {code} was cancelled', 'Please do not prepare it.'], te: ['ఆర్డర్ {code} క్యాన్సిల్ అయింది', 'దీన్ని తయారు చేయకండి.'], hi: ['ऑर्डर {code} रद्द हो गया', 'कृपया इसे तैयार न करें।'] },
+  rider: { en: ['{name} is coming to collect {code}', 'Please keep it ready.'], te: ['{code} తీసుకోవడానికి {name} వస్తున్నారు', 'రెడీగా ఉంచండి.'], hi: ['{name} {code} लेने आ रहे हैं', 'कृपया तैयार रखें।'] },
+  live: { en: ['{shop} is open on Homiwell', 'Customers can order from you now. Keep this phone near you.'], te: ['{shop} హోమీవెల్‌లో మొదలైంది', 'కస్టమర్లు ఇప్పుడు ఆర్డర్ చేయవచ్చు. ఈ ఫోన్ దగ్గర ఉంచుకోండి.'], hi: ['{shop} होमीवेल पर चालू है', 'ग्राहक अब आपसे ऑर्डर कर सकते हैं। यह फोन पास रखें।'] },
+  change: { en: ['Please change something in {shop}', '{why}'], te: ['{shop} వివరాల్లో కొంచెం మార్చాలి', '{why}'], hi: ['{shop} की जानकारी में कुछ बदलें', '{why}'] },
+} as const;
+export const tellShop = async (stallId: string | null, what: keyof typeof SHOP, words: Record<string, string>, db: Db, b: Row = {}) => { const id = stallId && (await db.query('SELECT owner_id FROM stalls WHERE id = $1', [stallId])).rows[0]?.owner_id; if (id) await tell('owners', b, id, SHOP[what], words, db, b.id ? 'booking' : 'stall'); };
 /** The moments a customer waits for, in their own language. */
 export const tellCustomer = (b: Row, what: keyof typeof NEWS, words: Record<string, string>, db: Db = pool) => tell('customers', b, b.customer_id, (isDelivery(b) && DELIVERIES[what]) || NEWS[what], words, db);
 /** The same for the provider of a job. */
 export const tellProvider = (b: Row, what: keyof typeof JOBS, words: Record<string, string>, db: Db = pool) => tell('providers', b, b.provider_id, JOBS[what], words, db);
-async function tell(table: 'customers' | 'providers', b: Row, id: string | null, says: Record<'en' | 'te' | 'hi', readonly [string, string]>, words: Record<string, string>, db: Db) {
+async function tell(table: 'customers' | 'providers' | 'owners', b: Row, id: string | null, says: Record<'en' | 'te' | 'hi', readonly [string, string]>, words: Record<string, string>, db: Db, type = 'booking') {
   const u = (await db.query(`SELECT u.language FROM ${table} c JOIN users u ON u.id = c.user_id WHERE c.id = $1`, [id])).rows[0];
   if (!u) return;
   const [title, body] = (says[u.language as 'en'] ?? says.en).map((s) => s.replace(/\{(\w+)\}/g, (_, k) => ({ code: b.code, ...words })[k as 'code'] ?? '')) as [string, string];
-  await notifyProfile(table, id, { type: 'booking', title, body, link: b.id }, db);
+  await notifyProfile(table, id, { type, title, body, link: b.id }, db);
 }

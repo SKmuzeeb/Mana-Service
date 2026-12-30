@@ -5,7 +5,7 @@ apply plugin: "com.facebook.react"
 react {
     autolinkLibrariesWithApp()
     // `npm run apps` puts the app's own code in app/js before this build, see mobile/build-apps.ts.
-    debuggableVariants = ['customerRelease', 'providerRelease', 'customerDebug', 'providerDebug']
+    debuggableVariants = ['customerRelease', 'providerRelease', 'stallRelease', 'customerDebug', 'providerDebug', 'stallDebug']
 }
 
 // `npm run apps` passes the addresses and version. The defaults open the API on this computer from the emulator.
@@ -25,7 +25,7 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode given('buildNumber', '1').toInteger()
-        versionName "3.1.0"
+        versionName "3.2.0"
         // The connection to Firebase, from deploy/private. Without it the apps work, but cannot wake a locked phone.
         [FCM_PROJECT: 'fcmProject', FCM_API_KEY: 'fcmApiKey', FCM_SENDER: 'fcmSender'].each { k, v -> buildConfigField 'String', k, "\"${given(v, '')}\"" }
     }
@@ -49,12 +49,17 @@ android {
             flavor.buildConfigField 'String', 'FCM_APP_ID', "\"${given("fcmApp_${flavor.name}", '')}\""
             // Plain http is allowed only in a test build that opens a computer on the same Wi-Fi.
             flavor.buildConfigField 'boolean', 'TEST_BUILD', "${url.startsWith('http://')}"
-            flavor.manifestPlaceholders = [appLabel: stage ? "${flavor.name == 'provider' ? 'Homiwell Provider' : 'Homiwell'} ${stage.toUpperCase()}" : '@string/app_name', cleartext: "${url.startsWith('http://')}"]
+            flavor.manifestPlaceholders = [appLabel: stage ? "${[customer: 'Homiwell', provider: 'Homiwell Provider', stall: 'StallResto'][flavor.name]} ${stage.toUpperCase()}" : '@string/app_name', cleartext: "${url.startsWith('http://')}"]
         }
         customer { app(it, 'com.manaservices.app', given('customerUrl', 'http://10.0.2.2:5174')) }
         provider { app(it, 'com.manaservices.provider', given('providerUrl', 'http://10.0.2.2:5175')) }
+        stall { app(it, 'com.manaservices.stallresto', given('stallUrl', 'http://10.0.2.2:5174/stallresto')) }
     }
-    sourceSets { main { assets.srcDir 'js/assets'; res.srcDir 'js/res' } }
+    sourceSets {
+        main { assets.srcDir 'js/assets'; res.srcDir 'js/res' }
+        // These two ring.
+        [provider, stall].each { it.java.srcDir 'src/rings/java'; it.res.srcDir 'src/rings/res'; it.manifest.srcFile 'src/rings/AndroidManifest.xml' }
+    }
     signingConfigs {
         if (signingFile.exists()) mana {
             storeFile new File(signingDir, signing.storeFile)

@@ -56,7 +56,7 @@ export function JobPage() {
 /** The shop that packs the order: what to collect, and ways to reach it. */
 function Collect({ j }: { j: JobDetail }) {
   const t = useT(), s = j.stall!, where = [s.address, s.place].filter(Boolean).join(', ');
-  return <Card style={{ gap: 14 }}><H>{t('Collect from')}</H><View style={[row, { gap: 14 }]}><Photo src={s.photoUrl} icon={j.service.icon} style={{ width: 60, height: 60 }} /><View style={{ flex: 1 }}><T s="lead" w="semi">{s.name}</T>{!!where && <T s="small" color={C.soft}>{where}</T>}</View>{!!s.phone && <IconButton icon={Phone} bg={C.navy} color={C.white} label={`${t('Call')} ${s.name}`} onPress={() => void Linking.openURL(`tel:+91${s.phone}`)} />}</View>
+  return <Card style={{ gap: 14 }}><H>{t('Collect from')}</H><View style={[row, { gap: 14 }]}><Photo src={s.photoUrl} icon={j.service.icon} style={{ width: 60, height: 60 }} /><View style={{ flex: 1 }}><T s="lead" w="semi">{s.name}</T>{!!where && <T s="small" color={C.soft}>{where}</T>}{j.readyAt && <T s="small" w="semi" color="#17602A">{t('It is packed and ready')}</T>}</View>{!!s.phone && <IconButton icon={Phone} bg={C.navy} color={C.white} label={`${t('Call')} ${s.name}`} onPress={() => void Linking.openURL(`tel:+91${s.phone}`)} />}</View>
     {!!s.phone && !!j.items?.length && <Button small icon={Chat} onPress={() => void Linking.openURL(orderMessage(j))}>{t('Send the order on WhatsApp')}</Button>}{!!where && <Button small kind="line" icon={MapPin} onPress={() => void Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${s.name}, ${where}`)}`)}>{t('Open in Maps')}</Button>}</Card>;
 }
 /** The way to the exact spot, or to the address when the customer did not share one. */

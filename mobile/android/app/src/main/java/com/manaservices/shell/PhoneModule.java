@@ -10,6 +10,7 @@ import android.os.Build;
 import android.os.CancellationSignal;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.MediaStore;
 import android.provider.Settings;
 import androidx.browser.customtabs.CustomTabsIntent;
 import androidx.core.content.ContextCompat;
@@ -21,6 +22,7 @@ import androidx.credentials.GetCredentialResponse;
 import androidx.credentials.exceptions.GetCredentialCancellationException;
 import androidx.credentials.exceptions.GetCredentialException;
 import com.facebook.react.bridge.Arguments;
+import com.facebook.react.bridge.BaseActivityEventListener;
 import com.facebook.react.bridge.Promise;
 import com.facebook.react.bridge.ReactApplicationContext;
 import com.facebook.react.bridge.ReactContextBaseJavaModule;
@@ -49,6 +51,7 @@ import java.util.Map;
 /** What the screens may ask of the phone. */
 public class PhoneModule extends ReactContextBaseJavaModule {
     private static final String SECRET = "google-secret";
+    private static final int PICK = 4107;
     private static volatile PhoneModule live;
     private final ReactApplicationContext c;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -131,6 +134,22 @@ public class PhoneModule extends ReactContextBaseJavaModule {
     private boolean start(Intent i) {
         Activity a = getReactApplicationContext().getCurrentActivity();
         try { if (a != null) a.startActivity(i); else c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return true; } catch (ActivityNotFoundException | SecurityException e) { return false; }
+    }
+    /** One photo from the phone, made small enough to send. Null when they closed the list, "bad" when it cannot be read. */
+    @ReactMethod public void pickPhoto(Promise done) {
+        Activity a = getReactApplicationContext().getCurrentActivity();
+        if (a == null) { done.resolve(null); return; }
+        c.addActivityEventListener(new BaseActivityEventListener() {
+            @Override public void onActivityResult(Activity from, int asked, int result, Intent data) {
+                if (asked != PICK) return;
+                c.removeActivityEventListener(this);
+                Uri u = result == Activity.RESULT_OK && data != null ? data.getData() : null;
+                if (u == null) { done.resolve(null); return; }
+                new Thread(() -> done.resolve(Photos.small(c, u)), "photo").start();
+            }
+        });
+        Intent pick = Build.VERSION.SDK_INT >= 33 ? new Intent(MediaStore.ACTION_PICK_IMAGES) : new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE);
+        try { a.startActivityForResult(pick.setType("image/*"), PICK); } catch (ActivityNotFoundException e) { done.resolve("bad"); }
     }
     /** Fetches the new version, telling how far it is, and opens Android's install screen. */
     @ReactMethod public void update(int build, int bytes, Promise done) {

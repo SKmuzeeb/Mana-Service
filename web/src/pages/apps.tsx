@@ -12,17 +12,18 @@ import { useApiForm, useGet } from '@/lib/hooks';
 import { useT } from '@/lib/i18n';
 import { dateTime } from '@/lib/utils';
 
-interface AppInfo { app: 'customer' | 'provider'; page: string; site: string; local: boolean; storeUrl: string; build: { version: string; versionCode: number; bytes: number; builtAt: string; opens: string } | null }
+interface AppInfo { app: 'customer' | 'provider' | 'stall'; page: string; site: string; local: boolean; storeUrl: string; build: { version: string; versionCode: number; bytes: number; builtAt: string; opens: string } | null }
 const TEXT = {
   customer: { name: 'Homiwell', title: 'Customer app', about: 'For people who book services.', poster: 'Book home services from your phone' },
   provider: { name: 'Homiwell Provider', title: 'Provider app', about: 'For professionals who do the jobs.', poster: 'Get jobs on your phone' },
+  stall: { name: 'StallResto', title: 'StallResto app', about: 'For owners of stalls and restaurants.', poster: 'Sell from your stall or restaurant' },
 };
 export default function Apps() {
   const t = useT(), { data, error, refetch } = useGet<AppInfo[]>('/admin/apps');
   return <><PageHead title={t('Mobile apps')} description={t('Scan or print these codes so people can install the Android apps.')} />
     {error ? <ErrorState error={error} retry={refetch} /> : !data ? <div className="grid gap-5 lg:grid-cols-2"><Skeleton className="h-120 rounded-panel" /><Skeleton className="h-120 rounded-panel" /></div> : <>
       {data.some((a) => a.local) && <div className="mb-5 flex items-start gap-3 rounded-panel bg-warn-soft p-4 text-sm text-warn"><Wifi className="mt-0.5 size-5 shrink-0" /><p><span className="font-semibold">{t('Test addresses.')}</span> {t('These codes work only for phones on the same Wi-Fi as this computer. Print them after the websites are online.')}</p></div>}
-      <div className="grid gap-5 lg:grid-cols-2">{data.map((a) => <AppCard key={a.app} a={a} />)}</div><StoreLinks /></>}</>;
+      <div className="grid gap-5 lg:grid-cols-2 xl:grid-cols-3">{data.map((a) => <AppCard key={a.app} a={a} />)}</div><StoreLinks /></>}</>;
 }
 function AppCard({ a }: { a: AppInfo }) {
   const t = useT(), x = TEXT[a.app], big = useRef<HTMLCanvasElement>(null);

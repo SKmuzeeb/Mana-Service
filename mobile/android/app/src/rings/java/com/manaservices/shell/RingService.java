@@ -88,7 +88,7 @@ public class RingService extends Service {
     private static void send(Job j, boolean accept, Location at, Answered then) {
         String spot = at == null ? "" : ",\"latitude\":" + at.getLatitude() + ",\"longitude\":" + at.getLongitude();
         net.execute(() -> {
-            Server.Reply r = Server.post("/provider/ringing/" + j.id() + "/answer", "{\"key\":\"" + j.key() + "\",\"accept\":" + accept + spot + "}");
+            Server.Reply r = Server.post(App.RING_PATH + j.id() + "/answer", "{\"key\":\"" + j.key() + "\",\"accept\":" + accept + spot + "}");
             main.post(() -> { if (r.code() >= 200 && r.code() < 500 && r.code() != 429) drop(j.id()); then.done(r.code(), r.code() == 200 ? r.field("bookingId") : r.why()); });
         });
     }
@@ -137,7 +137,7 @@ public class RingService extends Service {
     /** Asks our server whether each job is still free, in case the message to stop did not arrive. */
     private void check() {
         for (Job j : waiting()) net.execute(() -> {
-            Server.Reply r = Server.post("/provider/ringing/" + j.id(), "{\"key\":\"" + j.key() + "\"}");
+            Server.Reply r = Server.post(App.RING_PATH + j.id(), "{\"key\":\"" + j.key() + "\"}");
             if (r.code() == 404 || "false".equals(r.field("ringing"))) drop(j.id());
         });
         main.postDelayed(check, CHECK);

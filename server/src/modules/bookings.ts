@@ -13,7 +13,7 @@ import { answers, DELIVERY, itemsIn } from '../lib/groups.ts';
 import { jobNameOf, nameOf, placeOf } from '../lib/i18n.ts';
 
 const tag = 'Bookings';
-const actorOf = (u: AuthUser): Actor => ({ id: u.id, name: u.name, type: u.type });
+const actorOf = (u: AuthUser): Actor => ({ id: u.id, name: u.name, type: u.type as Actor['type'] });
 const query = listQuery.extend({ status: csvList, paymentStatus: z.string().optional(), providerId: uuid.optional(), customerId: uuid.optional(), serviceId: uuid.optional(), locationId: uuid.optional(), from: isoDate.optional(), to: isoDate.optional(), kind: z.enum(['visit', 'delivery']).optional(), unassigned: z.string().optional(), stallId: uuid.optional() });
 const from = 'FROM bookings b JOIN customers c ON c.id = b.customer_id LEFT JOIN providers p ON p.id = b.provider_id';
 const listSelect = `SELECT b.id, b.code, b.status, b.payment_status, b.instant, b.scheduled_date, b.start_time, b.end_time, b.price, b.discount, b.total, b.created_at, b.source, b.customer_id, c.full_name customer_name, c.phone customer_phone, b.provider_id, p.full_name provider_name, p.photo_url provider_photo, b.service_id, ${jobNameOf()} service_name, (SELECT string_agg(${nameOf('service', 'i.service_id')} || ' ' || i.quantity::float8 || ' ' || i.unit, ', ' ORDER BY i.position) FROM booking_items i WHERE i.booking_id = b.id) items_text, b.quantity, b.unit, b.stall_id, (SELECT name FROM stalls WHERE id = b.stall_id) stall_name, ${DELIVERY} delivery, ${placeOf('b.location_id')} place`;

@@ -3,7 +3,7 @@ import { ActivityIndicator, Pressable, View } from 'react-native';
 import { api } from '../lib/api';
 import { useEndless, useDebounced } from '../lib/hooks';
 import { useT } from '../lib/i18n';
-import { locate, mayLocate, phone } from '../lib/phone';
+import { isOwner, locate, mayLocate, phone } from '../lib/phone';
 import type { Near, Ref, Soon } from '../lib/types';
 import { ChevronRight, LocateFixed, MapPin, Search, SearchX } from './icons';
 import { Card, Empty, Failed, Field, Input, Loading, Pick, Sheet, Slot, T } from './kit';
@@ -32,7 +32,7 @@ export function PlaceSheet({ open, onClose, onPick, onAway, value, title, top }:
   const q = useEndless<Place>('/public/locations', { type: 'village,town,city,locality', search }, { on: open, size: 50 });
   useEffect(() => { if (!open) setTerm(''); }, [open]);
   return <Sheet open={open} onClose={onClose} title={title ?? t('Choose your place')}><View style={{ gap: 12 }}>
-    <Pressable accessibilityRole="button" accessibilityState={{ busy }} disabled={busy} onPress={() => void detect()} style={({ pressed }) => [row, { gap: 14, backgroundColor: C.navy, borderRadius: R.l, padding: 16, opacity: pressed ? 0.85 : 1 }]}><View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: C.gold, alignItems: 'center', justifyContent: 'center' }}>{busy ? <ActivityIndicator color={C.goldInk} /> : <LocateFixed size={22} color={C.goldInk} />}</View><View style={{ flex: 1 }}><T s="lead" w="semi" color={C.white}>{t(busy ? 'Finding you…' : 'Detect my location')}</T><T s="small" color={C.onNavy}>{t('We show the services in your area.')}</T></View><ChevronRight size={22} color={C.gold} /></Pressable>
+    <Pressable accessibilityRole="button" accessibilityState={{ busy }} disabled={busy} onPress={() => void detect()} style={({ pressed }) => [row, { gap: 14, backgroundColor: C.navy, borderRadius: R.l, padding: 16, opacity: pressed ? 0.85 : 1 }]}><View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: C.gold, alignItems: 'center', justifyContent: 'center' }}>{busy ? <ActivityIndicator color={C.goldInk} /> : <LocateFixed size={22} color={C.goldInk} />}</View><View style={{ flex: 1 }}><T s="lead" w="semi" color={C.white}>{t(busy ? 'Finding you…' : 'Detect my location')}</T><T s="small" color={C.onNavy}>{t(isOwner ? 'We find the place of your shop.' : 'We show the services in your area.')}</T></View><ChevronRight size={22} color={C.gold} /></Pressable>
     {top}
     <T s="small" w="semi" color={C.soft} style={{ marginTop: 4 }}>{t(top ? 'Or look at another place' : 'Or choose your place')}</T>
     {(term !== '' || q.total > 6) && <Input icon={Search} placeholder={t('Search by name or PIN code')} value={term} onChangeText={setTerm} />}
