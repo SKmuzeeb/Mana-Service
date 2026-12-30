@@ -13,7 +13,7 @@ export interface Item { serviceId: string; slug: string; groupId: string; stallI
 /** Everything in a basket, with the rules and hours that all of it shares. */
 export interface InBasket extends Pick<Service, 'serviceType' | 'confirmationType' | 'requiredCustomerInfo' | 'rules' | 'availability'> { stall?: { id: string; name: string; photoUrl: string | null; minOrder: number; isOpen: boolean } | null; items: (Card & Pick<Service, 'fields'>)[] }
 /** Whether things from a shop can be brought right away. */
-export interface Instant { open: boolean; why: 'closed' | 'nobody' | null; opensOn: string | null; opensAt: string | null }
+export interface Instant { open: boolean; why: 'closed' | 'nobody' | 'area' | null; opensOn: string | null; opensAt: string | null }
 interface Amount { /** Brought to the door. False for work that someone comes to do. */ delivery?: boolean; items?: Item[]; quantity?: number | null; unit?: string | null; details?: { label: string; value: string }[] }
 export interface Config { businessName: string; supportPhone: string; supportEmail: string; acceptNewProviders: boolean; googleClientId: string | null }
 export interface Message { id: string; senderType: string; senderName: string; body: string; createdAt: string }

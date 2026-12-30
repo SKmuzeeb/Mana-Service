@@ -8,7 +8,7 @@ export interface InBasket extends Pick<Service, 'serviceType' | 'confirmationTyp
 export interface Me { id: string; fullName: string; phone: string | null; email: string | null; address: string; locationId: string | null; place: string | null }
 export interface Category { id: string; parentId: string | null; slug: string; icon: string; coverUrl: string | null; kind?: 'visit' | 'goods'; name: string; description: string | null; serviceCount: number }
 /** Whether things from a shop can be brought right away. */
-export interface Instant { open: boolean; why: 'closed' | 'nobody' | null; opensOn: string | null; opensAt: string | null }
+export interface Instant { open: boolean; why: 'closed' | 'nobody' | 'area' | null; opensOn: string | null; opensAt: string | null }
 /** A shop in one of the delivery groups. */
 export interface Stall { id: string; name: string; description: string; photoUrl: string | null; categoryId: string; categoryName: string; categoryIcon: string; opensAt: string; closesAt: string; daysOff: number[]; /** Takes orders at all. */ isOpen: boolean; /** Open at this moment. */ openNow: boolean; minOrder: number; itemCount: number; names: string[] }
 export interface Card {

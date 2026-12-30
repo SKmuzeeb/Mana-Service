@@ -148,8 +148,8 @@ export async function openSlots(list: Row[], date: string, at: At = {}, db?: Db)
 }
 /** The clock in India, where all of this happens. */
 const rightNow = () => { const x = new Date(Date.now() + 330 * 60_000).toISOString(); return { date: x.slice(0, 10), time: x.slice(11, 16) }; };
-/** Whether things can be brought right away: the shop is open and somebody who delivers there is working. */
-export async function instantNow(list: Row[], locationId?: string | null, db?: Db): Promise<{ open: boolean; why: 'closed' | 'nobody' | null; opens_on: string | null; opens_at: string | null }> {
+/** Whether things can be brought right away: the shop is open and somebody who delivers there is working. Without anyone for the place no order is taken. */
+export async function instantNow(list: Row[], locationId?: string | null, db?: Db): Promise<{ open: boolean; why: 'closed' | 'nobody' | 'area' | null; opens_on: string | null; opens_at: string | null }> {
   const { date, time } = rightNow(), inside = (h: Hours[]) => h.some((x) => time >= x.start_time && time <= x.end_time);
   const open = (await rows('SELECT service_id, weekday, start_time, end_time FROM service_availability WHERE service_id = ANY($1) ORDER BY start_time', [list.map((s) => s.id)], db)) as (Hours & Row)[];
   const on = (d: number) => shared(list.map((s) => open.filter((x) => x.service_id === s.id && x.weekday === d).map(({ start_time, end_time }) => ({ start_time, end_time }))));
@@ -161,7 +161,8 @@ export async function instantNow(list: Row[], locationId?: string | null, db?: D
     return { open: false, why: 'closed', opens_on: null, opens_at: null };
   }
   const people = await staffed(list, date, { locationId }, db);
-  return people && !inside(people) ? { open: false, why: 'nobody', opens_on: null, opens_at: null } : { open: true, why: null, opens_on: null, opens_at: null };
+  const why = !people ? 'area' : inside(people) ? null : 'nobody';
+  return { open: !why, why, opens_on: null, opens_at: null };
 }
 /** A late fee applies close to a visit. An order from a shop is free to cancel until somebody has taken it. */
 const lateFee = (b: Row, s: Row) => ((b.instant ? b.status === 'provider_assigned' && s.cancellation_window_hours > 0 : ['confirmed', 'provider_assigned'].includes(b.status) && hoursUntil(b.scheduled_date, b.start_time) < s.cancellation_window_hours) ? Math.round((b.total ?? 0) * s.cancellation_fee_percent) / 100 : 0);
@@ -206,7 +207,7 @@ export async function createBooking(db: Db, n: NewBooking, actor: Actor) {
   if (!instant) await checkTime(list.map((x) => x.s), date, time, actor, { locationId: n.locationId }, db);
   else if (actor.type !== 'admin') { // staff may take an order by phone at any hour
     const { why } = await instantNow(list.map((x) => x.s), n.locationId, db);
-    if (why) throw invalid('serviceId', why === 'closed' ? 'This shop is closed now. Please order when it opens.' : 'Nobody is delivering at this hour. Please try again later.');
+    if (why) throw invalid('serviceId', why === 'closed' ? 'This shop is closed now. Please order when it opens.' : why === 'area' ? 'This shop does not deliver to you now' : 'Nobody is delivering at this hour. Please try again later.');
   }
   if (s.service_type === 'home') {
     if (!n.locationId) throw invalid('locationId', 'Choose the service location');

@@ -915,6 +915,7 @@ describe('group services', () => {
     buyer = await app_('customer', '9800000071'); seller = await app_('provider', '9810000071');
     sellerId = ok(await seller.get('/provider/me')).id;
     ok(await root.put(`/admin/providers/${sellerId}/services`, { serviceIds: [cow.id] })); ok(await root.post(`/admin/providers/${sellerId}/status`, { status: 'approved' }));
+    await pool.query('INSERT INTO provider_areas (provider_id, location_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [sellerId, town.id]);
   });
   it('sells by quantity, in steps, and asks the questions of the group', async () => {
     expect(cow.pricing).toMatchObject({ unit: 'litre', step: 0.5, minQuantity: 0.5, maxQuantity: 10 });
@@ -950,6 +951,9 @@ describe('group services', () => {
     await hours(`CASE WHEN ${NOW} < '12:00' THEN '13:00'::time ELSE '01:00' END`, `CASE WHEN ${NOW} < '12:00' THEN '14:00'::time ELSE '02:00' END`);
     expect((await order()).body.error.message).toContain('closed now'); const shut = await can(); expect(shut).toMatchObject({ open: false, why: 'closed' }); expect(['01:00', '13:00']).toContain(shut.opensAt);
     await hours("'00:00'", "'23:59'"); expect(await can()).toMatchObject({ open: true, why: null, opensAt: null });
+    // Without anyone who delivers there no order is taken from a customer.
+    const crew = (await pool.query("UPDATE providers SET kind = 'visit' WHERE kind = 'goods' RETURNING id")).rows.map((p) => p.id); expect(await can()).toMatchObject({ open: false, why: 'area' }); expect((await order()).body.error.message).toBe('This shop does not deliver to you now');
+    await pool.query("UPDATE providers SET kind = 'goods' WHERE id = ANY($1)", [crew]); expect(await can()).toMatchObject({ open: true });
     const svcOfVisit = (await one("SELECT s.id FROM services s WHERE service_kind(s.id) = 'visit' AND s.status = 'published' AND s.deleted_at IS NULL AND s.online_booking LIMIT 1"))!;
     const lamp = await add('Lamp', { categoryId: (await one("SELECT id FROM service_categories WHERE parent_id IS NULL AND id <> $1 LIMIT 1", [milk.id]))!.id }); expect((await order({ items: [items[0]!, { serviceId: lamp.id, quantity: 1 }] })).body.error.fields).toHaveProperty('items');
     // An offer counts only for the things it is about.
