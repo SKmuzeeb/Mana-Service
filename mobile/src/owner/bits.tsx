@@ -24,7 +24,8 @@ export function orderStep(o: StallOrder): [MarkTone, string] {
   if (o.status === 'in_progress') return ['blue', 'At the customer'];
   return o.readyAt ? ['green', 'Ready'] : ['blue', 'Prepare it'];
 }
-export const Things = ({ o, light }: { o: StallOrder; light?: boolean }) => { const t = useT(); return <View style={{ gap: 6 }}>{o.items.map((x) => <View key={x.serviceId} style={{ gap: 1 }}><View style={{ flexDirection: 'row', gap: 10 }}><T w="bold" color={light ? C.gold : C.bronze} style={{ minWidth: 46 }}>{x.unit === 'piece' || x.unit === 'plate' ? `${x.quantity} ×` : qty(x.quantity, x.unit, t)}</T><T w="semi" color={light ? C.white : C.ink} style={{ flex: 1 }}>{x.name}</T></View>{x.details.map((d) => <T key={d.label} s="small" color={light ? C.onNavy : C.soft} style={{ marginLeft: 56 }}>{`${d.label}: ${d.value}`}</T>)}</View>)}</View>; };
+/** What to pack: the photo, how many and the name. */
+export const Things = ({ o, light }: { o: StallOrder; light?: boolean }) => { const t = useT(); return <View style={{ gap: 10 }}>{o.items.map((x) => <View key={x.serviceId} style={[row, { gap: 12 }]}><Photo src={x.thumbnailUrl} icon={x.icon} style={{ width: 56, height: 56, borderRadius: R.m }} /><View style={{ flex: 1, gap: 1 }}><T w="semi" color={light ? C.white : C.ink}>{x.name}</T>{x.details.map((d) => <T key={d.label} s="small" color={light ? C.onNavy : C.soft}>{`${d.label}: ${d.value}`}</T>)}</View><T s="lead" w="bold" color={light ? C.gold : C.bronze}>{x.unit === 'piece' || x.unit === 'plate' ? `${x.quantity} ×` : qty(x.quantity, x.unit, t)}</T></View>)}</View>; };
 
 export function OrderCard({ o }: { o: StallOrder }) {
   const t = useT(), nav = useGo(), [tone, text] = orderStep(o), open = !['completed', 'cancelled', 'rejected'].includes(o.status);
