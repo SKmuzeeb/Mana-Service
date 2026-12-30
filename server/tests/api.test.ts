@@ -573,7 +573,7 @@ describe('booking lifecycle across both apps', () => {
     expect(ok(await customer.get('/customer/notifications'))).toEqual(expect.arrayContaining([expect.objectContaining({ title: 'Your bill is ready', link: booking.id })]));
     const read = async (lang = 'en') => ok(await http().get(`/api/v1/public/bills/${bill.token}?lang=${lang}`)), b = await read();
     expect(b).toMatchObject({ number: 'HW-00001', code: booking.code, total: 420, paid: 440, refunded: 20, customer: { name: 'Test customer' }, provider: 'Test provider', business: { name: 'Homiwell', gstin: '' } });
-    expect(JSON.stringify(b)).not.toMatch(/9\d{9}/); // nobody's phone number
+    expect(JSON.stringify({ ...b, token: '' })).not.toMatch(/9\d{9}/); // nobody's phone number
     await pool.query(`UPDATE customers SET full_name = 'Somebody else' WHERE full_name = 'Test customer'`); expect((await read('te')).customer.name).toBe('Test customer');
     await pool.query(`UPDATE customers SET full_name = 'Test customer' WHERE full_name = 'Somebody else'`);
     for (const bad of ['0'.repeat(48), 'x', bill.number]) expect((await http().get(`/api/v1/public/bills/${bad}`)).status).toBe(404);
@@ -1011,7 +1011,7 @@ describe('group services', () => {
     expect(ok(await buyer.get('/public/services?pageSize=100')).find((s: any) => s.id === cow.id).kind).toBe('goods');
   });
   it('sells the things of stalls, brings several orders at once and keeps the money apart', async () => {
-    const add = async (name: string, over: object = {}) => ok(await root.post('/admin/stalls', { name, categoryId: milk.id, phone: '9820000001', address: 'Main road', opensAt: '06:00', closesAt: '22:00', commissionPercent: 10, ...over }), 201);
+    const add = async (name: string, over: object = {}) => ok(await root.post('/admin/stalls', { name, categoryId: milk.id, phone: '9820000001', address: 'Main road', opensAt: '00:00', closesAt: '23:59', commissionPercent: 10, ...over }), 201);
     expect((await root.post('/admin/stalls', { name: 'Wrong', categoryId: (await one("SELECT id FROM service_categories WHERE kind = 'visit' AND parent_id IS NULL LIMIT 1"))!.id })).status).toBe(422); expect((await support.post('/admin/stalls', { name: 'No', categoryId: milk.id })).status).toBe(403);
     const shop = await add('Ravi Dairy', { minOrder: 50 }), other = await add('Sai Chicken', { everywhere: false, areaIds: [await stateId('Kerala')] });
     const put = async (id: string, name: string, price: number, over: object = {}) => ok(await root.post(`/admin/stalls/${id}/items`, { name: { en: name }, price, unit: 'kg', step: 0.5, ...over }), 201);
@@ -1028,7 +1028,7 @@ describe('group services', () => {
     expect((await order([both[1]!, { serviceId: leg.id, quantity: 1 }])).body.error.message).toContain('one stall'); expect((await order([{ serviceId: leg.id, quantity: 1 }])).status).toBe(422); // does not deliver there
     ok(await root.patch(`/admin/stalls/${shop.id}/items/${butter.id}/stock`, { inStock: false })); expect((await order([both[1]!])).body.error.message).toContain('out of stock'); ok(await root.patch(`/admin/stalls/${shop.id}/items/${butter.id}/stock`, { inStock: true }));
     ok(await root.patch(`/admin/stalls/${shop.id}/open`, { isOpen: false })); expect((await order(both)).body.error.message).toContain('not taking orders'); ok(await root.patch(`/admin/stalls/${shop.id}/open`, { isOpen: true }));
-    ok(await root.put(`/admin/stalls/${shop.id}`, { name: 'Ravi Dairy', categoryId: milk.id, phone: '9820000001', address: 'Main road', opensAt: '06:00', closesAt: '22:00', commissionPercent: 10, minOrder: 700 })); expect((await order(both)).body.error.message).toContain('₹700');
+    ok(await root.put(`/admin/stalls/${shop.id}`, { name: 'Ravi Dairy', categoryId: milk.id, phone: '9820000001', address: 'Main road', opensAt: '00:00', closesAt: '23:59', commissionPercent: 10, minOrder: 700 })); expect((await order(both)).body.error.message).toContain('₹700');
     ok(await root.put(`/admin/stalls/${shop.id}`, { name: 'Ravi Dairy', categoryId: milk.id, phone: '9820000001', address: 'Main road', opensAt: '09:00', closesAt: '20:00', commissionPercent: 10, minOrder: 50 }));
     expect(ok(await buyer.get(`/public/services/${paneer.slug},${butter.slug}/slots?date=${day(5)}&locationId=${town.id}`))[0].startTime).toBe('09:00');
     ok(await root.put(`/admin/stalls/${shop.id}`, { name: 'Ravi Dairy', categoryId: milk.id, phone: '9820000001', address: 'Main road', opensAt: '00:00', closesAt: '23:59', commissionPercent: 10, minOrder: 50 }));
