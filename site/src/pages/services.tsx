@@ -6,14 +6,15 @@ import { Button } from '@/components/ui/button';
 import { Empty, ErrorState, Skeleton } from '@/components/ui/display';
 import { FilterSelect, SearchInput, Select } from '@/components/ui/fields';
 import { qs } from '@/lib/api';
-import { useDebounced, useList, useListState } from '@/lib/hooks';
+import { useDebounced, useGet, useList, useListState } from '@/lib/hooks';
 import { useI18n } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
+import { Banners } from '~/components/carousel';
 import { ComingSoon, DetectButton } from '~/components/place';
 import { Grid } from '~/components/service-card';
 import { Stalls } from './stall';
 import { useCategories, usePlace, useTitle, WHERE } from '~/lib/site';
-import type { Card, Category } from '~/lib/types';
+import type { Card, Category, Promotion } from '~/lib/types';
 
 const SIZE = 12, ALL = 100, FEW = 6;
 /** Services under the heading of their group: main groups on "All services", smaller groups inside a main group. */
@@ -24,9 +25,11 @@ function groups(cats: Category[], list: Card[], root?: string) {
 }
 export default function Services() {
   const { t, lang } = useI18n(), { place, setPlace, soon } = usePlace(), cats = useCategories();
-  const { values: v, update } = useListState();
+  const { values: v, update } = useListState(), offers = useGet<{ promotions: Promotion[] }>(`/public/home?lang=${lang}`);
   const [term, setTerm] = useState(v.search ?? ''); const search = useDebounced(term);
   useEffect(() => { if (search !== (v.search ?? '')) update({ search: search || undefined }); }, [search]); // eslint-disable-line
+  // The home page names a group by its address words, because its id is not the same everywhere.
+  useEffect(() => { if (!v.group || !cats.data) return; const c = v.group.split(',').map((g) => cats.data.find((x) => x.slug === g)).find(Boolean); update({ group: undefined, categoryId: v.categoryId ?? c?.id }); }, [v.group, cats.data]); // eslint-disable-line
   const all = cats.data ?? [], current = all.find((c) => c.id === v.categoryId), root = current?.parentId ?? current?.id;
   const [flat, setFlat] = useState(false); // too many services to show in groups on one page
   const grouped = !flat && !v.search && !v.sort && !v.ids && (!v.categoryId || all.some((c) => c.parentId === v.categoryId));
@@ -41,7 +44,7 @@ export default function Services() {
   const clear = () => { setTerm(''); setPlace(null); update({ search: undefined, categoryId: undefined, serviceType: undefined, ids: undefined }); };
   const link = (id: string | undefined, name: string, icon?: string, child = false) => <button key={id ?? 'all'} type="button" aria-pressed={v.categoryId === id} onClick={() => update({ categoryId: id, ids: undefined })}
     className={cn('flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-control border px-3 py-2 text-left text-sm transition-colors lg:w-full lg:whitespace-normal lg:border-transparent', child && 'lg:pl-10', v.categoryId === id ? 'border-brand/40 bg-brand-soft font-medium text-brand-deep' : 'hover:bg-canvas')}>{icon && <CategoryIcon name={icon} className="size-4 shrink-0 text-brand" />}{name}</button>;
-  return <div className="wrap pt-8 md:pt-10">
+  return <>{offers.data && !Object.keys(v).length && !nowhere && <Banners list={offers.data.promotions} />}<div className="wrap pt-8 md:pt-10">
     <h1 className="text-[28px] font-semibold tracking-tight">{current?.name ?? (v.ids ? t('Services in this offer') : t('All services'))}</h1>
     <div className="mt-6 grid gap-6 lg:grid-cols-[230px_minmax(0,1fr)] lg:gap-10">
       <nav aria-label={t('Categories')} className="-mx-5 flex gap-2 overflow-x-auto px-5 [scrollbar-width:none] lg:mx-0 lg:flex-col lg:gap-0.5 lg:self-start lg:overflow-visible lg:px-0">
@@ -65,5 +68,5 @@ export default function Services() {
         {pages > 1 && <nav aria-label={t('Pages')} className="mt-8 flex items-center justify-center gap-4"><Button variant="outline" disabled={page <= 1} onClick={() => { update({ page: String(page - 1) }); scrollTo(0, 0); }}>{t('Previous')}</Button><span className="tnum text-sm text-muted">{t('Page {n} of {total}', { n: page, total: pages })}</span><Button variant="outline" disabled={page >= pages} onClick={() => { update({ page: String(page + 1) }); scrollTo(0, 0); }}>{t('Next')}</Button></nav>}</>}
       </div>
     </div>
-  </div>;
+  </div></>;
 }

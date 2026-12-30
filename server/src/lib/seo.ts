@@ -8,7 +8,7 @@ import { getSettings } from './settings.ts';
 export const LIVE = `s.status = 'published' AND s.deleted_at IS NULL AND category_live(s.category_id)`;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const PAGES: Record<string, [title: string, description: string]> = {
-  '/': ['Homiwell | Home services in Macherla and Manikonda', 'Homiwell sends trusted people for fan repair, plumbing, electrical work, cleaning, painting and home help. See the price, choose a time and book online.'],
+  '/': ['Homiwell | Home services in Macherla and Manikonda', 'Homiwell brings vegetables, milk and meat to your door and sends people near you for AC repair, cleaning, electrical work, plumbing and house help.'],
   '/services': ['All home services and prices | Homiwell', 'Repairs, cleaning, painting, appliance service and home help near you, with the price shown before you book.'],
   '/app': ['Get the Homiwell app', 'Book home services and follow your bookings from your phone.'],
   '/contact': ['Contact us | Homiwell', 'How to reach Homiwell.'],
