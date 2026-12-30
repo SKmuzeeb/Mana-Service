@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { LocateFixed, Minus, Plus, SearchX, ShoppingBasket, Tag, X } from 'lucide-react';
+import { LocateFixed, Minus, Plus, SearchX, ShoppingBasket, Tag, X, Zap } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { FormProvider } from 'react-hook-form';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
@@ -15,7 +15,7 @@ import { api, ApiError } from '@/lib/api';
 import { useApiForm, useGet } from '@/lib/hooks';
 import { useI18n } from '@/lib/i18n';
 import type { Ref } from '@/lib/types';
-import { clock, cn, inr, price, weekdayDate } from '@/lib/utils';
+import { clock, cn, inr, price, today, weekdayDate } from '@/lib/utils';
 import { phone } from '@/public/sign-in';
 import { quantity } from '@/lib/units';
 import { Amount, Choice, Questions } from '~/components/ask';
@@ -24,7 +24,7 @@ import { When } from '~/components/when';
 import { useAuth } from '~/lib/auth';
 import { askedOf, basket, pickBasket, useBaskets, type Want } from '~/lib/basket';
 import { usePlace, useTitle, useWhere } from '~/lib/site';
-import type { Address, InBasket, Me, Service } from '~/lib/types';
+import type { Address, InBasket, Instant, Me, Service } from '~/lib/types';
 import { PriceNote } from './service';
 
 interface Form { scheduledDate: string; startTime: string; hours: number | null; locationId: Ref | null; address: string; landmark: string; phone: string; altPhone: string; notes: string; keep: boolean; own: string; contactName: string; contactPhone: string }
@@ -74,7 +74,7 @@ function BookForm({ s, bag }: { s: Service; bag?: Bag }) {
   const asked = bag && askedOf(bag.items, bag.list), say = (a: Record<string, string>) => Object.entries(a).filter(([, x]) => x.trim()).map(([key, value]) => ({ key, value })), wanted = bag?.items.map((x) => { const w = bag.list.find((y) => y.id === x.id)!; return { serviceId: x.id, quantity: w.quantity, answers: say(asked!.of(x.id)).filter((a) => x.fields?.some((q) => q.key === a.key)) }; });
   const schema = z.object({
     phone: noPhone && askPhone ? z.string().refine((x) => x.trim() || !mustPay.current, 'Add your mobile number before you pay').refine((x) => !x.trim() || phone.safeParse(x).success, 'Enter a 10-digit Indian mobile number') : z.any(),
-    scheduledDate: z.string().min(1, 'Choose a date'), startTime: z.string().min(1, 'Choose a time'), hours: z.any(), keep: z.boolean(),
+    scheduledDate: goods ? z.any() : z.string().min(1, 'Choose a date'), startTime: goods ? z.any() : z.string().min(1, 'Choose a time'), hours: z.any(), keep: z.boolean(),
     locationId: home ? z.any().refine((v) => v?.id, 'Choose your village, town or city') : z.any(),
     address: home ? z.string().trim().min(5, 'Enter your house number and street').max(200, 'Keep this under 200 characters') : z.string(),
     landmark: asks('landmark') && home ? z.string().trim().min(2, 'Name a place nearby, such as a temple or school').max(80) : z.string().max(80),
@@ -90,7 +90,7 @@ function BookForm({ s, bag }: { s: Service; bag?: Bag }) {
     const address = home ? [v.address.trim(), v.landmark.trim() && `Near ${v.landmark.trim().replace(/^near\s+/i, '')}`].filter(Boolean).join(', ') : '';
     const customerNotes = [v.notes.trim(), v.altPhone.trim() && `Alternate phone: ${v.altPhone.trim()}`, asks('preferred_language') && `Preferred language: ${{ te: 'Telugu', hi: 'Hindi' }[document.documentElement.lang] ?? 'English'}`].filter(Boolean).join('\n');
     try {
-      const b = await api.post<{ id: string; advance: number }>('/customer/bookings', { ...(wanted ? { items: wanted } : { serviceId: s.id, hours: v.hours, quantity: sold ? amount : null, answers: say(said) }), scheduledDate: v.scheduledDate, startTime: v.startTime, contactName: home && other ? v.contactName.trim() : null, contactPhone: home ? v.contactPhone : null, locationId: home ? v.locationId!.id : null, address, customerNotes, phone: (noPhone && (askPhone ? v.phone.trim() : v.contactPhone)) || null, couponCode: coupon || null, ...spot });
+      const b = await api.post<{ id: string; advance: number }>('/customer/bookings', { ...(wanted ? { items: wanted } : { serviceId: s.id, hours: v.hours, quantity: sold ? amount : null, answers: say(said) }), ...(!goods && { scheduledDate: v.scheduledDate, startTime: v.startTime }), contactName: home && other ? v.contactName.trim() : null, contactPhone: home ? v.contactPhone : null, locationId: home ? v.locationId!.id : null, address, customerNotes, phone: (noPhone && (askPhone ? v.phone.trim() : v.contactPhone)) || null, couponCode: coupon || null, ...spot });
       // The booking already exists, so a failure to save the address must not look like a failed booking.
       if (home && v.keep && !used) await api.post('/customer/addresses', { label: (other ? v.contactName : label === OWN ? v.own : label).trim().slice(0, 30), locationId: v.locationId!.id, address: v.address.trim(), landmark: v.landmark.trim(), contactName: other ? v.contactName.trim() : null, contactPhone: v.contactPhone, ...spot }).catch(() => {});
       if (home && v.keep && !other && !used) await api.patch<Me>('/customer/me', { address: v.address.trim(), locationId: v.locationId!.id }).then(setUser).catch(() => {});
@@ -112,7 +112,7 @@ function BookForm({ s, bag }: { s: Service; bag?: Bag }) {
   const q = quote.data, open = s.pricing?.model === 'starting' || s.pricing?.model === 'range';
   const summary = <>
     <div className="flex items-center gap-3"><Thumb src={s.thumbnailUrl} icon={s.categoryIcon} className="size-12" /><div className="min-w-0"><p className="text-base font-semibold leading-snug">{s.name}</p><p className="text-xs text-muted">{where(s.serviceType)}</p></div></div>
-    <p className="mt-4 border-t pt-4 text-sm">{v.scheduledDate ? <><span className="font-medium">{weekdayDate(v.scheduledDate)}</span>{v.startTime && <>, {clock(v.startTime)}</>}</> : <span className="text-muted">{t('No date chosen yet')}</span>}</p>
+    <p className="mt-4 border-t pt-4 text-sm">{goods ? <span className="flex items-center gap-2 font-medium text-brand"><Zap className="size-4" />{t('Instant delivery')}</span> : v.scheduledDate ? <><span className="font-medium">{weekdayDate(v.scheduledDate)}</span>{v.startTime && <>, {clock(v.startTime)}</>}</> : <span className="text-muted">{t('No date chosen yet')}</span>}</p>
     <div className="mt-4 border-t pt-4">{coupon ? <p className="flex items-center gap-2 rounded-lg bg-brand-soft px-3 py-2 text-sm text-brand-deep"><Tag className="size-4" /><span className="font-medium">{coupon}</span>{t('applied')}<button type="button" onClick={() => setCoupon('')} aria-label={t('Remove coupon')} className="ml-auto rounded p-1 hover:bg-brand/10"><X className="size-4" /></button></p>
       : <div><label htmlFor="coupon" className="mb-1.5 block text-sm font-medium">{t('Coupon')}</label><div className="flex gap-2"><Input id="coupon" value={code} maxLength={20} aria-invalid={couponError ? true : undefined} aria-describedby="coupon-n" onChange={(e) => { setCode(e.target.value.toUpperCase()); setCouponError(''); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void apply(); } }} /><Button variant="outline" loading={checking} onClick={apply}>{t('Apply')}</Button></div></div>}
       {couponError && <p id="coupon-n" role="alert" className="mt-1.5 text-xs text-danger">{t(couponError)}</p>}</div>
@@ -124,16 +124,18 @@ function BookForm({ s, bag }: { s: Service; bag?: Bag }) {
     {open && <PriceNote s={s} />}
   </>;
   // Each shop has its own least amount, and may be closed for now.
+  // Nobody chooses a time for a delivery. It comes right away, so it can only be ordered while the shop is open and somebody can bring it.
+  const now = useGet<Instant>(goods ? `/public/instant?slugs=${s.slug}${home && v.locationId?.id ? `&locationId=${v.locationId.id}` : ''}` : null, { refetchInterval: 60_000 }).data, wait = goods && now?.open === false && now;
   const less = bag?.stall && q?.price != null ? Math.max(0, bag.stall.minOrder - q.price) : 0, shut = bag?.stall?.isOpen === false, more = bag?.stall ? `/stalls/${bag.stall.id}` : '/';
-  const send = <Button type="submit" disabled={shut || less > 0} form="book" size="lg" className="w-full" loading={pending}>{q?.advance ? t(goods ? 'Pay {amount} and order' : 'Pay {amount} and book', { amount: inr(q.advance) }) : t(goods ? 'Place order' : s.confirmationType === 'instant' ? 'Confirm booking' : 'Send booking request')}</Button>;
-  return <div className="wrap pt-8"><Link to={bag ? more : `/services/${s.slug}`} className="text-sm text-muted hover:text-brand">← {s.name}</Link><h1 className="mt-2 text-[28px] font-semibold tracking-tight">{t(bag ? 'Your basket' : goods ? 'Your order' : 'Book a visit')}</h1>{bag?.top}{(shut || less > 0) && <p role="status" className={cn('mt-4 rounded-panel p-4 text-sm', shut ? 'bg-danger-soft text-danger' : 'border border-sand-line bg-sand text-gold-ink')}><b className="block font-semibold">{shut ? t('This shop is closed for now') : t('Add {amount} more to order', { amount: inr(less) })}</b>{shut ? t('Your list stays here. Please order when it opens again.') : t('{name} takes orders from {amount}.', { name: bag!.stall!.name, amount: inr(bag!.stall!.minOrder) })}</p>}
+  const send = <Button type="submit" disabled={shut || !!wait || less > 0} form="book" size="lg" className="w-full" loading={pending}>{q?.advance ? t(goods ? 'Pay {amount} and order' : 'Pay {amount} and book', { amount: inr(q.advance) }) : t(goods ? 'Place order' : s.confirmationType === 'instant' ? 'Confirm booking' : 'Send booking request')}</Button>;
+  return <div className="wrap pt-8"><Link to={bag ? more : `/services/${s.slug}`} className="text-sm text-muted hover:text-brand">← {s.name}</Link><h1 className="mt-2 text-[28px] font-semibold tracking-tight">{t(bag ? 'Your basket' : goods ? 'Your order' : 'Book a visit')}</h1>{bag?.top}{!shut && wait && <p role="status" className="mt-4 rounded-panel bg-danger-soft p-4 text-sm text-danger"><b className="block font-semibold">{t(wait.why === 'closed' ? 'This shop is closed now' : 'Nobody is delivering at this hour')}</b>{wait.opensAt ? t('Opens: {day}, {time}. Your list stays here until then.', { day: wait.opensOn === today() ? t('Today') : weekdayDate(wait.opensOn), time: clock(wait.opensAt) }) : t('Your list stays here. Please try again later.')}</p>}{(shut || less > 0) && <p role="status" className={cn('mt-4 rounded-panel p-4 text-sm', shut ? 'bg-danger-soft text-danger' : 'border border-sand-line bg-sand text-gold-ink')}><b className="block font-semibold">{shut ? t('This shop is closed for now') : t('Add {amount} more to order', { amount: inr(less) })}</b>{shut ? t('Your list stays here. Please order when it opens again.') : t('{name} takes orders from {amount}.', { name: bag!.stall!.name, amount: inr(bag!.stall!.minOrder) })}</p>}
     <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-8"><FormProvider {...form}><form id="book" onSubmit={(e) => { setTried(true); return onSubmit(e); }} noValidate className="min-w-0 space-y-5">
       {bag && <div id="ask"><Part title={t('What we bring')}><Things {...bag} prices={q?.items} tried={tried} /><Button asChild variant="soft"><Link to={more}><Plus />{t('Add more')}</Link></Button></Part></div>}
       {(sold || fields.length > 0) && <div id="ask"><Part title={t(sold ? 'How much do you need?' : 'A few details')}>{sold && <Amount p={s.pricing} value={amount} onChange={setAmount} />}<Questions list={fields} value={said} onChange={setSaid} tried={tried} /></Part></div>}
-      <Part title={t(goods ? 'When should we bring it?' : 'When should we come?')} hint={s.durationMinutes && !hourly ? undefined : hourly ? t('Choose how long you need, then a date and time.') : undefined}>
+      {!goods && <Part title={t('When should we come?')} hint={s.durationMinutes && !hourly ? undefined : hourly ? t('Choose how long you need, then a date and time.') : undefined}>
         {hourly && <div className="flex items-center gap-4"><span className="text-sm font-medium">{t('Hours')}</span><Button variant="outline" size="icon" aria-label={t('Fewer hours')} disabled={(v.hours ?? min) <= min} onClick={() => form.setValue('hours', (v.hours ?? min) - 1)}><Minus /></Button><span className="tnum w-6 text-center font-semibold" aria-live="polite">{v.hours}</span><Button variant="outline" size="icon" aria-label={t('More hours')} disabled={(v.hours ?? min) >= 12} onClick={() => form.setValue('hours', (v.hours ?? min) + 1)}><Plus /></Button></div>}
         <When slug={s.slug} place={home ? v.locationId?.id : undefined} availability={s.availability} rules={s.rules} date={v.scheduledDate} time={v.startTime} dateError={errors.scheduledDate?.message} timeError={v.scheduledDate ? errors.startTime?.message : undefined} onChange={(d, x) => { form.setValue('scheduledDate', d); form.setValue('startTime', x); form.clearErrors(x ? ['scheduledDate', 'startTime'] : 'scheduledDate'); }} />
-      </Part>
+      </Part>}
       {home && <Part title={t(goods ? 'Where should we bring it?' : 'Where is the work?')}>
         {book.length > 0 && <div className="flex flex-wrap gap-2">{book.map((a) => <Choice key={a.id} on={used === a.id} onClick={() => take(a)}>{LABELS.includes(a.label) ? t(a.label) : a.label}</Choice>)}</div>}
         <div className="grid gap-4 sm:grid-cols-2"><Field label={t('Save it as')} required>{(p) => <Select {...p} value={label} onChange={name} options={[...LABELS.filter((l) => l === label || !book.some((x) => x.label === l)), NAMED, OWN].map((l) => ({ value: l, label: t(l) }))} />}</Field>

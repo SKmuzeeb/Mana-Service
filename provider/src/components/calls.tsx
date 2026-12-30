@@ -37,7 +37,7 @@ export function Calls() {
   const { data } = useQuery({ queryKey: ['/provider/offers', lang], queryFn: () => api.get<Offer[]>(`/provider/offers?lang=${lang}`), enabled: !!user, refetchInterval: 4000, refetchIntervalInBackground: true, staleTime: 0 });
   const [busy, setBusy] = useState<'yes' | 'no' | null>(null), [gone, setGone] = useState<string[]>([]);
   const list = (user && data ? data : []).filter((o) => !gone.includes(o.id)), o = list[0], silent = useRing(!!o), box = useRef<HTMLDivElement>(null);
-  const when = (x: Offer) => `${x.scheduledDate === today() ? t('Today') : x.scheduledDate === today(1) ? t('Tomorrow') : weekdayDate(x.scheduledDate)}, ${clock(x.startTime)}`;
+  const when = (x: Offer) => x.instant ? t('Bring it now') : `${x.scheduledDate === today() ? t('Today') : x.scheduledDate === today(1) ? t('Tomorrow') : weekdayDate(x.scheduledDate)}, ${clock(x.startTime)}`;
   const what = (x: Offer) => [x.stallName, x.serviceName, quantity(x.quantity, x.unit, t)].filter(Boolean).join(' • ');
   const ids = list.map((x) => x.id).join();
   useEffect(() => { if (linked && ids) tellPhone({ type: 'ring', jobs: list.map((x) => ({ id: x.id, key: x.key, service: what(x), when: when(x), place: x.place ?? '', price: x.providerEarning == null ? '' : inr(x.providerEarning), distance: x.distanceKm == null ? '' : `${x.distanceKm} km` })) }); }, [ids]); // eslint-disable-line

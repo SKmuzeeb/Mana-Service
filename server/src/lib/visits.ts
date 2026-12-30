@@ -18,7 +18,7 @@ export const onTheWay = (id: string, providerId: string, actor: Actor) => tx(asy
   if (hoursUntil(b.scheduled_date, b.start_time) > LEAVE_HOURS) throw conflict(`You can say this from ${LEAVE_HOURS} hours before the visit`);
   await update('bookings', id, { onWayAt: new Date() }, db);
   await history(db, id, actor, 'on_the_way', b.status, b.status);
-  await tellCustomer(b, 'onway', { name: actor.name, time: clock(b.start_time) }, db);
+  await tellCustomer(b, b.instant ? 'onwaynow' : 'onway', { name: actor.name, time: clock(b.start_time) }, db);
 });
 
 /** Runs every minute. Two copies of the program never tell the same thing twice, because each locks the bookings it takes. */
@@ -32,15 +32,15 @@ export async function watchVisits() {
     if (!b.on_way_at) { await tellProvider(b, 'soon', { time: clock(b.start_time) }, db); await tellCustomer(b, 'soon', { name: b.provider_name, time: clock(b.start_time) }, db); }
   });
   const recent = `b.late_told_at IS NULL AND ${STARTS} > localtimestamp - interval '12 hours'`;
-  await take(`b.status = 'provider_assigned' AND ${recent} AND ${STARTS} < localtimestamp - interval '15 minutes'`, async (b, db) => {
+  await take(`b.status = 'provider_assigned' AND ${recent} AND ${STARTS} < localtimestamp - CASE WHEN b.instant THEN interval '45 minutes' ELSE interval '15 minutes' END`, async (b, db) => {
     await update('bookings', b.id, { lateToldAt: new Date() }, db);
-    await tellProvider(b, 'late', { time: clock(b.start_time) }, db);
-    await notifyTeam('bookings.manage', { type: 'booking', title: `${b.code} has not started`, body: `It was planned for ${clock(b.start_time)}. ${b.provider_name} ${b.on_way_at ? 'said they are on the way' : 'has not said they are on the way'}. Call them on ${b.provider_phone}.`, link: `/bookings/${b.id}` }, db);
+    await tellProvider(b, b.instant ? 'lateorder' : 'late', { time: clock(b.start_time) }, db);
+    await notifyTeam('bookings.manage', { type: 'booking', title: b.instant ? `${b.code} is not delivered yet` : `${b.code} has not started`, body: `${b.instant ? 'It was ordered at' : 'It was planned for'} ${clock(b.start_time)}. ${b.provider_name} ${b.on_way_at ? 'said they are on the way' : 'has not said they are on the way'}. Call them on ${b.provider_phone}.`, link: `/bookings/${b.id}` }, db);
   });
-  await take(`b.provider_id IS NULL AND b.status IN ('requested','pending_confirmation','confirmed') AND NOT b.advance_waiting AND ${recent} AND ${STARTS} < localtimestamp`, async (b, db) => {
+  await take(`b.provider_id IS NULL AND b.status IN ('requested','pending_confirmation','confirmed') AND NOT b.advance_waiting AND ${recent} AND ${STARTS} < localtimestamp - CASE WHEN b.instant THEN interval '10 minutes' ELSE interval '0' END`, async (b, db) => {
     await update('bookings', b.id, { lateToldAt: new Date() }, db);
     await tellCustomer(b, 'nobody', {}, db);
     const c = await one('SELECT full_name, phone FROM customers WHERE id = $1', [b.customer_id], db);
-    await notifyTeam('bookings.manage', { type: 'booking', title: `Nobody was found in time for ${b.code}`, body: `The visit was planned for ${clock(b.start_time)}. Contact ${c?.full_name}${c?.phone ? ` on ${c.phone}` : ''} to agree a new time.`, link: `/bookings/${b.id}` }, db);
+    await notifyTeam('bookings.manage', { type: 'booking', title: b.instant ? `Nobody has taken order ${b.code}` : `Nobody was found in time for ${b.code}`, body: b.instant ? `It was ordered at ${clock(b.start_time)}. Send someone, or call ${c?.full_name}${c?.phone ? ` on ${c.phone}` : ''}.` : `The visit was planned for ${clock(b.start_time)}. Contact ${c?.full_name}${c?.phone ? ` on ${c.phone}` : ''} to agree a new time.`, link: `/bookings/${b.id}` }, db);
   });
 }

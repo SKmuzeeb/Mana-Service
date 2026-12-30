@@ -6,21 +6,21 @@ import { AppError, conflict, notFound } from '../errors.ts';
 import { logger } from '../logger.ts';
 import { notifyTeam } from './activity.ts';
 import { DELIVERING, keepsQuiet, assignProvider, candidates, lock, type Actor } from './booking.ts';
-import { amountText, DELIVERY, itemsIn } from './groups.ts';
+import { amountText, DELIVERY, itemsIn, LOOKS_UNTIL } from './groups.ts';
 import { jobName, placeOf } from './i18n.ts';
 import { push, type Push } from './push.ts';
 
 // A phone rings at any hour of the day. Whoever wants quiet turns off new jobs in their app.
 /** This many phones ring at once. If nobody accepts, the next nearest join in while the first keep ringing. */
 const AT_ONCE = 3, NEXT_AFTER = 45, LOOK_AGAIN = 60, TELL_OFFICE = 5;
-const WAITING = `b.provider_id IS NULL AND b.rings AND b.status IN ('requested','pending_confirmation','confirmed') AND b.scheduled_date + b.start_time > localtimestamp`;
+const WAITING = `b.provider_id IS NULL AND b.rings AND b.status IN ('requested','pending_confirmation','confirmed') AND ${LOOKS_UNTIL} > localtimestamp`;
 
 /** Lets the phone answer one offer from its lock screen without a signed-in page. */
 const keyOf = (id: string) => createHmac('sha256', config.JWT_SECRET).update(`job-offer:${id}`).digest('base64url');
 const rightKey = (id: string, key: string) => { const a = Buffer.from(keyOf(id)), b = Buffer.from(key); return a.length === b.length && timingSafeEqual(a, b); };
 
 /** What a provider sees before accepting: the work, the time and the area, but not who the customer is or the exact address. */
-const card = (lang: string) => `o.id, o.distance_km, b.scheduled_date, b.start_time, b.end_time, b.total, CASE WHEN b.stall_id IS NULL AND p.kind IS DISTINCT FROM 'goods' THEN b.provider_earning END provider_earning, (SELECT name FROM stalls WHERE id = b.stall_id) stall_name, EXISTS (SELECT 1 FROM bookings x WHERE x.provider_id = o.provider_id AND p.kind IS DISTINCT FROM 'goods' AND x.scheduled_date = b.scheduled_date AND x.status IN ('provider_assigned','in_progress') AND too_close(x.start_time, x.end_time, b.start_time, b.end_time, travel_minutes(x.id, b.id))) clash, b.quantity, b.unit, ${jobName(lang)} service_name, ${itemsIn(lang, 'false')} items, ${DELIVERY} delivery, ${placeOf('b.location_id')} place`;
+const card = (lang: string) => `o.id, o.distance_km, b.instant, b.scheduled_date, b.start_time, b.end_time, b.total, CASE WHEN b.stall_id IS NULL AND p.kind IS DISTINCT FROM 'goods' THEN b.provider_earning END provider_earning, (SELECT name FROM stalls WHERE id = b.stall_id) stall_name, EXISTS (SELECT 1 FROM bookings x WHERE x.provider_id = o.provider_id AND p.kind IS DISTINCT FROM 'goods' AND x.scheduled_date = b.scheduled_date AND x.status IN ('provider_assigned','in_progress') AND too_close(x.start_time, x.end_time, b.start_time, b.end_time, travel_minutes(x.id, b.id))) clash, b.quantity, b.unit, ${jobName(lang)} service_name, ${itemsIn(lang, 'false')} items, ${DELIVERY} delivery, ${placeOf('b.location_id')} place`;
 export async function ringingFor(providerId: string, lang: string) {
   const list = await rows(`SELECT ${card('$2')} FROM job_offers o JOIN bookings b ON b.id = o.booking_id JOIN providers p ON p.id = o.provider_id WHERE o.provider_id = $1 AND o.status = 'ringing' AND p.status IN ('approved','active') AND ${WAITING} ORDER BY o.created_at`, [providerId, lang]);
   return list.map((o) => ({ ...o, key: keyOf(o.id) }));
@@ -31,6 +31,7 @@ export async function stillRinging(id: string, key: string) {
 }
 
 const when = (o: Row, lang: string) => {
+  if (o.instant) return { te: 'ఇప్పుడే', hi: 'अभी' }[lang] ?? 'Now';
   const day = new Intl.DateTimeFormat(`${lang}-IN`, { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(`${o.scheduled_date}T00:00:00Z`));
   const [h, m] = (o.start_time as string).split(':').map(Number);
   return `${day}, ${h! % 12 || 12}:${String(m).padStart(2, '0')} ${h! < 12 ? 'AM' : 'PM'}`;

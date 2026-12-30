@@ -945,12 +945,21 @@ describe('group services', () => {
     const order = (over: object = {}) => buyer.post('/customer/bookings', { items, scheduledDate: day(3), startTime: '10:00', locationId: town.id, address: '1 Milk street', ...over });
     // An error says which thing it is about.
     expect((await order({ items: [items[0], { ...items[1], quantity: 9 }] })).body.error.fields).toHaveProperty([`items.${curd.id}`]); expect((await order({ items: [items[0], items[0]] })).body.error.fields).toHaveProperty('items'); expect((await order({ items: [] })).status).toBe(422);
-    expect((await order({ startTime: '08:00' })).body.error.fields).toHaveProperty('startTime');
+    // Closed right now, whatever time the clock shows: the order is refused and they learn when it opens.
+    const hours = (from: string, to: string) => pool.query(`UPDATE service_availability SET start_time = ${from}, end_time = ${to} WHERE service_id = ANY($1)`, [[curd.id, ghee.id]]), NOW = "(now() AT TIME ZONE 'Asia/Kolkata')::time", can = async () => ok(await buyer.get(`/public/instant?slugs=${cow.slug},${curd.slug},${ghee.slug}&locationId=${town.id}`));
+    await hours(`CASE WHEN ${NOW} < '12:00' THEN '13:00'::time ELSE '01:00' END`, `CASE WHEN ${NOW} < '12:00' THEN '14:00'::time ELSE '02:00' END`);
+    expect((await order()).body.error.message).toContain('closed now'); const shut = await can(); expect(shut).toMatchObject({ open: false, why: 'closed' }); expect(['01:00', '13:00']).toContain(shut.opensAt);
+    await hours("'00:00'", "'23:59'"); expect(await can()).toMatchObject({ open: true, why: null, opensAt: null });
+    const svcOfVisit = (await one("SELECT s.id FROM services s WHERE service_kind(s.id) = 'visit' AND s.status = 'published' AND s.deleted_at IS NULL AND s.online_booking LIMIT 1"))!;
     const lamp = await add('Lamp', { categoryId: (await one("SELECT id FROM service_categories WHERE parent_id IS NULL AND id <> $1 LIMIT 1", [milk.id]))!.id }); expect((await order({ items: [items[0]!, { serviceId: lamp.id, quantity: 1 }] })).body.error.fields).toHaveProperty('items');
     // An offer counts only for the things it is about.
     const offer = ok(await root.post('/admin/promotions', { name: 'Ghee days', type: 'service_offer', discountType: 'percent', discountValue: 10, startsAt: day(-1), endsAt: day(5), allServices: false, serviceIds: [ghee.id] }), 201);
     expect(ok(await buyer.post('/customer/quote', { items })).discount).toBe(60); expect(ok(await buyer.post('/customer/quote', { items: items.slice(0, 2) })).discount).toBe(0);
-    const id = ok(await order(), 201).id; expect(ok(await order(), 201).id).toBe(id); // tapped twice
+    const id = ok(await order({ scheduledDate: undefined, startTime: undefined }), 201).id; expect(ok(await order(), 201).id).toBe(id); // tapped twice
+    // Nobody chooses a time for it, and a time that an older app sends does not count. It is free to cancel until somebody has taken it.
+    expect(await one(`SELECT instant, scheduled_date = (now() AT TIME ZONE 'Asia/Kolkata')::date today, abs(extract(epoch FROM (now() AT TIME ZONE 'Asia/Kolkata')::time - start_time)) < 180 AS now FROM bookings WHERE id = $1`, [id])).toEqual({ instant: true, today: true, now: true });
+    expect(ok(await buyer.get(`/customer/bookings/${id}`))).toMatchObject({ instant: true, canReschedule: false, canCancel: true, cancelFee: 0 });
+    expect((await buyer.post('/customer/bookings', { serviceId: svcOfVisit.id, locationId: town.id, address: '1 Milk street' })).body.error.fields).toHaveProperty('scheduledDate'); // a visit still needs one
     expect(ok(await buyer.get(`/customer/bookings/${id}`))).toMatchObject({ serviceName: 'Cow milk +2', delivery: true, quantity: null, price: 778, total: 718, items: [{ name: 'Cow milk', quantity: 2, unit: 'litre', price: 128, slug: cow.slug, groupId: milk.id }, { name: 'Curd', quantity: 0.5 }, { name: 'Ghee' }] });
     expect(Number((await one('SELECT commission_value v FROM bookings WHERE id = $1', [id]))!.v)).toBe(12.29); // 20% of 178 and 10% of 600
     ok(await root.post(`/admin/bookings/${id}/price`, { price: 1556 })); expect(ok(await root.get(`/admin/bookings/${id}`))).toMatchObject({ discount: 120, items: [{ name: 'Cow milk' }, {}, {}] }); ok(await root.post(`/admin/bookings/${id}/price`, { price: 778 }));
@@ -958,7 +967,7 @@ describe('group services', () => {
     ok(await root.post(`/admin/bookings/${id}/assign`, { providerId: sellerId, override: true }));
     expect(ok(await seller.get(`/provider/bookings/${id}`))).toMatchObject({ serviceName: 'Cow milk +2', items: [{ name: 'Cow milk', quantity: 2 }, { name: 'Curd', unit: 'kg' }, { name: 'Ghee' }] });
     expect(ok(await root.get(`/admin/bookings?serviceId=${ghee.id}`))).toMatchObject([{ id, serviceName: 'Cow milk +2' }]);
-    ok(await buyer.post(`/customer/bookings/${id}/reschedule`, { scheduledDate: day(4), startTime: '11:00' }), 204); expect((await buyer.post(`/customer/bookings/${id}/reschedule`, { scheduledDate: day(4), startTime: '13:00' })).status).toBe(422);
+    expect((await buyer.post(`/customer/bookings/${id}/reschedule`, { scheduledDate: day(4), startTime: '11:00' })).status).toBe(409);
     ok(await root.post(`/admin/bookings/${id}/status`, { status: 'in_progress' })); ok(await root.post(`/admin/bookings/${id}/payments`, { kind: 'payment', amount: 718, method: 'upi' }), 201); ok(await root.post(`/admin/bookings/${id}/status`, { status: 'completed' }));
     const bill = ok(await buyer.get(`/public/bills/${(await one('SELECT token FROM bills WHERE booking_id = $1', [id]))!.token}`));
     expect(bill).toMatchObject({ price: 778, discount: 60, service: 'Cow milk • 2 litre, Curd • 500 gram, Ghee • 1 kg', items: [{ name: 'Cow milk • 2 litre', price: 128 }, { name: 'Curd • 500 gram', price: 50 }, { name: 'Ghee • 1 kg', price: 600 }] });
@@ -1001,6 +1010,7 @@ describe('group services', () => {
     ok(await root.put(`/admin/stalls/${shop.id}`, { name: 'Ravi Dairy', categoryId: milk.id, phone: '9820000001', address: 'Main road', opensAt: '06:00', closesAt: '22:00', commissionPercent: 10, minOrder: 700 })); expect((await order(both)).body.error.message).toContain('₹700');
     ok(await root.put(`/admin/stalls/${shop.id}`, { name: 'Ravi Dairy', categoryId: milk.id, phone: '9820000001', address: 'Main road', opensAt: '09:00', closesAt: '20:00', commissionPercent: 10, minOrder: 50 }));
     expect(ok(await buyer.get(`/public/services/${paneer.slug},${butter.slug}/slots?date=${day(5)}&locationId=${town.id}`))[0].startTime).toBe('09:00');
+    ok(await root.put(`/admin/stalls/${shop.id}`, { name: 'Ravi Dairy', categoryId: milk.id, phone: '9820000001', address: 'Main road', opensAt: '00:00', closesAt: '23:59', commissionPercent: 10, minOrder: 50 }));
     // Two orders at the same time go to the same person.
     const a = ok(await order(both), 201), b = ok(await order([both[1]!]), 201);
     for (const x of [a, b]) ok(await root.post(`/admin/bookings/${x.id}/assign`, { providerId: sellerId, override: true }));
@@ -1011,10 +1021,15 @@ describe('group services', () => {
     ok(await root.post(`/admin/bookings/${a.id}/status`, { status: 'in_progress' })); expect((await seller.post(`/provider/bookings/${a.id}/cash`, { amount: 600 })).status).toBe(422);
     expect(ok(await seller.post(`/provider/bookings/${a.id}/cash`, { amount: 650 })).amount).toBe(650); expect((await seller.post(`/provider/bookings/${a.id}/cash`, { amount: 650 })).status).toBe(409);
     // The next order waits while they are out, and rings the moment they are done.
-    ok(await seller.patch('/provider/me', { locationId: town.id })); const c = ok(await order([both[1]!], { startTime: '11:00' }), 201), offers = async () => (ok(await seller.get('/provider/offers')) as any[]).filter((o) => o.stallName === 'Ravi Dairy');
+    ok(await seller.patch('/provider/me', { locationId: town.id })); const c = ok(await order([{ ...both[1]!, quantity: 1 }]), 201), offers = async () => (ok(await seller.get('/provider/offers')) as any[]).filter((o) => o.stallName === 'Ravi Dairy');
     await ringJobs(); expect(await offers()).toEqual([]);
     ok(await root.post(`/admin/bookings/${a.id}/status`, { status: 'completed' }));
-    await ringJobs(); expect(await offers()).toMatchObject([{ serviceName: 'Butter', providerEarning: null, clash: false }]); ok(await buyer.post(`/customer/bookings/${c.id}/cancel`, { reason: 'Test' }), 204);
+    await ringJobs(); expect(await offers()).toEqual([]); // the second one they hold comes first
+    await pool.query("UPDATE bookings SET provider_id = NULL, status = CASE WHEN id = $1 THEN 'confirmed' ELSE 'cancelled' END, rings = false WHERE provider_id = $2 AND status IN ('provider_assigned','in_progress')", [b.id, sellerId]); await pool.query('UPDATE bookings SET ring_next_at = now() WHERE id = $1', [c.id]); // also what the tests before left with them
+    await ringJobs(); expect(await offers()).toMatchObject([{ serviceName: 'Butter', instant: true, providerEarning: null, clash: false }]);
+    // Nobody took it for ten minutes: the customer and the office hear it, and it keeps ringing.
+    await pool.query("UPDATE bookings SET scheduled_date = (now() AT TIME ZONE 'Asia/Kolkata' - interval '20 minutes')::date, start_time = (now() AT TIME ZONE 'Asia/Kolkata' - interval '20 minutes')::time WHERE id = $1", [c.id]);
+    await watchVisits(); expect((ok(await buyer.get('/customer/notifications')) as any[]).map((n) => n.title)).toContain('We are still looking for someone'); await ringJobs(); expect(await offers()).toHaveLength(1); ok(await buyer.post(`/customer/bookings/${c.id}/cancel`, { reason: 'Test' }), 204);
     await pool.query('DELETE FROM job_offers'); await pool.query('UPDATE bookings SET rings = false WHERE provider_id IS NULL'); // the ringing tests start from silence
     const mine = ok(await seller.get('/provider/delivery')); expect(mine.cash).toBe(650); expect(mine.month).toBeGreaterThan(0); expect((await seller.post('/provider/wallet/withdrawals', { amount: 100 })).status).toBe(409);
     const row = async () => ok(await root.get('/admin/delivery-team')).team.find((p: any) => p.id === sellerId); expect(await row()).toMatchObject({ cash: 650 });
@@ -1035,7 +1050,7 @@ describe('group services', () => {
     ok(await manager.patch(`/admin/categories/${milk.id}/status`, { isActive: false })); ok(await manager.patch(`/admin/categories/${milk.id}/status`, { isActive: false }));
     expect(await listed()).toBe(false); expect(ok(await buyer.get('/public/categories')).some((c: any) => [milk.id, dairy.id].includes(c.id))).toBe(false);
     for (const p of [`/public/services/${cow.slug}`, `/public/services/${cow.slug}/slots?date=${day(2)}`]) expect((await buyer.get(p)).status).toBe(404);
-    expect((await buyer.post('/customer/quote', { serviceId: cow.id, quantity: 1 })).status).toBe(422); expect((await buy({ startTime: '12:00' })).body.error.message).toBe('Milk and meat is switched off for now, so it cannot be booked');
+    expect((await buyer.post('/customer/quote', { serviceId: cow.id, quantity: 1 })).status).toBe(422); expect((await buy({ quantity: 3 })).body.error.message).toBe('Milk and meat is switched off for now, so it cannot be booked');
     expect((await news()).filter((x) => x === 'Milk and meat is switched off for now')).toHaveLength(1);
     expect(ok(await seller.get('/provider/me')).services).toMatchObject([{ id: cow.id, on: false, group: 'Milk and meat' }]);
     ok(await seller.put('/provider/services', { serviceIds: [] })); expect(ok(await seller.get('/provider/me')).services).toHaveLength(1); // their list does not show it, so saving the list keeps it

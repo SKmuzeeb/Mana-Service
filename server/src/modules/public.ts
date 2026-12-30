@@ -5,7 +5,7 @@ import { config } from '../config.ts';
 import { insert, one, rows, Where, type Row } from '../db.ts';
 import { conflict, notFound } from '../errors.ts';
 import { csvList, flag, isoDate, limit, listQuery, orderBy, Page, phone, route, text, uuid } from '../http.ts';
-import { openSlots, shared, together } from '../lib/booking.ts';
+import { instantNow, openSlots, shared, together } from '../lib/booking.ts';
 import { siteUrls } from '../lib/addresses.ts';
 import { fieldsIn } from '../lib/groups.ts';
 import { requestLanguage, tr } from '../lib/i18n.ts';
@@ -68,6 +68,11 @@ route('get', '/public/services/:slug/slots', { tag, summary: 'Bookable time wind
   if (list.length < slugs.length) throw notFound('Service');
   const moved = q.bookingId ? await one('SELECT location_id FROM bookings WHERE id = $1', [q.bookingId]) : undefined;
   return openSlots(list, q.date, { locationId: q.locationId ?? moved?.location_id, booking: q.bookingId });
+});
+route('get', '/public/instant', { tag, summary: 'Whether things from a shop can be brought right away, and when it opens next', query: z.object({ slugs: z.string().max(4000), locationId: uuid.optional() }) }, async ({ query: q }) => {
+  const slugs = [...new Set(q.slugs.split(',').filter(Boolean))].slice(0, 30), list = await rows(`SELECT s.* FROM services s WHERE ${published} AND s.slug = ANY($1)`, [slugs]);
+  if (!list.length) throw notFound('Service');
+  return instantNow(list, q.locationId);
 });
 route('get', '/public/basket', { tag, summary: 'What is in a basket, and the rules and hours that all of it shares', query: z.object({ slugs: z.string().max(4000), lang: z.string().optional() }) }, async ({ query: q, req }) => {
   const slugs = [...new Set(q.slugs.split(',').filter(Boolean))].slice(0, 30);

@@ -1,4 +1,4 @@
-import { ChevronRight, CalendarClock, Check, Clock, MapPin, Phone, RotateCcw, SearchX, Store } from 'lucide-react';
+import { ChevronRight, CalendarClock, Check, Clock, MapPin, Phone, RotateCcw, SearchX, Store, Zap } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Thumb } from '@/components/icons';
@@ -25,7 +25,7 @@ export default function ServicePage() {
   if (!s) return <div className="wrap py-10"><DetailSkeleton /></div>;
   const r = s.rules, shots = [...new Set([s.thumbnailUrl, ...s.gallery].filter(Boolean))] as string[];
   const days = [1, 2, 3, 4, 5, 6, 0].map((d) => { const x = s.availability.filter((a) => a.weekday === d); return { d, text: x.length ? `${clock(x[0]!.startTime)} – ${clock(x.at(-1)!.endTime)}` : t('Closed') }; });
-  const rules = [
+  const rules = s.kind === 'goods' ? [t('We bring it right away. There is no time to choose.'), !r.cancellationAllowed ? t('To cancel, please contact us.') : r.cancellationFeePercent > 0 && r.cancellationWindowHours > 0 ? t('Cancel free until somebody takes your order. After that the fee is {p}% of the price.', { p: r.cancellationFeePercent }) : t('Cancel free until your order reaches you.')] : [
     r.rescheduleAllowed ? t('Change the time up to {h} hours before the visit.', { h: r.rescheduleWindowHours }) : t('The time cannot be changed online after booking.'),
     !r.cancellationAllowed ? t('To cancel, please contact us.') : r.cancellationFeePercent > 0 ? t('Cancel free up to {h} hours before a confirmed visit. After that the fee is {p}% of the price.', { h: r.cancellationWindowHours, p: r.cancellationFeePercent }) : t('Cancel free at any time before work starts.'),
     s.confirmationType === 'instant' ? t('Confirmed as soon as you book.') : t('We confirm each booking ourselves, then assign someone.'),
@@ -47,7 +47,7 @@ export default function ServicePage() {
         <section id="reviews" className="mt-9"><h2 className="text-lg font-semibold">{t('Reviews')}</h2>{!s.reviews.length ? <p className="mt-2 text-sm text-muted">{t('Nobody has reviewed this service yet.')}</p> : <div className="mt-3"><ReviewCard title={<Rating value={s.ratingAvg} count={s.ratingCount} />} list={s.reviews} count={s.ratingCount} path={`/public/services/${slug}/reviews?lang=${lang}`} by={c?.businessName} /></div>}</section>
       </div>
       <aside className="hidden lg:block"><div className="sticky top-24 rounded-panel border p-5"><p className="tnum text-[26px] font-semibold tracking-tight">{price(s.pricing, t)}</p><PriceNote s={s} /><div className="mt-5">{book}</div>
-        <ul className="mt-5 space-y-3 border-t pt-5 text-sm text-muted">{rules.map((x, i) => <li key={x} className="flex gap-2.5">{i === 0 ? <RotateCcw className="mt-0.5 size-4 shrink-0" /> : i === 1 ? <CalendarClock className="mt-0.5 size-4 shrink-0" /> : <Check className="mt-0.5 size-4 shrink-0" />}{x}</li>)}</ul></div></aside>
+        <ul className="mt-5 space-y-3 border-t pt-5 text-sm text-muted">{rules.map((x, i) => <li key={x} className="flex gap-2.5">{i === 0 && s.kind === 'goods' ? <Zap className="mt-0.5 size-4 shrink-0" /> : i === 0 ? <RotateCcw className="mt-0.5 size-4 shrink-0" /> : i === 1 ? <CalendarClock className="mt-0.5 size-4 shrink-0" /> : <Check className="mt-0.5 size-4 shrink-0" />}{x}</li>)}</ul></div></aside>
       <ul className="space-y-2 rounded-panel border p-4 text-sm text-muted lg:hidden">{rules.map((x) => <li key={x}>{x}</li>)}</ul>
     </div>
     <div className="fixed inset-x-0 bottom-0 z-40 flex items-center gap-4 border-t bg-white px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden"><p className="tnum shrink-0 text-base font-semibold">{price(s.pricing, t)}</p><div className="flex-1">{book}</div></div>

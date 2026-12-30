@@ -70,7 +70,7 @@ export const priceOf = (parts: Part[]) => (parts.some((x) => x.price == null) ? 
 export async function linesOf(db: Db, n: Wanted, strict: boolean): Promise<OrderLine[]> {
   const want = n.items?.length ? n.items : [{ serviceId: n.serviceId!, quantity: n.quantity, answers: n.answers }], many = want.length > 1;
   if (new Set(want.map((x) => x.serviceId)).size < want.length) throw invalid('items', 'Something is in the basket twice');
-  const found = new Map((await rows(`SELECT s.*, to_jsonb(p) pricing, service_fields(s.id) fields, category_live(s.category_id) open, st.name stall_name, st.is_open stall_open, st.min_order stall_min, g.id group_id, ${nameOf('category', 'g.id')} group_name, ${nameOf('service', 's.id')} AS name FROM services s JOIN service_categories g ON g.id = category_root(s.category_id) LEFT JOIN pricing_configurations p ON p.service_id = s.id LEFT JOIN stalls st ON st.id = s.stall_id WHERE s.id = ANY($1) AND s.deleted_at IS NULL AND s.status = 'published'`, [want.map((x) => x.serviceId)], db)).map((s) => [s.id as string, s]));
+  const found = new Map((await rows(`SELECT s.*, to_jsonb(p) pricing, service_fields(s.id) fields, category_live(s.category_id) open, service_kind(s.id) kind, st.name stall_name, st.is_open stall_open, st.min_order stall_min, g.id group_id, ${nameOf('category', 'g.id')} group_name, ${nameOf('service', 's.id')} AS name FROM services s JOIN service_categories g ON g.id = category_root(s.category_id) LEFT JOIN pricing_configurations p ON p.service_id = s.id LEFT JOIN stalls st ON st.id = s.stall_id WHERE s.id = ANY($1) AND s.deleted_at IS NULL AND s.status = 'published'`, [want.map((x) => x.serviceId)], db)).map((s) => [s.id as string, s]));
   const list = want.map((x) => about(many, x.serviceId, () => {
     const s = found.get(x.serviceId);
     if (!s) throw invalid('serviceId', 'This service is not available for booking');
@@ -146,13 +146,32 @@ export async function openSlots(list: Row[], date: string, at: At = {}, db?: Db)
   const people = hours.length ? await staffed(list, date, at, db) : undefined;
   return (people ? shared([hours, people]) : hours).filter((s) => hoursUntil(date, s.end_time) > service.min_advance_hours);
 }
+/** The clock in India, where all of this happens. */
+const rightNow = () => { const x = new Date(Date.now() + 330 * 60_000).toISOString(); return { date: x.slice(0, 10), time: x.slice(11, 16) }; };
+/** Whether things can be brought right away: the shop is open and somebody who delivers there is working. */
+export async function instantNow(list: Row[], locationId?: string | null, db?: Db): Promise<{ open: boolean; why: 'closed' | 'nobody' | null; opens_on: string | null; opens_at: string | null }> {
+  const { date, time } = rightNow(), inside = (h: Hours[]) => h.some((x) => time >= x.start_time && time <= x.end_time);
+  const open = (await rows('SELECT service_id, weekday, start_time, end_time FROM service_availability WHERE service_id = ANY($1) ORDER BY start_time', [list.map((s) => s.id)], db)) as (Hours & Row)[];
+  const on = (d: number) => shared(list.map((s) => open.filter((x) => x.service_id === s.id && x.weekday === d).map(({ start_time, end_time }) => ({ start_time, end_time }))));
+  if (!inside(on(weekday(date)))) {
+    for (let n = 0; n <= 7; n++) { // when it opens next
+      const day = new Date(Date.parse(`${date}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10), next = on(weekday(day)).find((x) => n > 0 || x.start_time > time);
+      if (next) return { open: false, why: 'closed', opens_on: day, opens_at: next.start_time };
+    }
+    return { open: false, why: 'closed', opens_on: null, opens_at: null };
+  }
+  const people = await staffed(list, date, { locationId }, db);
+  return people && !inside(people) ? { open: false, why: 'nobody', opens_on: null, opens_at: null } : { open: true, why: null, opens_on: null, opens_at: null };
+}
+/** A late fee applies close to a visit. An order from a shop is free to cancel until somebody has taken it. */
+const lateFee = (b: Row, s: Row) => ((b.instant ? b.status === 'provider_assigned' && s.cancellation_window_hours > 0 : ['confirmed', 'provider_assigned'].includes(b.status) && hoursUntil(b.scheduled_date, b.start_time) < s.cancellation_window_hours) ? Math.round((b.total ?? 0) * s.cancellation_fee_percent) / 100 : 0);
 /** What the customer may still do themselves, using the same rules that cancelling and rescheduling enforce. */
 export function customerOptions(b: Row, s: Row) {
   const left = hoursUntil(b.scheduled_date, b.start_time), waiting = ['requested', 'pending_confirmation', 'confirmed', 'provider_assigned'].includes(b.status);
   const canCancel = waiting && s.cancellation_allowed;
   return {
-    can_cancel: canCancel, cancel_fee: canCancel && ['confirmed', 'provider_assigned'].includes(b.status) && left < s.cancellation_window_hours ? Math.round((b.total ?? 0) * s.cancellation_fee_percent) / 100 : 0,
-    can_reschedule: waiting && s.reschedule_allowed && b.reschedule_count < s.max_reschedules && left >= s.reschedule_window_hours,
+    can_cancel: canCancel, cancel_fee: canCancel ? lateFee(b, s) : 0,
+    can_reschedule: waiting && !b.instant && s.reschedule_allowed && b.reschedule_count < s.max_reschedules && left >= s.reschedule_window_hours,
   };
 }
 async function checkTime(list: Row[], date: string, start: string, actor: Actor, at: At, db: Db) {
@@ -168,12 +187,12 @@ async function busy(db: Db, providerId: string, date: string, start: string, end
 }
 
 /* ---------- actions ---------- */
-export interface NewBooking extends Wanted { customerId: string; scheduledDate: string; startTime: string; contactName?: string | null; contactPhone?: string | null; locationId?: string | null; address?: string; customerNotes?: string; couponCode?: string | null; price?: number | null; latitude?: number | null; longitude?: number | null; /** Online payment is on, so the service's advance is asked first. */ askAdvance?: boolean }
+export interface NewBooking extends Wanted { customerId: string; /** Not for an order from a shop, which is brought right away. */ scheduledDate?: string | null; startTime?: string | null; contactName?: string | null; contactPhone?: string | null; locationId?: string | null; address?: string; customerNotes?: string; couponCode?: string | null; price?: number | null; latitude?: number | null; longitude?: number | null; /** Online payment is on, so the service's advance is asked first. */ askAdvance?: boolean }
 /** The same visit asked for twice, by a double tap or a slow connection. Requests of one customer wait for each other here. */
 export async function sameBooking(db: Db, n: NewBooking) {
   await db.query('SELECT 1 FROM customers WHERE id = $1 FOR UPDATE', [n.customerId]);
   const want = n.items ?? (n.quantity == null ? [] : [{ serviceId: n.serviceId!, quantity: n.quantity }]);
-  return one(`SELECT * FROM bookings WHERE customer_id = $1 AND service_id = $2 AND scheduled_date = $3 AND start_time = $4 AND location_id IS NOT DISTINCT FROM $5::uuid AND lower(address) = lower($6) AND (SELECT coalesce(jsonb_object_agg(i.service_id, i.quantity), '{}') FROM booking_items i WHERE i.booking_id = bookings.id) = $7::jsonb AND status NOT IN ('completed','cancelled','rejected') LIMIT 1`, [n.customerId, n.items?.[0]?.serviceId ?? n.serviceId, n.scheduledDate, n.startTime, n.locationId ?? null, n.address ?? '', JSON.stringify(Object.fromEntries(want.map((x) => [x.serviceId, x.quantity])))], db);
+  return one(`SELECT * FROM bookings WHERE customer_id = $1 AND service_id = $2 AND CASE WHEN instant THEN advance_waiting OR created_at > now() - interval '2 minutes' ELSE scheduled_date = $3::date AND start_time = $4::time END AND location_id IS NOT DISTINCT FROM $5::uuid AND lower(address) = lower($6) AND (SELECT coalesce(jsonb_object_agg(i.service_id, i.quantity), '{}') FROM booking_items i WHERE i.booking_id = bookings.id) = $7::jsonb AND status NOT IN ('completed','cancelled','rejected') LIMIT 1`, [n.customerId, n.items?.[0]?.serviceId ?? n.serviceId, n.scheduledDate ?? null, n.startTime ?? null, n.locationId ?? null, n.address ?? '', JSON.stringify(Object.fromEntries(want.map((x) => [x.serviceId, x.quantity])))], db);
 }
 export async function createBooking(db: Db, n: NewBooking, actor: Actor) {
   const list = await linesOf(db, n, actor.type === 'customer'), s = together(list.map((x) => x.s)), many = list.length > 1, first = list[0]!;
@@ -181,7 +200,14 @@ export async function createBooking(db: Db, n: NewBooking, actor: Actor) {
   const c = await one('SELECT * FROM customers WHERE id = $1', [n.customerId], db);
   if (!c) throw invalid('customerId', 'Choose a customer');
   if (c.status !== 'active') throw invalid('customerId', 'This customer account is not active');
-  await checkTime(list.map((x) => x.s), n.scheduledDate, n.startTime, actor, { locationId: n.locationId }, db);
+  const instant = first.s.kind === 'goods', { date, time } = instant ? rightNow() : { date: n.scheduledDate, time: n.startTime };
+  if (!date) throw invalid('scheduledDate', 'Choose a date');
+  if (!time) throw invalid('startTime', 'Choose a time');
+  if (!instant) await checkTime(list.map((x) => x.s), date, time, actor, { locationId: n.locationId }, db);
+  else if (actor.type !== 'admin') { // staff may take an order by phone at any hour
+    const { why } = await instantNow(list.map((x) => x.s), n.locationId, db);
+    if (why) throw invalid('serviceId', why === 'closed' ? 'This shop is closed now. Please order when it opens.' : 'Nobody is delivering at this hour. Please try again later.');
+  }
   if (s.service_type === 'home') {
     if (!n.locationId) throw invalid('locationId', 'Choose the service location');
     if (!n.address) throw invalid('address', 'Enter the address for the visit');
@@ -197,7 +223,7 @@ export async function createBooking(db: Db, n: NewBooking, actor: Actor) {
   const advance = n.askAdvance ? advanceFor(s, price == null ? null : price - (offer?.discount ?? 0)) : 0;
   const status: BookingStatus = actor.type === 'admin' || (s.confirmation_type === 'instant' && !advance) ? 'confirmed' : 'requested';
   const b = await insert('bookings', {
-    customerId: c.id, stallId: first.s.stall_id ?? null, serviceId: first.serviceId, more: list.length - 1, source: actor.type === 'admin' ? 'admin' : 'app', scheduledDate: n.scheduledDate, startTime: n.startTime, endTime: endTime(n.startTime, s, n.hours), hours: n.hours ?? null, quantity: many ? null : first.quantity, unit: many || first.quantity == null ? null : first.s.pricing.unit, details: JSON.stringify(many ? [] : first.details), contactName: n.contactPhone ? n.contactName ?? null : null, contactPhone: n.contactPhone ?? null,
+    customerId: c.id, stallId: first.s.stall_id ?? null, serviceId: first.serviceId, more: list.length - 1, source: actor.type === 'admin' ? 'admin' : 'app', instant, scheduledDate: date, startTime: time, endTime: endTime(time, s, n.hours), hours: n.hours ?? null, quantity: many ? null : first.quantity, unit: many || first.quantity == null ? null : first.s.pricing.unit, details: JSON.stringify(many ? [] : first.details), contactName: n.contactPhone ? n.contactName ?? null : null, contactPhone: n.contactPhone ?? null,
     locationId: n.locationId ?? null, address: n.address ?? '', latitude: n.latitude ?? null, longitude: n.longitude ?? null, customerNotes: n.customerNotes ?? '', price, discount: offer?.discount ?? 0, promotionId: offer?.promotionId ?? null, couponId: offer?.couponId ?? null, status, advance, advanceWaiting: advance > 0, rings: !advance, ...commissionOf(list),
   }, db);
   for (const [i, x] of list.entries()) if (x.quantity != null) await insert('booking_items', { bookingId: b.id, position: i + 1, serviceId: x.serviceId, quantity: x.quantity, unit: x.s.pricing.unit, price: many ? x.price : price, details: JSON.stringify(x.details) }, db);
@@ -253,7 +279,7 @@ async function cancelBooking(db: Db, b: Row, actor: Actor, reason: string) {
   if (actor.type === 'customer') {
     if (b.status === 'in_progress') throw conflict(isDelivery(b) ? 'Your order has reached you, so it can no longer be cancelled in the app' : 'Work has started, so this booking can no longer be cancelled in the app');
     if (!s.cancellation_allowed) throw conflict('This service cannot be cancelled in the app. Please contact support');
-    if (['confirmed', 'provider_assigned'].includes(b.status) && hoursUntil(b.scheduled_date, b.start_time) < s.cancellation_window_hours) fee = Math.round((b.total ?? 0) * s.cancellation_fee_percent) / 100;
+    fee = lateFee(b, s);
   }
   await update('bookings', b.id, { status: 'cancelled', cancelReason: reason, cancelledBy: actor.type === 'system' ? 'admin' : actor.type, cancellationFee: fee, advanceWaiting: false, startCode: null, finishCode: null }, db);
   await history(db, b.id, actor, 'status_changed', b.status, 'cancelled', reason + (fee ? ` (late cancellation fee ₹${fee})` : ''));
@@ -310,7 +336,7 @@ export async function assignProvider(db: Db, id: string, providerId: string, act
   }
   await update('bookings', id, { providerId, salaried: p.kind === 'goods', status: 'provider_assigned', advanceWaiting: false, rings: true, needsCodes: actor.type === 'provider' }, db);
   await history(db, id, actor, 'provider_assigned', b.status, 'provider_assigned', `${p.full_name}${p.warnings.length ? ` (${p.warnings.join(', ').toLowerCase()})` : ''}`);
-  if (actor.type !== 'provider') await notifyProfile('providers', providerId, { type: 'booking', title: `New ${isDelivery(b) ? 'delivery' : 'job'}: ${b.code}`, body: `${b.scheduled_date} at ${b.start_time}`, link: id }, db);
+  if (actor.type !== 'provider') await notifyProfile('providers', providerId, { type: 'booking', title: `New ${isDelivery(b) ? 'delivery' : 'job'}: ${b.code}`, body: b.instant ? 'Please bring it now.' : `${b.scheduled_date} at ${b.start_time}`, link: id }, db);
   await notifyProfile('providers', b.provider_id, { type: 'booking', title: `You are no longer assigned to ${b.code}`, link: id }, db);
   await tellCustomer(b, 'accepted', { name: p.full_name }, db);
   if (actor.type === 'provider') await giveStartCode(db, b, p.full_name); else await update('bookings', id, { startCode: null }, db);
@@ -319,6 +345,7 @@ export async function assignProvider(db: Db, id: string, providerId: string, act
 export async function rescheduleBooking(db: Db, id: string, date: string, start: string, actor: Actor, note = '') {
   const b = await lock(db, id);
   if (!['requested', 'pending_confirmation', 'confirmed', 'provider_assigned'].includes(b.status)) throw conflict(`A booking that is ${label(b.status)} cannot be rescheduled`);
+  if (b.instant) throw conflict('This order is brought right away, so it has no time to change');
   if (b.scheduled_date === date && b.start_time === start) throw invalid('startTime', 'Choose a different date or time');
   const list = await servicesOf(id, db), s = together(list);
   if (actor.type === 'customer') {
@@ -433,7 +460,8 @@ export async function recordPayment(db: Db, id: string, p: { kind: 'payment' | '
 async function advancePaid(db: Db, b: Row) {
   const x = (await one(`SELECT c.full_name, ${jobNameOf()} AS name FROM bookings b JOIN customers c ON c.id = b.customer_id WHERE b.id = $1`, [b.id], db))!;
   const now = b.status === 'requested' && together(await servicesOf(b.id, db)).confirmation_type === 'instant';
-  await update('bookings', b.id, { advanceWaiting: false, rings: true, ringNextAt: new Date(), status: now ? 'confirmed' : undefined }, db);
+  const { date, time } = rightNow(); // an order from a shop is on its way from the moment it is paid
+  await update('bookings', b.id, { ...(b.instant && { scheduledDate: date, startTime: time, endTime: endTime(time, together(await servicesOf(b.id, db))) }), advanceWaiting: false, rings: true, ringNextAt: new Date(), status: now ? 'confirmed' : undefined }, db);
   if (now) await history(db, b.id, { id: null, name: 'Homiwell', type: 'system' }, 'status_changed', b.status, 'confirmed', 'Advance paid');
   await notifyTeam('bookings.manage', { type: 'booking', title: `New ${isDelivery(b) ? 'order' : 'booking'} ${b.code}`, body: `${x.full_name} ${isDelivery(b) ? 'ordered' : 'booked'} ${x.name}`, link: `/bookings/${b.id}` }, db);
 }
