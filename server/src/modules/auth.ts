@@ -269,7 +269,8 @@ for (const type of ['admin', 'owner'] as const) route('post', `/${type}/uploads`
   try { photo = cleanPhoto(req.file.buffer); } catch {
     throw badRequest('That file is not a JPEG, PNG or WebP image');
   }
-  const name = `${randomUUID()}.${photo.ext}`;
+  // A picture without a background is shown without a frame. Its name says so.
+  const id = randomUUID(), name = `${photo.clear ? `cccccccc${id.slice(8)}` : id}.${photo.ext}`;
   await saveFile(name, photo.type, photo.data);
   return { url: `/uploads/${name}` };
 });

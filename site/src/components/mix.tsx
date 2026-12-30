@@ -15,7 +15,7 @@ export function TwoOrders({ name: b, group, onClose, onAdd }: { name: string; gr
 /** Someone who comes to work, while a basket is waiting. */
 export function VisitFirst({ onClose, onBook }: { onClose: () => void; onBook: () => void }) {
   const { t } = useI18n(), go = useNavigate(), list = useWaiting();
-  return <Dialog open onClose={onClose} art="wrench" title={t('This is a visit, not a delivery')}>
+  return <Dialog open onClose={onClose} art="tools" title={t('This is a visit, not a delivery')}>
     <p className="text-sm">{t('You have {name} in your basket. Someone else comes for this work, so it is booked by itself. Your basket stays on hold until you order it.', { name: list.map((x) => x.name).join(', ') })}</p>
     <div className="mt-5 flex flex-col gap-2"><Button onClick={() => { onClose(); onBook(); }}>{t('Book the visit, keep my basket')}</Button><Button variant="outline" onClick={() => go('/basket')}>{t('Order my basket first')}</Button><Button variant="outline" onClick={() => { for (const x of list) basket.clear(x.id); onClose(); onBook(); }}>{t('Empty the basket and book')}</Button></div></Dialog>;
 }

@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Pressable, useWindowDimensions, View, type FlatList, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { Animated, Image, Pressable, useWindowDimensions, View, type FlatList, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import type { Category } from '../lib/types';
+import { pic } from '../lib/api';
+import { CUTS } from '../ui/cuts';
 import { Photo, T } from '../ui/kit';
 import { C } from '../ui/theme';
 
@@ -39,10 +41,11 @@ export function GroupTabs({ list, value, onChange }: { list: Category[]; value: 
 }
 function Tab({ g, width, on, x, at, onPress }: { g: Category; width: number; on: boolean; x: Animated.Value; at: number; onPress: () => void }) {
   const range = [at - width, at, at + width], fade = (a: number, b: number) => x.interpolate({ inputRange: range, outputRange: [a, b, a], extrapolate: 'clamp' });
+  const own = pic(g.coverUrl), free = own ? (/\/cccccccc-/.test(own) ? { uri: own } : undefined) : CUTS[g.icon]; // the server marks pictures without a background
   return <Pressable accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={g.name} onPress={onPress} style={{ width, height: HIGH, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}>
     {/* The plain tab fades away while the curved one takes its place. */}
     <Animated.View pointerEvents="none" style={{ position: 'absolute', left: 3, right: 3, top: 12, bottom: 0, borderTopLeftRadius: 18, borderTopRightRadius: 18, backgroundColor: 'rgba(255,255,255,0.09)', opacity: fade(1, 0) }} />
-    <Animated.View style={{ transform: [{ scale: fade(0.84, 1) }, { translateY: fade(4, 0) }], borderRadius: 27, boxShadow: '0px 4px 10px rgba(9, 18, 36, 0.28)' }}><Photo src={g.coverUrl} icon={g.icon} round={27} style={{ width: 54, height: 54, borderWidth: 2, borderColor: C.white }} /></Animated.View>
+    {free ? <Animated.View style={{ transform: [{ scale: fade(0.8, 1.08) }, { translateY: fade(4, 0) }] }}><Image source={free} fadeDuration={0} resizeMode="contain" style={{ width: 60, height: 54 }} /></Animated.View> : <Animated.View style={{ transform: [{ scale: fade(0.84, 1) }, { translateY: fade(4, 0) }], borderRadius: 27, boxShadow: '0px 4px 10px rgba(9, 18, 36, 0.28)' }}><Photo src={g.coverUrl} icon={g.icon} round={27} style={{ width: 54, height: 54, borderWidth: 2, borderColor: C.white }} /></Animated.View>}
     <View style={{ height: 22, marginTop: 5, alignSelf: 'stretch' }}>{([[C.white, fade(1, 0), 'semi'], [C.navy, fade(0, 1), 'bold']] as const).map(([color, opacity, w]) => <Animated.View key={color} style={{ position: 'absolute', left: 0, right: 0, opacity }}><T s="small" w={w} center color={color} fit>{g.name}</T></Animated.View>)}</View>
   </Pressable>;
 }

@@ -51,8 +51,8 @@ function jpeg(b: Buffer) {
   }
 }
 /** Looks at the real content, not the file's name. Throws for anything that is not a whole picture. */
-export function cleanPhoto(b: Buffer): { ext: 'webp' | 'png' | 'jpg'; type: string; data: Buffer } {
-  if (b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP') return { ext: 'webp', type: 'image/webp', data: webp(b) };
+export function cleanPhoto(b: Buffer): { ext: 'webp' | 'png' | 'jpg'; type: string; data: Buffer; clear?: boolean } {
+  if (b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP') { const data = webp(b); return { ext: 'webp', type: 'image/webp', data, clear: data.toString('latin1', 12, 16) === 'VP8X' && !!(data[20]! & 0x10) }; }
   if (b.subarray(0, 8).equals(PNG_START)) return { ext: 'png', type: 'image/png', data: png(b) };
   if (b[0] === 0xff && b[1] === 0xd8) return { ext: 'jpg', type: 'image/jpeg', data: jpeg(b) };
   throw bad();

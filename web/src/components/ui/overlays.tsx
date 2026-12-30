@@ -1,4 +1,4 @@
-import { pictureUrl, X } from '@/components/pictures';
+import { CircleAlert, CircleCheck, pictureUrl, X } from '@/components/pictures';
 import { AlertDialog as A, Dialog as D, DropdownMenu as M, Popover as P, Tooltip as T } from 'radix-ui';
 import { createContext, use, useCallback, useState, type ReactNode } from 'react';
 import { useT } from '@/lib/i18n';
@@ -10,8 +10,8 @@ const veil = 'fixed inset-0 z-50 bg-[#0f1e3a]/30 data-[state=open]:animate-in da
 const box = 'fixed left-1/2 top-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-[14px] bg-white shadow-pop outline-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=open]:zoom-in-97';
 
 interface PanelProps { open: boolean; onClose: () => void; title: ReactNode; description?: ReactNode; children: ReactNode; footer?: ReactNode; className?: string; /** Opens with this picture on a warm top, such as 'money'. */ art?: string }
-/** The warm top of a popup, with its picture. */
-const Banner = ({ art }: { art: string }) => <div aria-hidden className="relative grid h-36 shrink-0 place-items-center overflow-hidden rounded-t-[22px] bg-sand"><span className="absolute size-80 rounded-full bg-white/40" /><span className="absolute size-56 rounded-full bg-white/40" /><img src={pictureUrl(art)} alt="" className="relative size-24 object-contain duration-300 animate-in zoom-in-75" /></div>;
+/** The top of a popup: its photo, or an icon where we have none. */
+const Banner = ({ art }: { art: string }) => pictureUrl(art) ? <div aria-hidden className="h-40 shrink-0 overflow-hidden rounded-t-[22px] bg-sand"><img src={pictureUrl(art)} alt="" className="size-full object-cover duration-300 animate-in zoom-in-105" /></div> : <div aria-hidden className="relative grid h-36 shrink-0 place-items-center overflow-hidden rounded-t-[22px] bg-sand"><span className="absolute size-80 rounded-full bg-white/40" /><span className="absolute size-56 rounded-full bg-white/40" /><span className="relative grid size-20 place-items-center rounded-full bg-white text-bronze shadow-card duration-300 animate-in zoom-in-75">{art === 'warning' ? <CircleAlert className="size-10" /> : <CircleCheck className="size-10" />}</span></div>;
 const Head = ({ title, description }: { title: ReactNode; description?: ReactNode }) => { const t = useT(); return <div className="flex items-start justify-between gap-4 px-6 pb-4 pt-5"><div className="min-w-0"><D.Title className="text-base font-semibold">{title}</D.Title>{description ? <D.Description className="mt-1 text-sm text-muted">{description}</D.Description> : <D.Description className="sr-only">{title}</D.Description>}</div><D.Close asChild><Button variant="ghost" size="iconSm" aria-label={t('Close')} className="-mr-2 -mt-1"><X /></Button></D.Close></div>; };
 const CloseCorner = () => { const t = useT(); return <D.Close asChild><Button variant="ghost" size="iconSm" aria-label={t('Close')} className="absolute right-3 top-3 rounded-full bg-white/80"><X /></Button></D.Close>; };
 export function Dialog({ open, onClose, title, description, children, footer, className, art }: PanelProps) {
