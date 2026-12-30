@@ -44,7 +44,7 @@ function print_(a: AppInfo, headline: string, how: string, qr: string) {
   const d = f.contentDocument!, el = (tag: string, css: string, text = '') => { const e = d.createElement(tag); e.style.cssText = css; e.textContent = text; d.body.append(e); return e; };
   const page = d.createElement('style'); page.textContent = '@page{size:A4;margin:20mm}'; d.head.append(page);
   d.body.style.cssText = 'margin:0;text-align:center;font-family:"Plus Jakarta Sans Variable","Anek Telugu Variable","Anek Devanagari Variable",system-ui,sans-serif;color:#00607a';
-  const logo = el('img', 'display:block;margin:10mm auto 0;height:26mm') as HTMLImageElement; el('h1', 'margin:6mm 0 10mm;font-size:32pt;line-height:1.2', headline);
+  const logo = el('img', 'display:block;margin:10mm auto 0;height:18mm') as HTMLImageElement; el('h1', 'margin:6mm 0 10mm;font-size:32pt;line-height:1.2', headline);
   const img = el('img', 'width:110mm;height:110mm') as HTMLImageElement; el('p', 'margin:8mm 0 2mm;font-size:18pt', how); el('p', 'margin:0;font-size:12pt;color:#5f5d58', a.page);
   logo.src = `${import.meta.env.BASE_URL}logo.svg`; img.src = qr;
   void Promise.allSettled([logo.decode(), img.decode()]).then(() => { f.contentWindow!.onafterprint = () => f.remove(); f.contentWindow!.focus(); f.contentWindow!.print(); });

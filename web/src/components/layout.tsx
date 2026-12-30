@@ -10,7 +10,7 @@ import { useAuth, useCan } from '@/lib/auth';
 import { useAction, useDebounced } from '@/lib/hooks';
 import { LANGUAGES, useI18n, useT } from '@/lib/i18n';
 import { ago, cn } from '@/lib/utils';
-import { BrandLoader, LogoMark } from './logo';
+import { BrandLoader, Logo, LogoMark } from './logo';
 import { Button } from './ui/button';
 import { Avatar, Empty, Skeleton } from './ui/display';
 import { Menu, Popover, Tip } from './ui/overlays';
@@ -39,7 +39,7 @@ function Nav({ mini, onGo }: { mini: boolean; onGo?: () => void }) {
   return <><nav aria-label={t('Main')} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 pb-4 [scrollbar-width:thin]">{NAV.map((g, i) => { const items = g.items.filter(ok), shut = !!g.folded && !mini && !setup && !items.some((x) => pathname.startsWith(x.to)); return items.length ? <div key={i} className={cn(i && (mini ? 'mt-3 border-t pt-3' : 'mt-5'))}>{g.title && !mini && (g.folded ? <button type="button" onClick={fold} aria-expanded={!shut} className="mb-1 flex w-full items-center justify-between rounded-control px-3 py-1 text-2xs font-semibold uppercase tracking-wide text-muted hover:text-white">{t(g.title)}<ChevronDown className={cn('size-3.5 transition-transform', shut && '-rotate-90')} /></button> : <div className="mb-1 px-3 text-2xs font-semibold uppercase tracking-wide text-muted">{t(g.title)}</div>)}<div className={cn('space-y-0.5', shut && 'hidden')}>{items.map((x) => <NavItem key={x.to} item={x} mini={mini} onGo={onGo} />)}</div></div> : null; })}</nav>
     {ok(SETTINGS) && <div className="border-t px-3 py-3"><NavItem item={SETTINGS} mini={mini} onGo={onGo} /></div>}</>;
 }
-const Brand = ({ mini }: { mini: boolean }) => <Link to="/" className="flex items-center gap-2.5" aria-label="Homiwell"><LogoMark size={38} plain />{!mini && <span aria-hidden className="leading-tight text-white"><span className="block text-[20px] font-bold tracking-[-0.02em]">Homiwell</span><span className="mt-0.5 block w-fit rounded-[5px] bg-gold px-1.5 text-[10.5px] font-bold uppercase leading-[16px] tracking-[0.06em] text-gold-ink">Admin</span></span>}</Link>;
+const Brand = ({ mini }: { mini: boolean }) => <Link to="/" className="flex items-center gap-2.5" aria-label="Homiwell">{mini ? <LogoMark size={36} plain /> : <span aria-hidden className="leading-tight"><Logo height={26} light className="-ml-0.5 block" /><span className="mt-1 block w-fit rounded-[5px] bg-gold px-1.5 text-[10.5px] font-bold uppercase leading-[16px] tracking-[0.06em] text-gold-ink">Admin</span></span>}</Link>;
 
 export function Layout() {
   const t = useT(); const { pathname } = useLocation();
