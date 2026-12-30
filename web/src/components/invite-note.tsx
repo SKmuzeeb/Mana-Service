@@ -1,4 +1,4 @@
-import { Copy, MailCheck, MailWarning, Send } from 'lucide-react';
+import { Copy, MailCheck, MailWarning, Send } from '@/components/pictures';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';

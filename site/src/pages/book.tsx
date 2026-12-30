@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { LocateFixed, Minus, Plus, SearchX, ShoppingBasket, Tag, X, Zap } from 'lucide-react';
+import { LocateFixed, Minus, Plus, SearchX, ShoppingBasket, Tag, X, Zap } from '@/components/pictures';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { FormProvider } from 'react-hook-form';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';

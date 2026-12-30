@@ -1,4 +1,4 @@
-import { Archive, Copy, EllipsisVertical, MapPin, Pencil, Send, Trash2, Undo2 } from 'lucide-react';
+import { Archive, Copy, EllipsisVertical, MapPin, Pencil, Send, Trash2, Undo2 } from '@/components/pictures';
 import { useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router';
 import { Thumb } from '@/components/icons';

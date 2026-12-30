@@ -1,4 +1,4 @@
-import { ArrowRight, CircleCheck, LocateFixed, LoaderCircle, MapPin } from 'lucide-react';
+import { ArrowRight, CircleCheck, LocateFixed, LoaderCircle, MapPin } from '@/components/pictures';
 import { useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import { Picker } from '@/components/pickers';

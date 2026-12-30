@@ -1,4 +1,4 @@
-import { Banknote, Headset, Mail, Phone, Store, Truck, Wrench } from 'lucide-react';
+import { Banknote, Headset, Mail, Phone, Store, Truck, Wrench } from '@/components/pictures';
 import { useState } from 'react';
 import { CategoryIcon } from '@/components/icons';
 import { Badge } from '@/components/ui/display';
@@ -17,7 +17,7 @@ import { Offers } from './offer';
 export function MyWork({ me, className }: { me: Me; className: string }) {
   const t = useT(), ask = useConfirm(), [seen, setSeen] = useState<Kind | null>(null), [first, setFirst] = useState<Kind | null>(null), kind = me.kind, tab = seen ?? kind ?? 'visit', fixed = !['pending', 'rejected'].includes(me.status);
   const choose = useAction((k: Kind) => api.put('/provider/me/kind', { kind: k }), { success: 'Changes saved', onSuccess: () => setSeen(null) });
-  const change = () => ask({ title: t(tab === 'goods' ? 'Change to deliveries?' : 'Change to service work?'), body: t(tab === 'goods' ? 'The services you chose are removed. Deliveries are paid with a monthly salary.' : 'You then choose the services you do, and you earn from every job.'), confirm: t('Yes, change'), keep: t('Keep as it is'), run: () => choose.mutateAsync(tab) });
+  const change = () => ask({ art: 'scooter', title: t(tab === 'goods' ? 'Change to deliveries?' : 'Change to service work?'), body: t(tab === 'goods' ? 'The services you chose are removed. Deliveries are paid with a monthly salary.' : 'You then choose the services you do, and you earn from every job.'), confirm: t('Yes, change'), keep: t('Keep as it is'), run: () => choose.mutateAsync(tab) });
   return <section className={className}><h2 className="text-lg font-semibold">{t('My work')}</h2>
     {!kind ? <div className="mt-4 space-y-4"><p className="text-sm font-medium">{t('What work will you do?')}</p><KindPick value={first} onChange={setFirst} /><p className="text-sm text-muted">{t('After you are approved, only our Admin can change this.')}</p><Button disabled={!first} loading={choose.isPending} onClick={() => choose.mutate(first!)}>{t('Continue')}</Button></div> : <>
       <div role="tablist" className="mt-4 grid grid-cols-2 gap-1 rounded-xl border bg-canvas p-1">{(['visit', 'goods'] as const).map((k) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setSeen(k)} className={cn('min-h-10 rounded-[9px] px-3 text-sm font-semibold transition-colors', tab === k ? 'bg-brand text-white' : 'text-muted hover:text-brand')}>{t(k === 'goods' ? 'Deliveries' : 'Service work')}</button>)}</div>

@@ -3,7 +3,7 @@ import Svg, { Path } from 'react-native-svg';
 import { useT } from '../lib/i18n';
 import { about, isOwner, isProvider } from '../lib/phone';
 import { T } from './kit';
-import { Store } from './icons';
+import { ShopFront } from './icons';
 import { HEIGHT, MARK_W, PIN, pin } from './logo-shapes';
 import { C, row } from './theme';
 
@@ -17,5 +17,5 @@ export const StageTag = () => about.stage ? <View style={{ backgroundColor: C.ba
 /** The logo for page headers, with the tag of a test copy. */
 export const LogoSmall = () => <View accessible accessibilityLabel={[APP, about.stage].filter(Boolean).join(' ')} style={[row, { gap: 6 }]}>{isOwner ? <ShopTile size={38} /> : <LogoTile size={38} />}<StageTag /></View>;
 /** StallResto has its own mark: a shop front, gold on dark blue. */
-const ShopTile = ({ size = 42 }: { size?: number }) => <View style={{ width: size, height: size, borderRadius: size * 0.28, backgroundColor: C.slate, borderWidth: 1, borderColor: 'rgba(232,213,186,0.45)', alignItems: 'center', justifyContent: 'center' }}><Store size={size * 0.62} color={C.goldBright} /></View>;
+const ShopTile = ({ size = 42 }: { size?: number }) => <View style={{ width: size, height: size, borderRadius: size * 0.28, backgroundColor: C.slate, borderWidth: 1, borderColor: 'rgba(232,213,186,0.45)', alignItems: 'center', justifyContent: 'center' }}><ShopFront size={size * 0.62} color={C.goldBright} /></View>;
 export const Brand = () => { const t = useT(); return <View accessible accessibilityLabel={APP} style={[row, { gap: 8 }]}>{isOwner ? <ShopTile /> : <LogoTile />}<View><View style={[row, { gap: 7 }]}><T s="title" w="bold" color={C.white} style={{ lineHeight: 23 }}>{APP}</T><StageTag /></View><T s="tiny" w="semi" color={C.gold} style={{ textTransform: 'uppercase', letterSpacing: 0.4 }}>{t(isOwner ? 'By Homiwell' : isProvider ? 'For professionals' : 'Home concierge')}</T></View></View>; };

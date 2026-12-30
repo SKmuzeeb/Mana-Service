@@ -1,4 +1,4 @@
-import { Clock3, TriangleAlert } from 'lucide-react';
+import { Clock3, TriangleAlert } from '@/components/pictures';
 import { Badge } from '@/components/ui/display';
 import { spoken, useT } from '@/lib/i18n';
 import type { Me } from '~/lib/types';

@@ -51,7 +51,7 @@ export function useOffers(on: boolean) {
     if (!ids) { rung.current = ''; return; }
     if (rung.current === ids + lang) return;
     rung.current = ids + lang;
-    phone.ring(list.map((o) => ({ id: o.id, key: o.key, service: [o.stallName, o.serviceName, qty(o.quantity, o.unit, t)].filter(Boolean).join(' • '), when: o.instant ? t('Bring it now') : `${dayName(o.scheduledDate, t)}, ${clock(o.startTime)}`, place: o.place ?? '', price: o.providerEarning == null ? '' : inr(o.providerEarning), distance: o.distanceKm == null ? '' : `${o.distanceKm} km` })));
+    phone.ring(list.map((o) => ({ id: o.id, key: o.key, service: [o.stallName, o.serviceName, qty(o.quantity, o.unit, t)].filter(Boolean).join(' • '), when: o.instant ? t('Bring it now') : `${dayName(o.scheduledDate, t)}, ${clock(o.startTime)}`, place: o.place ?? '', price: o.providerEarning == null ? '' : inr(o.providerEarning), distance: o.distanceKm == null ? '' : `${o.distanceKm} km`, photo: o.items?.find((x) => x.thumbnailUrl)?.thumbnailUrl ?? '' })));
   }, [ids, lang]); // eslint-disable-line
   return list;
 }

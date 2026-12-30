@@ -1,4 +1,4 @@
-import { ArrowRight, Bike, CalendarPlus, Check, CircleCheckBig, Flag, HardHat, LayoutGrid, MessageSquareWarning, PackageX, PhoneOff, Plus, Store, UserRoundX, type LucideIcon } from 'lucide-react';
+import { ArrowRight, Bike, CalendarPlus, Check, CircleCheckBig, Flag, HardHat, LayoutGrid, MessageSquareWarning, PackageX, PhoneOff, Plus, Store, UserRoundX, type LucideIcon } from '@/components/pictures';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';

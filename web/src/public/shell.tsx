@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { Bell, Compass, Globe, TriangleAlert } from 'lucide-react';
+import { Bell, Compass, Globe, TriangleAlert } from '@/components/pictures';
 import { StrictMode, useEffect, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Link, Navigate, Outlet, useLocation, useNavigate, useRouteError } from 'react-router';

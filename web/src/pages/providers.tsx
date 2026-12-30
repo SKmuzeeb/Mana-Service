@@ -1,4 +1,4 @@
-import { BadgeCheck, Bike, Download, HardHat, Plus } from 'lucide-react';
+import { BadgeCheck, Bike, Download, HardHat, Plus } from '@/components/pictures';
 import { useState } from 'react';
 import { FormProvider } from 'react-hook-form';
 import { Link, useNavigate } from 'react-router';

@@ -1,4 +1,4 @@
-import { CircleCheck, Languages } from 'lucide-react';
+import { CircleCheck, Languages } from '@/components/pictures';
 import { useState } from 'react';
 import { FormProvider } from 'react-hook-form';
 import { DataTable, type Column } from '@/components/data-table';

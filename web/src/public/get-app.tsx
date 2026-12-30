@@ -1,4 +1,4 @@
-import { Download, Smartphone } from 'lucide-react';
+import { Download, Smartphone } from '@/components/pictures';
 import { Link, useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { ErrorState, Muggu } from '@/components/ui/display';

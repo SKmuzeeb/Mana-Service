@@ -10,7 +10,7 @@ import { origin } from '../lib/phone';
 import type { BookingDetail, InBasket, Service } from '../lib/types';
 import { Messages } from '../shared/messages';
 import { useGo, type Pages } from '../shared/nav';
-import { BellRing, CircleCheck, CircleEmpty, PartyPopper, Phone, SearchX, type Icon } from '../ui/icons';
+import { Receipt, CalendarDays, BellRing, CircleCheck, CircleEmpty, PartyPopper, Phone, SearchX, type Icon } from '../ui/icons';
 import { Avatar, Button, Card, Confirm, Empty, Failed, H, Head, IconButton, Info, Input, Line, Loading, Notice, Pill, Screen, Sheet, Stars, Status, T } from '../ui/kit';
 import { CodeCard } from '../ui/code';
 import { C, R, row } from '../ui/theme';
@@ -61,7 +61,7 @@ export function BookingPage() {
     <Messages id={b.id} list={b.messages} who={ended ? undefined : first} />
     {b.issues.length > 0 && <Card style={{ gap: 10 }}><H>{t('Reported problems')}</H>{b.issues.map((x) => <View key={x.id} style={{ gap: 4 }}><View style={[row, { gap: 10 }]}><T style={{ flex: 1 }}>{x.subject}</T><Status value={x.status} /></View>{!!x.resolution && <T s="small" color={C.soft}>{x.resolution}</T>}</View>)}</Card>}
     <View style={[row, { justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }]}>{c?.supportPhone && text(t('Call us'), () => void Linking.openURL(`tel:${c.supportPhone}`), Phone)}{text(t('Report a problem'), () => setAsk('problem'), undefined, true)}{(b.items && b.items.length > 1 ? b.items.some((x) => x.published) : b.service.published) && text(t(b.items?.length ? 'Order again' : 'Book again'), () => { const g = b.items?.length ? basket.again(b.items) : undefined; if (g) nav.navigate('Basket', { group: g }); else nav.navigate('Book', { slug: b.service.slug }); })}</View>
-    <Confirm open={ask === 'cancel'} onClose={() => setAsk(null)} title={t('Cancel this booking?')} body={b.cancelFee > 0 ? t(b.instant ? 'Somebody has already taken your order, so a cancellation fee of {fee} applies.' : 'It is close to the visit, so a late cancellation fee of {fee} applies.', { fee: inr(b.cancelFee) }) : t('There is no fee for cancelling now.')} reason="Why are you cancelling?" yes={t('Cancel booking')} no={t('Keep booking')} danger busy={cancel.isPending} onYes={(r) => cancel.mutate(r)} />
+    <Confirm art={Receipt} open={ask === 'cancel'} onClose={() => setAsk(null)} title={t('Cancel this booking?')} body={b.cancelFee > 0 ? t(b.instant ? 'Somebody has already taken your order, so a cancellation fee of {fee} applies.' : 'It is close to the visit, so a late cancellation fee of {fee} applies.', { fee: inr(b.cancelFee) }) : t('There is no fee for cancelling now.')} reason="Why are you cancelling?" yes={t('Cancel booking')} no={t('Keep booking')} danger busy={cancel.isPending} onYes={(r) => cancel.mutate(r)} />
     {ask === 'move' && <Move b={b} close={() => setAsk(null)} />}{ask === 'problem' && <Problem id={id} close={() => setAsk(null)} />}
   </Screen>;
 }
@@ -74,7 +74,7 @@ function useSlugs(b: BookingDetail) {
 }
 function Move({ b, close }: { b: BookingDetail; close: () => void }) {
   const t = useT(), [day, setDay] = useState(''), [time, setTime] = useState(''), { data: s, error, refetch } = useSlugs(b), save = useAction(() => api.post(`/customer/bookings/${b.id}/reschedule`, { scheduledDate: day, startTime: time }), { success: b.delivery ? 'Time changed' : 'Visit moved', done: close });
-  return <Sheet open onClose={close} title={t('Change time')} footer={<Button disabled={!time} busy={save.isPending} onPress={() => save.mutate()}>{t(b.delivery ? 'Change time' : 'Move visit')}</Button>}><View style={{ gap: 16 }}><T color={C.soft}>{t('Now: {when}', { when: `${weekdayDate(b.scheduledDate)}, ${clock(b.startTime)}` })}</T>{error && !s ? <Failed error={error} retry={refetch} /> : !s ? <Loading rows={2} /> : <When s={s} booking={b.id} day={day} time={time} onChange={(d, x) => { setDay(d); setTime(x); }} />}</View></Sheet>;
+  return <Sheet art={CalendarDays} open onClose={close} title={t('Change time')} footer={<Button disabled={!time} busy={save.isPending} onPress={() => save.mutate()}>{t(b.delivery ? 'Change time' : 'Move visit')}</Button>}><View style={{ gap: 16 }}><T color={C.soft}>{t('Now: {when}', { when: `${weekdayDate(b.scheduledDate)}, ${clock(b.startTime)}` })}</T>{error && !s ? <Failed error={error} retry={refetch} /> : !s ? <Loading rows={2} /> : <When s={s} booking={b.id} day={day} time={time} onChange={(d, x) => { setDay(d); setTime(x); }} />}</View></Sheet>;
 }
 function Review({ b }: { b: BookingDetail }) {
   const t = useT(), [rating, setRating] = useState(0), [comment, setComment] = useState(''), save = useAction(() => api.post(`/customer/bookings/${b.id}/review`, { rating, comment: comment.trim() }), { success: 'Thank you for your review' });

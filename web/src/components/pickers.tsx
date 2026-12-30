@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Command } from 'cmdk';
-import { Check, ChevronsUpDown, ImagePlus, LoaderCircle, Trash2, X } from 'lucide-react';
+import { Check, ChevronsUpDown, ImagePlus, LoaderCircle, Trash2, X } from '@/components/pictures';
 import { useRef, useState, type DragEvent } from 'react';
 import { toast } from 'sonner';
 import { api, qs } from '@/lib/api';

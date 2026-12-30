@@ -1,4 +1,4 @@
-import { EyeOff, Flag, MessageSquareReply, RotateCcw } from 'lucide-react';
+import { EyeOff, Flag, MessageSquareReply, RotateCcw } from '@/components/pictures';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { api } from '@/lib/api';

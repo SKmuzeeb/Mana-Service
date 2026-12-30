@@ -8,6 +8,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.ServiceInfo;
+import android.graphics.Bitmap;
 import android.location.Location;
 import android.media.AudioAttributes;
 import android.media.MediaPlayer;
@@ -23,6 +24,7 @@ import androidx.core.app.NotificationCompat;
 import androidx.core.app.ServiceCompat;
 import androidx.core.content.ContextCompat;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,6 +37,7 @@ public class RingService extends Service {
     private static final int NOTE = 7, CHECK = 5000;
     /** Touched only on the main thread. */
     private static final Map<String, Job> jobs = new LinkedHashMap<>();
+    private static final Map<String, Bitmap> photos = new HashMap<>();
     private static final List<String> over = new ArrayList<>();
     private static final Handler main = new Handler(Looper.getMainLooper());
     private static final ExecutorService net = Executors.newSingleThreadExecutor();
@@ -52,12 +55,15 @@ public class RingService extends Service {
     /** The chime starts softly and reaches full volume in about five seconds. */
     private final Runnable rise = this::rise;
 
+    /** Null until it has arrived. */
+    static Bitmap photo(Job j) { return photos.get(j.id()); }
     static List<Job> waiting() { return new ArrayList<>(jobs.values()); }
     static void ring(Context c, Job j) {
         Context app = home = c.getApplicationContext();
         main.post(() -> {
             if (!PhoneModule.isId(j.id()) || j.key().isEmpty() || over.contains(j.id()) || jobs.containsKey(j.id())) return;
             jobs.put(j.id(), j);
+            if (!j.photo().isEmpty()) new Thread(() -> { Bitmap p = Server.photo(j.photo()); if (p != null) main.post(() -> { if (jobs.containsKey(j.id())) { photos.put(j.id(), p); if (screen != null) screen.run(); } }); }).start();
             try { ContextCompat.startForegroundService(app, new Intent(app, RingService.class)); }
             catch (RuntimeException e) { Log.w(TAG, "The phone did not let the app ring", e); jobs.remove(j.id()); Alerts.news(app, j.id(), Lang.in(app).getString(R.string.new_job), j.service() + ", " + j.when(), null); }
         });
@@ -67,6 +73,7 @@ public class RingService extends Service {
         main.post(() -> {
             if (!over.contains(id)) over.add(id);
             if (over.size() > 100) over.remove(0);
+            photos.remove(id);
             if (jobs.remove(id) != null) changed();
         });
     }

@@ -1,4 +1,4 @@
-import { Copy, Plus, X } from 'lucide-react';
+import { Copy, Plus, X } from '@/components/pictures';
 import { useT } from '@/lib/i18n';
 import type { Slot } from '@/lib/types';
 import { cn, clock } from '@/lib/utils';

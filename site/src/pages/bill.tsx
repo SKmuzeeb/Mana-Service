@@ -1,4 +1,4 @@
-import { Printer, ReceiptText } from 'lucide-react';
+import { Printer, ReceiptText } from '@/components/pictures';
 import { Link, useParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { DetailSkeleton, Empty, ErrorState } from '@/components/ui/display';

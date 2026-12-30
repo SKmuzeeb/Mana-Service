@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, MessageSquare, Star } from 'lucide-react';
+import { ChevronLeft, ChevronRight, MessageSquare, Star } from '@/components/pictures';
 import { NoMatches, useSearch } from '@/components/list-page';
 import { Picker } from '@/components/pickers';
 import { ReviewItem } from '@/components/review-item';

@@ -1,4 +1,4 @@
-import { ArrowRight, SearchX } from 'lucide-react';
+import { ArrowRight, SearchX } from '@/components/pictures';
 import { useEffect, useState } from 'react';
 import { CategoryIcon } from '@/components/icons';
 import { Picker } from '@/components/pickers';

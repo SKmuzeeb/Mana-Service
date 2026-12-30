@@ -1,4 +1,4 @@
-import { CalendarCheck, Download, Plus } from 'lucide-react';
+import { CalendarCheck, Download, Plus } from '@/components/pictures';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
 import { useBookingColumns } from '@/components/booking-list';

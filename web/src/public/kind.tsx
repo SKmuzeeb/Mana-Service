@@ -1,4 +1,4 @@
-import { Circle, CircleCheck, Truck, Wrench } from 'lucide-react';
+import { Circle, CircleCheck, Truck, Wrench } from '@/components/pictures';
 import { useT } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 

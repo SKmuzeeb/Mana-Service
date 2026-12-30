@@ -116,7 +116,7 @@ public class PhoneModule extends ReactContextBaseJavaModule {
     }
     @ReactMethod public void ring(ReadableArray jobs) {
         if (!App.RINGS) return;
-        for (int i = 0; i < Math.min(jobs.size(), 20); i++) { ReadableMap j = jobs.getMap(i); if (j != null) RingService.ring(c, new Job(j.getString("id"), j.getString("key"), j.getString("service"), j.getString("when"), j.getString("place"), j.getString("price"), j.getString("distance"))); }
+        for (int i = 0; i < Math.min(jobs.size(), 20); i++) { ReadableMap j = jobs.getMap(i); if (j != null) RingService.ring(c, new Job(j.getString("id"), j.getString("key"), j.getString("service"), j.getString("when"), j.getString("place"), j.getString("price"), j.getString("distance"), j.hasKey("photo") ? j.getString("photo") : "")); }
     }
     @ReactMethod public void stopRinging(String id) { if (id == null) RingService.dropAll(); else RingService.drop(id); }
 

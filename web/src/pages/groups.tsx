@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, CalendarClock, EllipsisVertical, HardHat, LayoutGrid, Pencil, Plus, Scale, Store, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, CalendarClock, EllipsisVertical, HardHat, LayoutGrid, Pencil, Plus, Scale, Store, Trash2 } from '@/components/pictures';
 import { useState } from 'react';
 import { FormProvider } from 'react-hook-form';
 import { Link } from 'react-router';

@@ -16,7 +16,7 @@ import { LogoSmall } from '../ui/logo';
 import { Slides } from '../ui/slides';
 import { C, R, row } from '../ui/theme';
 import { SalaryStrip } from './salary';
-import { WalletStrip } from './wallet';
+import { WalletStrip } from '../shared/wallet';
 import { AccountNotice, AlertSetup, JobCard, OfferCard, OffNotice, useOffers, usePosition, useProvider } from './bits';
 
 /** Started jobs first, then missed ones, then one group per day. */

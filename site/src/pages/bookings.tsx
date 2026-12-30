@@ -1,4 +1,4 @@
-import { CalendarDays, ChevronRight } from 'lucide-react';
+import { CalendarDays, ChevronRight } from '@/components/pictures';
 import { Link } from 'react-router';
 import { Thumb } from '@/components/icons';
 import { Button } from '@/components/ui/button';

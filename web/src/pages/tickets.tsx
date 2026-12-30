@@ -1,4 +1,4 @@
-import { CircleCheck, MessageSquareWarning, UserRoundX } from 'lucide-react';
+import { CircleCheck, MessageSquareWarning, UserRoundX } from '@/components/pictures';
 import { Link } from 'react-router';
 import { NoMatches, useSearch } from '@/components/list-page';
 import { Picker } from '@/components/pickers';

@@ -7,7 +7,7 @@ import { useI18n, useT } from '../lib/i18n';
 import type { Own, OwnStall, Ref, StallGroup } from '../lib/types';
 import { Common, Detail, Who } from '../shared/account';
 import { useGo } from '../shared/nav';
-import { Store, Utensils } from '../ui/icons';
+import { Clock, Store, Utensils } from '../ui/icons';
 import { Button, Card, Chip, Failed, Field, H, Head, Input, Loading, Notice, Pick, Screen, Sheet, Slot, T } from '../ui/kit';
 import { PlacePick } from '../ui/place';
 import { C, row } from '../ui/theme';
@@ -39,7 +39,7 @@ function ShopForm({ me, x, first, groups }: { me: Own; x: OwnStall | null; first
     <Card style={{ gap: 18 }}><H>{t('When are you open?')}</H><View style={{ flexDirection: 'row', gap: 12 }}><View style={{ flex: 1 }}><Pick name="Opens at" value={clock(f.v.opensAt)} placeholder="" onPress={() => setEdit('opensAt')} /></View><View style={{ flex: 1 }}><Pick name="Closes at" value={f.v.closesAt === '23:59' ? t('Midnight') : clock(f.v.closesAt)} placeholder="" error={f.errors.closesAt} onPress={() => setEdit('closesAt')} /></View></View>
       <Field name="Weekly holiday" hint="Leave it empty if you are open every day."><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 9 }}>{ORDER.map((d) => <Chip key={d} on={f.v.daysOff.includes(d)} onPress={() => f.put('daysOff')(f.v.daysOff.includes(d) ? f.v.daysOff.filter((n) => n !== d) : f.v.daysOff.length < 6 ? [...f.v.daysOff, d] : f.v.daysOff)}>{t(DAYS[d]!)}</Chip>)}</View></Field></Card>
     <Card style={{ gap: 18 }}><Input name="Smallest order" before="₹" placeholder="0" keyboardType="number-pad" maxLength={5} hint="Leave it empty to take any order." value={f.v.minOrder} onChangeText={(v) => f.put('minOrder')(v.replace(/\D/g, ''))} /><Input name="A line about it" lines={2} maxLength={300} hint="Customers see this under the name." value={f.v.description} onChangeText={f.put('description')} />{!!f.error && <Notice tone="red">{t(f.error)}</Notice>}</Card>
-    <Sheet open={!!edit} onClose={() => setEdit(null)} title={t(edit === 'closesAt' ? 'Closes at' : 'Opens at')}><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 9 }}>{TIMES.filter((v) => (edit === 'closesAt' ? v > f.v.opensAt : v !== '23:59')).map((v) => <Chip key={v} on={!!edit && f.v[edit] === v} onPress={() => { f.put(edit!)(v); setEdit(null); }}>{v === '23:59' ? t('Midnight') : clock(v)}</Chip>)}</View></Sheet>
+    <Sheet art={Clock} open={!!edit} onClose={() => setEdit(null)} title={t(edit === 'closesAt' ? 'Closes at' : 'Opens at')}><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 9 }}>{TIMES.filter((v) => (edit === 'closesAt' ? v > f.v.opensAt : v !== '23:59')).map((v) => <Chip key={v} on={!!edit && f.v[edit] === v} onPress={() => { f.put(edit!)(v); setEdit(null); }}>{v === '23:59' ? t('Midnight') : clock(v)}</Chip>)}</View></Sheet>
   </Screen>;
 }
 /** Our office names the groups, so this only helps. They can choose another one. */

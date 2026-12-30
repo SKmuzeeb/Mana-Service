@@ -7,7 +7,7 @@ import { ChevronRight, Payments, Truck } from '../ui/icons';
 import { Card, Dot, Empty, Failed, H, Head, Info, Loading, Screen, T } from '../ui/kit';
 import { C, lift, R, row } from '../ui/theme';
 import { useProvider } from './bits';
-import { Wallet } from './wallet';
+import { Wallet } from '../shared/wallet';
 
 interface Pay { today: number; month: number; total: number; cash: number; salary: { id: string; month: string; amount: number; createdAt: string }[] }
 const usePay = (every: number) => useGet<Pay>('/provider/delivery', {}, { every });

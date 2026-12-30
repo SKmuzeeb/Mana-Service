@@ -1,4 +1,4 @@
-import { ArrowRight, Minus, Plus, ShoppingBasket, Trash2 } from 'lucide-react';
+import { ArrowRight, Minus, Plus, ShoppingBasket, Trash2 } from '@/components/pictures';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useT } from '@/lib/i18n';

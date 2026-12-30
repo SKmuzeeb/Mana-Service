@@ -586,11 +586,18 @@ describe('booking lifecycle across both apps', () => {
     ok(await pay({ kind: 'refund', amount: 210 }), 201); expect((await wallet()).balance).toBe(168);
     expect((await pay({ amount: 210, method: 'card', keptByProvider: true })).status).toBe(422);
     ok(await pay({ amount: 210, keptByProvider: true }), 201); expect((await wallet()).balance).toBe(126); // 336 - 210
-    // Withdrawals
+    // Withdrawals. Today's money stays until midnight.
+    expect(await wallet()).toMatchObject({ balance: 126, available: 0, later: 126, waitDays: 1 });
     const ask = (amount: number) => provider.post('/provider/wallet/withdrawals', { amount });
     expect((await ask(120)).body.error.code).toBe('needs_bank');
     const bank = { accountHolder: 'Test provider', bankName: 'Test Bank', ifsc: 'TEST0123456', accountNumber: '123456789012' };
     expect((await provider.put('/provider/me/bank', bank)).status).toBe(204);
+    expect((await ask(120)).body.error.fields.amount).toBe('Your money is not ready to withdraw yet');
+    await pool.query(`UPDATE wallet_entries SET created_at = date_trunc('day', now()) - interval '1 second' WHERE provider_id = $1`, [providerId]);
+    expect(await wallet()).toMatchObject({ balance: 126, available: 126, later: 0, laterOn: null });
+    // The office can keep money longer, for providers and for owners apart.
+    const wait = async (o: object) => ok(await root.put('/admin/settings', { ...ok(await root.get('/admin/settings')), ...o })); expect((await root.put('/admin/settings', { ...ok(await root.get('/admin/settings')), providerWaitDays: 0 })).status).toBe(422);
+    await wait({ providerWaitDays: 2 }); expect(await wallet()).toMatchObject({ available: 0, later: 126, waitDays: 2 }); await wait({ providerWaitDays: 1, ownerWaitDays: 30 }); expect((await wallet()).available).toBe(126); await wait({ ownerWaitDays: 1 });
     for (const n of [0, -5, 50, 126.01, 1.001]) expect((await ask(n)).status).toBe(422);
     const both = await Promise.all([ask(100), ask(100)]); expect(both.map((r) => r.status).sort()).toEqual([201, 409]); // two taps, one withdrawal
     const w = both.find((r) => r.status === 201)!.body.data; expect(await wallet()).toMatchObject({ balance: 26, waiting: { id: w.id, amount: 100, sentTo: 'Test Bank ••9012' } });
@@ -1080,7 +1087,20 @@ describe('group services', () => {
     const b = await order(); ok(await boss.post(`/owner/orders/${b.id}/decline`, { reason: 'No rice left' })); expect(ok(await buyer.get(`/customer/bookings/${b.id}`))).toMatchObject({ status: 'cancelled', cancellationFee: 0, cancelReason: 'Biryani House: No rice left' });
     const c = await order(); await pool.query("UPDATE bookings SET created_at = now() - interval '4 minutes' WHERE id = $1", [c.id]); await ringJobs(); expect(await offers()).toEqual([]); expect(JSON.stringify(ok(await root.get('/admin/notifications')))).toContain(`Biryani House has not answered ${c.code}`);
     expect((await boss.post('/owner/me/delete', { password: PASSWORD })).status).toBe(409); ok(await root.post(`/admin/bookings/${c.id}/stall-answer`, { accept: true })); await ringJobs(); expect(await offers()).toHaveLength(1); ok(await buyer.post(`/customer/bookings/${c.id}/cancel`, { reason: 'Test' }), 204); expect((ok(await boss.get('/owner/notifications')) as any[]).map((n) => n.title)).toContain(`Order ${c.code} was cancelled`);
-    ok(await root.post(`/admin/stalls/${id}/payments`, { amount: 400 }), 201); ok(await boss.post('/owner/me/delete', { password: PASSWORD }), 204); expect(ok(await root.get(`/admin/stalls/${id}`))).toMatchObject({ owner: null, isOpen: false, name: 'Biryani House' });
+    // The owner's wallet: today's money tomorrow, one withdrawal at a time, and the office cannot pay the same money twice.
+    const purse = async () => ok(await boss.get('/owner/wallet')), take = (amount: number) => boss.post('/owner/wallet/withdrawals', { amount });
+    expect(await purse()).toMatchObject({ balance: 400, available: 0, later: 400, billed: 500, commission: 100, bank: null, waiting: null }); expect((await take(300)).body.error.code).toBe('needs_bank');
+    ok(await boss.put('/owner/bank', { accountHolder: 'Test owner', bankName: 'Test Bank', ifsc: 'TEST0123456', accountNumber: '123456789012' }), 204); expect((await take(300)).status).toBe(422);
+    await pool.query("UPDATE bookings SET completed_at = date_trunc('day', now()) - interval '1 second' WHERE id = $1", [a.id]); expect((await purse()).available).toBe(0); // done yesterday, paid today
+    await pool.query("UPDATE payments SET created_at = date_trunc('day', now()) - interval '1 second' WHERE booking_id = $1", [a.id]); expect(await purse()).toMatchObject({ available: 400, later: 0 });
+    const set = ok(await root.get('/admin/settings')); ok(await root.put('/admin/settings', { ...set, ownerWaitDays: 30 })); expect(await purse()).toMatchObject({ available: 0, later: 400, waitDays: 30 }); expect((await take(300)).status).toBe(422); ok(await root.put('/admin/settings', { ...set, ownerWaitDays: 1 }));
+    expect((await take(401)).status).toBe(422); const asked = await Promise.all([take(300), take(300)]); expect(asked.map((r) => r.status).sort()).toEqual([201, 409]); const wd = asked.find((r) => r.status === 201)!.body.data;
+    expect(await purse()).toMatchObject({ balance: 100, available: 100, waiting: { amount: 300, sentTo: 'Test Bank ••9012' } }); expect((await root.post(`/admin/stalls/${id}/payments`, { amount: 400 })).status).toBe(422);
+    expect((await rival.post(`/owner/wallet/withdrawals/${wd.id}/cancel`)).status).toBe(404); expect((ok(await root.get('/admin/withdrawals?status=requested')) as any[])[0]).toMatchObject({ providerName: 'Biryani House', stallId: id });
+    ok(await root.post(`/admin/withdrawals/${wd.id}/reject`, { reason: 'Wrong IFSC' })); expect((await purse()).available).toBe(400); const wd2 = ok(await take(300), 201); expect(ok(await root.get(`/admin/stalls/${id}/bank`))).toMatchObject({ accountLast4: '9012' });
+    ok(await root.post(`/admin/withdrawals/${wd2.id}/paid`, { reference: 'UTR9' })); expect(await purse()).toMatchObject({ balance: 100, withdrawn: 300, waiting: null }); expect((ok(await boss.get('/owner/notifications')) as any[])[0].title).toBe('We sent you ₹300');
+    const own = ok(await boss.get('/owner/wallet/entries')) as any[]; expect(own.map((e) => e.amount).sort()).toEqual([-300, 400]); expect(own.reduce((n, e) => n + e.amount, 0)).toBe(100);
+    ok(await root.post(`/admin/stalls/${id}/payments`, { amount: 100 }), 201); ok(await boss.post('/owner/me/delete', { password: PASSWORD }), 204); expect(ok(await root.get(`/admin/stalls/${id}`))).toMatchObject({ owner: null, isOpen: false, name: 'Biryani House' });
     // The office adds one for somebody who finds it hard, and sends them the link.
     const made = ok(await root.post('/admin/stalls', { ...eleven, name: 'Amma Tiffins', ownerEmail: 'amma@test.example' }), 201); expect(made).toMatchObject({ state: 'live', owner: { email: 'amma@test.example', signedIn: false } }); expect((await root.post('/admin/stalls', { ...eleven, name: 'Second', ownerEmail: 'amma@test.example' })).status).toBe(409);
     await pool.query('DELETE FROM job_offers'); await pool.query('UPDATE bookings SET rings = false WHERE provider_id IS NULL');

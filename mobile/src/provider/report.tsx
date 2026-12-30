@@ -6,7 +6,7 @@ import { useAction, useGet } from '../lib/hooks';
 import { useT } from '../lib/i18n';
 import type { JobDetail, Ticket } from '../lib/types';
 import { useGo } from '../shared/nav';
-import { CircleAlert, IndianRupee, MapPin, Phone, ShieldCheck, Smartphone, Tag, Ticket as TicketIcon, type Icon } from '../ui/icons';
+import { Support, CircleAlert, IndianRupee, MapPin, Phone, ShieldCheck, Smartphone, Tag, Ticket as TicketIcon, type Icon } from '../ui/icons';
 import { Button, Card, Dot, Empty, Failed, Field, H, Head, Input, Line, Loading, Notice, Screen, Sheet, Status, T } from '../ui/kit';
 import { C, R, row } from '../ui/theme';
 
@@ -23,7 +23,7 @@ export function Report({ j }: { j: JobDetail }) {
 function Form({ id, close }: { id: string; close: () => void }) {
   const t = useT(), [kind, setKind] = useState(''), [description, setDescription] = useState(''), [tried, setTried] = useState(false), must = kind === 'other';
   const save = useAction(() => api.post('/provider/issues', { kind, description: description.trim(), bookingId: id }), { success: 'Sent. Our office will help you.', done: close });
-  return <Sheet open onClose={close} title={t('Report a problem')} footer={<Button busy={save.isPending} onPress={() => { setTried(true); if (kind && (!must || description.trim())) save.mutate(); }}>{t('Send report')}</Button>}><View style={{ gap: 16 }}>
+  return <Sheet art={Support} open onClose={close} title={t('Report a problem')} footer={<Button busy={save.isPending} onPress={() => { setTried(true); if (kind && (!must || description.trim())) save.mutate(); }}>{t('Send report')}</Button>}><View style={{ gap: 16 }}>
     <Field name="What happened?" need error={tried && !kind ? 'This is required' : undefined}><View style={{ gap: 8 }}>{KINDS.map(([k, name, I]) => { const on = kind === k; return <Pressable key={k} accessibilityRole="radio" accessibilityState={{ checked: on }} onPress={() => setKind(k)} style={[row, { gap: 12, minHeight: 52, paddingHorizontal: 12, borderRadius: R.m, borderWidth: 1, borderColor: on ? C.navy : C.line, backgroundColor: on ? C.navy : C.white }]}><View style={{ width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? C.glass : k === 'behaviour' ? C.badSoft : C.tint }}><I size={18} color={on ? C.goldBright : k === 'behaviour' ? C.bad : C.navy} /></View><T w="semi" color={on ? C.white : C.ink} style={{ flex: 1 }}>{t(name)}</T></Pressable>; })}</View></Field>
     {kind === 'behaviour' && <Notice tone="red" icon={CircleAlert} title={t('Your safety comes first.')}><T color={C.badInk}>{t('If you do not feel safe, leave now. You will not be blamed.')}</T><Button small kind="bad" icon={Phone} style={{ marginTop: 10 }} onPress={() => void Linking.openURL('tel:112')}>{t('Call the police (112)')}</Button></Notice>}
     <Input name="Tell us more" need={must} lines={4} maxLength={3000} value={description} onChangeText={setDescription} error={tried && must && !description.trim() ? 'This is required' : undefined} /></View></Sheet>;

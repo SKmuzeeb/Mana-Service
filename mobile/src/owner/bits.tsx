@@ -8,7 +8,7 @@ import { askNotifications, phone, usePhoneState } from '../lib/phone';
 import { useSession } from '../lib/session';
 import type { Own, OwnStall, StallOrder } from '../lib/types';
 import { useGo } from '../shared/nav';
-import { BellRing, Check, CircleAlert, Clock, Plus, Smartphone, Store, Truck, Utensils, X, type Icon } from '../ui/icons';
+import { Food, Camera, BellRing, Check, CircleAlert, Clock, Plus, Smartphone, Store, Truck, Utensils, X, type Icon } from '../ui/icons';
 import { Button, Card, Confirm, Dot, H, Mark, Notice, Photo, T, type MarkTone } from '../ui/kit';
 import { C, R, row } from '../ui/theme';
 import { toast } from '../ui/toast';
@@ -43,13 +43,13 @@ export function Ready({ o }: { o: StallOrder }) {
 }
 
 /** Asks every few seconds while the app is open, in case a message does not arrive. The phone itself makes the noise. */
-export function useRinging(on: boolean) {
+export function useRinging(on: boolean, shop?: string | null) {
   const { t, lang } = useI18n(), rung = useRef(''), q = useGet<StallOrder[]>('/owner/offers', {}, { every: 5000, on }), list = on ? q.data ?? [] : [], ids = list.map((o) => o.id).join();
   useEffect(() => {
     if (!ids) { rung.current = ''; return; }
     if (rung.current === ids + lang) return;
     rung.current = ids + lang;
-    phone.ring(list.map((o) => ({ id: o.id, key: o.key!, service: o.items.map((x) => `${x.name} × ${x.quantity}`).join(', ').slice(0, 190), when: t('The customer is waiting'), place: '', price: inr(o.price), distance: '' })));
+    phone.ring(list.map((o) => ({ id: o.id, key: o.key!, service: o.items.map((x) => `${x.name} × ${x.quantity}`).join(', ').slice(0, 190), when: t('The customer is waiting'), place: '', price: inr(o.price), distance: '', photo: o.items.find((x) => x.thumbnailUrl)?.thumbnailUrl ?? shop ?? '' })));
   }, [ids, lang]); // eslint-disable-line
   return list;
 }
@@ -58,7 +58,7 @@ export function Answer({ o }: { o: StallOrder }) {
   const t = useT(), [no, setNo] = useState(false), over = () => phone.stopRinging(o.id);
   const say = useAction((b: { yes: boolean; reason?: string }) => api.post(`/owner/orders/${o.id}/${b.yes ? 'accept' : 'decline'}`, b.yes ? {} : { reason: b.reason }), { success: (_r, b) => (b.yes ? 'Accepted. We are calling a delivery person.' : 'Declined. The customer has been told.'), done: () => { over(); setNo(false); }, failed: (e) => { if (e.status >= 400 && e.status < 500) over(); } });
   return <><View style={{ flexDirection: 'row', gap: 8 }}><Button icon={X} disabled={say.isPending} style={{ flex: 1, backgroundColor: 'rgba(255,255,255,0.14)' }} onPress={() => setNo(true)}>{t('Decline')}</Button><Button kind="gold" icon={Check} busy={say.isPending && say.variables?.yes} disabled={say.isPending} style={{ flex: 1.3 }} onPress={() => say.mutate({ yes: true })}>{t('Accept')}</Button></View>
-    <Confirm open={no} onClose={() => setNo(false)} title={t('Decline this order?')} body={t('It is cancelled, and the customer pays nothing.')} reason="Why? The customer sees this." yes={t('Decline order')} no={t('Go back')} danger busy={say.isPending} onYes={(reason) => say.mutate({ yes: false, reason })} /></>;
+    <Confirm art={Food} open={no} onClose={() => setNo(false)} title={t('Decline this order?')} body={t('It is cancelled, and the customer pays nothing.')} reason="Why? The customer sees this." yes={t('Decline order')} no={t('Go back')} danger busy={say.isPending} onYes={(reason) => say.mutate({ yes: false, reason })} /></>;
 }
 export function NewOrder({ o }: { o: StallOrder }) {
   const t = useT();
@@ -99,7 +99,7 @@ export function PhotoPick({ value, onChange, high = 170 }: { value: string | nul
     setBusy(true);
     try { onChange((await upload(file)).url); } catch (e) { toast((e as ApiError).message, 'bad'); } finally { setBusy(false); }
   };
-  return <View style={{ gap: 8 }}><Pressable accessibilityRole="button" accessibilityLabel={t(value ? 'Change photo' : 'Add photo')} disabled={busy} onPress={() => void pick()} style={{ height: high, borderRadius: R.m, overflow: 'hidden', backgroundColor: C.sandLight, borderWidth: value ? 0 : 1.5, borderStyle: 'dashed', borderColor: '#D9C3A8', alignItems: 'center', justifyContent: 'center', gap: 8, opacity: busy ? 0.6 : 1 }}>{value ? <Image source={{ uri: pic(value)! }} resizeMode="cover" style={{ width: '100%', height: '100%' }} /> : <><Dot icon={Plus} size={48} tone="amber" /><T w="semi" color={C.goldInk}>{t(busy ? 'Sending the photo…' : 'Add photo')}</T></>}</Pressable>
+  return <View style={{ gap: 8 }}><Pressable accessibilityRole="button" accessibilityLabel={t(value ? 'Change photo' : 'Add photo')} disabled={busy} onPress={() => void pick()} style={{ height: high, borderRadius: R.m, overflow: 'hidden', backgroundColor: C.sandLight, borderWidth: value ? 0 : 1.5, borderStyle: 'dashed', borderColor: '#D9C3A8', alignItems: 'center', justifyContent: 'center', gap: 8, opacity: busy ? 0.6 : 1 }}>{value ? <Image source={{ uri: pic(value)! }} resizeMode="cover" style={{ width: '100%', height: '100%' }} /> : <><Dot icon={Camera} size={56} tone="amber" /><T w="semi" color={C.goldInk}>{t(busy ? 'Sending the photo…' : 'Add photo')}</T></>}</Pressable>
     {!!value && <View style={{ flexDirection: 'row', gap: 8 }}><Button small kind="soft" busy={busy} style={{ flex: 1 }} onPress={() => void pick()}>{t('Change photo')}</Button><Button small kind="plain" disabled={busy} onPress={() => onChange(null)}>{t('Remove')}</Button></View>}</View>;
 }
 export const ItemPhoto = ({ src, size = 64 }: { src: string | null; size?: number }) => src ? <Photo src={src} style={{ width: size, height: size }} /> : <View style={{ width: size, height: size, borderRadius: R.m, backgroundColor: C.sand, alignItems: 'center', justifyContent: 'center' }}><Utensils size={size * 0.42} color={C.goldInk} /></View>;

@@ -35,6 +35,8 @@ await pool.query(`DELETE FROM problems WHERE last_at < now() - interval '90 days
 await loadTeam();
 await issueMissing();
 const server = app.listen(config.PORT, () => logger.info(`Homiwell API on http://localhost:${config.PORT} (docs at /api/v1/docs)`));
+// The host in front of us keeps its lines open for longer than the usual 5 seconds. A line that we closed first can lose an answer.
+server.keepAliveTimeout = 120_000; server.headersTimeout = 125_000;
 setInterval(ringSoon, 5000).unref();
 setInterval(() => { clearUnpaid().catch((e) => logger.error({ err: e }, 'Clearing unpaid bookings failed')); }, 60_000).unref();
 setInterval(() => { sendBills().catch((e) => logger.error({ err: e }, 'Emailing bills failed')); }, 20_000).unref();

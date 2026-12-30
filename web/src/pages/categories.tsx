@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, ArrowDown, ArrowUp, EllipsisVertical, FolderPlus, Pencil, Plus, Power, Tags, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, ArrowDown, ArrowUp, EllipsisVertical, FolderPlus, Pencil, Plus, Power, Tags, Trash2 } from '@/components/pictures';
 import { useState } from 'react';
 import { FormProvider } from 'react-hook-form';
 import { Link } from 'react-router';

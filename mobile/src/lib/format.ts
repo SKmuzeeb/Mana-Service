@@ -42,6 +42,6 @@ export function duration(m: number | null, t: T) {
 }
 export const dayName = (d: string, t: T) => (d === today() ? t('Today') : d === today(1) ? t('Tomorrow') : weekdayDate(d));
 /** `5 mins ago` for something recent, otherwise the date. */
-export function ago(d: string, t: T) { const m = Math.floor((Date.now() - new Date(d).getTime()) / 60_000); return m < 1 ? t('Just now') : m < 60 ? t('{n} mins ago', { n: m }) : m < 1440 ? t('{n} hours ago', { n: Math.floor(m / 60) }) : m < 14 * 1440 ? t('{n} days ago', { n: Math.floor(m / 1440) }) : date(d); }
+export function ago(d: string, t: T) { const m = Math.floor((Date.now() - new Date(d).getTime()) / 60_000); return m < 1 ? t('Just now') : m < 60 ? t('{n} mins ago', { n: m }) : m < 120 ? t('1 hour ago') : m < 1440 ? t('{n} hours ago', { n: Math.floor(m / 60) }) : m < 2880 ? t('1 day ago') : m < 14 * 1440 ? t('{n} days ago', { n: Math.floor(m / 1440) }) : date(d); }
 /** `60 min` or `2 hrs`, where there is little room. */
 export const short = (m: number | null, t: T) => (!m ? '' : m <= 90 ? t('{n} min', { n: m }) : t('{n} hrs', { n: Math.round(m / 30) / 2 }));

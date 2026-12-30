@@ -1,4 +1,4 @@
-import { Check, ChevronRight, Clock, Plus, Search } from 'lucide-react';
+import { Check, ChevronRight, Clock, Plus, Search } from '@/components/pictures';
 import { useMemo, useState } from 'react';
 import { CategoryIcon } from '@/components/icons';
 import { Button } from '@/components/ui/button';

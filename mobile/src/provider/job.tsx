@@ -10,7 +10,7 @@ import { orderMessage } from '../lib/shop';
 import type { JobDetail } from '../lib/types';
 import { Messages } from '../shared/messages';
 import { useGo, type Pages } from '../shared/nav';
-import { Chat, Check, CircleCheck, MapPin, Payments, Phone, SearchX } from '../ui/icons';
+import { Wrench, Password, PartyPopper, IndianRupee, CircleAlert, Chat, Check, CircleCheck, MapPin, Payments, Phone, SearchX } from '../ui/icons';
 import { Avatar, Button, Card, Confirm, Empty, Failed, H, Head, IconButton, Info, Input, Line, Loading, Notice, Photo, Pill, Screen, Sheet, Stars, Status, T } from '../ui/kit';
 import { C, R, row } from '../ui/theme';
 import { JobStatus, useProvider } from './bits';
@@ -43,14 +43,14 @@ export function JobPage() {
     <Messages id={j.id} list={j.messages} who={j.customer.name.split(' ')[0]} />
     <Report j={j} />
     {todo && can && <Button kind="bad" onPress={() => setAsk('back')}>{t('I cannot do this job')}</Button>}
-    <Confirm open={ask === 'start'} onClose={close} title={t('Start this job now?')} body={t('This visit is planned for {when}.', { when: `${weekdayDate(j.scheduledDate)}, ${clock(j.startTime)}` })} yes={t('Work started')} no={t('Not yet')} busy={start.isPending} onYes={begin} />
-    <Sheet open={ask === 'code'} onClose={close} title={t('Start the work')} footer={<Button kind="gold" icon={CircleCheck} disabled={code.length < 4} busy={start.isPending} onPress={() => start.mutate(code)}>{t('Start work')}</Button>}><View style={{ gap: 16 }}><T color={C.soft}>{t('Ask {name} for the start code on their booking. It shows that you are at the right door.', { name: j.customer.name.split(' ')[0]! })}</T>
+    <Confirm art={Wrench} open={ask === 'start'} onClose={close} title={t('Start this job now?')} body={t('This visit is planned for {when}.', { when: `${weekdayDate(j.scheduledDate)}, ${clock(j.startTime)}` })} yes={t('Work started')} no={t('Not yet')} busy={start.isPending} onYes={begin} />
+    <Sheet art={Password} open={ask === 'code'} onClose={close} title={t('Start the work')} footer={<Button kind="gold" icon={CircleCheck} disabled={code.length < 4} busy={start.isPending} onPress={() => start.mutate(code)}>{t('Start work')}</Button>}><View style={{ gap: 16 }}><T color={C.soft}>{t('Ask {name} for the start code on their booking. It shows that you are at the right door.', { name: j.customer.name.split(' ')[0]! })}</T>
       <Input name="Start code" mono autoFocus keyboardType="number-pad" autoComplete="one-time-code" maxLength={4} value={code} onChangeText={(x) => { setCode(x.replace(/\D/g, '')); setWrong(''); }} error={wrong || undefined} style={{ fontSize: 28, letterSpacing: 18, textAlign: 'center', paddingVertical: 12 }} /></View></Sheet>
-    <Sheet open={ask === 'done'} onClose={close} title={t('Finish job')} footer={<Button kind="gold" icon={CircleCheck} disabled={code.length < 4} busy={finish.isPending} onPress={() => finish.mutate()}>{t('Finish job')}</Button>}><View style={{ gap: 16 }}><T color={C.soft}>{t('Ask {name} for the 4-digit code in their Homiwell app. It is on their booking and in their notifications.', { name: j.customer.name.split(' ')[0]! })}</T>
+    <Sheet art={PartyPopper} open={ask === 'done'} onClose={close} title={t('Finish job')} footer={<Button kind="gold" icon={CircleCheck} disabled={code.length < 4} busy={finish.isPending} onPress={() => finish.mutate()}>{t('Finish job')}</Button>}><View style={{ gap: 16 }}><T color={C.soft}>{t('Ask {name} for the 4-digit code in their Homiwell app. It is on their booking and in their notifications.', { name: j.customer.name.split(' ')[0]! })}</T>
       <Input name="Finish code" mono autoFocus keyboardType="number-pad" autoComplete="one-time-code" maxLength={4} value={code} onChangeText={(x) => { setCode(x.replace(/\D/g, '')); setWrong(''); }} error={wrong || undefined} style={{ fontSize: 28, letterSpacing: 18, textAlign: 'center', paddingVertical: 12 }} /></View></Sheet>
-    <Confirm open={ask === 'over'} onClose={close} title={t('Is all the work done?')} body={t('The customer has paid. This closes the job.')} yes={t('Finish job')} no={t('Not yet')} busy={finish.isPending} onYes={() => finish.mutate()} />
-    <Confirm open={ask === 'cash'} onClose={close} title={t('Did you get {amount} in cash?', { amount: inr(left) })} body={t('Count it first. You give this cash to our office later. The customer then gets a code for you.')} yes={t('Yes, I have it')} no={t('Not yet')} busy={cash.isPending} onYes={() => cash.mutate(left)} />
-    <Confirm open={ask === 'back'} onClose={close} title={t('Give this job back?')} body={t('Our office will find someone else. You will no longer see this job.')} reason="Why can you not do it?" yes={t('Give back')} no={t('Keep job')} danger busy={decline.isPending} onYes={(r) => decline.mutate(r)} />
+    <Confirm art={CircleCheck} open={ask === 'over'} onClose={close} title={t('Is all the work done?')} body={t('The customer has paid. This closes the job.')} yes={t('Finish job')} no={t('Not yet')} busy={finish.isPending} onYes={() => finish.mutate()} />
+    <Confirm art={IndianRupee} open={ask === 'cash'} onClose={close} title={t('Did you get {amount} in cash?', { amount: inr(left) })} body={t('Count it first. You give this cash to our office later. The customer then gets a code for you.')} yes={t('Yes, I have it')} no={t('Not yet')} busy={cash.isPending} onYes={() => cash.mutate(left)} />
+    <Confirm art={CircleAlert} open={ask === 'back'} onClose={close} title={t('Give this job back?')} body={t('Our office will find someone else. You will no longer see this job.')} reason="Why can you not do it?" yes={t('Give back')} no={t('Keep job')} danger busy={decline.isPending} onYes={(r) => decline.mutate(r)} />
   </Screen>;
 }
 /** The shop that packs the order: what to collect, and ways to reach it. */

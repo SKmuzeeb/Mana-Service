@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Table2 } from 'lucide-react';
+import { Table2 } from '@/components/pictures';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useT } from '@/lib/i18n';
 import { cn, num } from '@/lib/utils';

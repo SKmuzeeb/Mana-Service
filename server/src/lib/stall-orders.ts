@@ -29,9 +29,9 @@ export async function stillWaiting(id: string, key: string) {
 export async function callStalls(): Promise<Push[]> {
   const due = await rows(`UPDATE bookings b SET stall_ring_at = now() + interval '${AGAIN} seconds' WHERE b.stall_ring_at <= now() AND ${OPEN} RETURNING b.id`), out: Push[] = [];
   for (const { id } of due) {
-    const o = await one(`SELECT u.id user_id, u.language, b.price, x.name stall, (SELECT string_agg(coalesce((SELECT t.name FROM service_translations t WHERE t.service_id = i.service_id AND t.language = u.language), (SELECT t.name FROM service_translations t WHERE t.service_id = i.service_id AND t.language = 'en')) || ' × ' || i.quantity::float8, ', ' ORDER BY i.position) FROM booking_items i WHERE i.booking_id = b.id) what
+    const o = await one(`SELECT u.id user_id, u.language, b.price, x.name stall, coalesce((SELECT s.thumbnail_url FROM booking_items i JOIN services s ON s.id = i.service_id WHERE i.booking_id = b.id AND s.thumbnail_url <> '' ORDER BY i.position LIMIT 1), x.photo_url) photo, (SELECT string_agg(coalesce((SELECT t.name FROM service_translations t WHERE t.service_id = i.service_id AND t.language = u.language), (SELECT t.name FROM service_translations t WHERE t.service_id = i.service_id AND t.language = 'en')) || ' × ' || i.quantity::float8, ', ' ORDER BY i.position) FROM booking_items i WHERE i.booking_id = b.id) what
       FROM bookings b JOIN stalls x ON x.id = b.stall_id JOIN owners o ON o.id = x.owner_id JOIN users u ON u.id = o.user_id WHERE b.id = $1`, [id]);
-    if (o) out.push({ userId: o.user_id, data: { type: 'ring', id, key: keyOf(id), service: String(o.what ?? '').slice(0, 190), when: NOW[o.language] ?? NOW.en!, place: '', price: o.price == null ? '' : `₹${Number(o.price).toLocaleString('en-IN')}`, distance: '' } });
+    if (o) out.push({ userId: o.user_id, data: { type: 'ring', id, key: keyOf(id), service: String(o.what ?? '').slice(0, 190), when: NOW[o.language] ?? NOW.en!, place: '', price: o.price == null ? '' : `₹${Number(o.price).toLocaleString('en-IN')}`, distance: '', photo: o.photo ?? '' } });
   }
   await tx(async (db) => {
     for (const b of await rows(`UPDATE bookings b SET stall_told_at = now() WHERE b.stall_told_at IS NULL AND b.created_at < now() - interval '${TELL_OFFICE} minutes' AND ${OPEN} RETURNING b.id, b.code, b.stall_id`, [], db)) {

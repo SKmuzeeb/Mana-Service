@@ -1,4 +1,4 @@
-import { CircleCheck } from 'lucide-react';
+import { CircleCheck } from '@/components/pictures';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { BrandLoader } from '@/components/logo';

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { ChevronRight, ClipboardList, MapPin, Store } from 'lucide-react';
+import { ChevronRight, ClipboardList, MapPin, Store } from '@/components/pictures';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Empty, ErrorState, Skeleton, Stars, Tabs } from '@/components/ui/display';

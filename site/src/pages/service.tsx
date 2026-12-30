@@ -1,4 +1,4 @@
-import { ChevronRight, CalendarClock, Check, Clock, MapPin, Phone, RotateCcw, SearchX, Store, Zap } from 'lucide-react';
+import { ChevronRight, CalendarClock, Check, Clock, MapPin, Phone, RotateCcw, SearchX, Store, Zap } from '@/components/pictures';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Thumb } from '@/components/icons';

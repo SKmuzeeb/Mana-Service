@@ -72,6 +72,8 @@ const JOBS = {
 const SHOP = {
   cancelled: { en: ['Order {code} was cancelled', 'Please do not prepare it.'], te: ['ఆర్డర్ {code} క్యాన్సిల్ అయింది', 'దీన్ని తయారు చేయకండి.'], hi: ['ऑर्डर {code} रद्द हो गया', 'कृपया इसे तैयार न करें।'] },
   rider: { en: ['{name} is coming to collect {code}', 'Please keep it ready.'], te: ['{code} తీసుకోవడానికి {name} వస్తున్నారు', 'రెడీగా ఉంచండి.'], hi: ['{name} {code} लेने आ रहे हैं', 'कृपया तैयार रखें।'] },
+  sent: { en: ['We sent you {amount}', '{to} {ref}'], te: ['మీకు {amount} పంపాం', '{to} {ref}'], hi: ['हमने आपको {amount} भेज दिए', '{to} {ref}'] },
+  notsent: { en: ['Your withdrawal of {amount} was not sent', '{why}. The money is back in your wallet.'], te: ['మీ {amount} పంపలేకపోయాం', '{why}. డబ్బు మళ్లీ మీ వాలెట్‌లో ఉంది.'], hi: ['आपके {amount} नहीं भेजे गए', '{why}. पैसा आपके वॉलेट में वापस है।'] },
   live: { en: ['{shop} is open on Homiwell', 'Customers can order from you now. Keep this phone near you.'], te: ['{shop} హోమీవెల్‌లో మొదలైంది', 'కస్టమర్లు ఇప్పుడు ఆర్డర్ చేయవచ్చు. ఈ ఫోన్ దగ్గర ఉంచుకోండి.'], hi: ['{shop} होमीवेल पर चालू है', 'ग्राहक अब आपसे ऑर्डर कर सकते हैं। यह फोन पास रखें।'] },
   change: { en: ['Please change something in {shop}', '{why}'], te: ['{shop} వివరాల్లో కొంచెం మార్చాలి', '{why}'], hi: ['{shop} की जानकारी में कुछ बदलें', '{why}'] },
 } as const;

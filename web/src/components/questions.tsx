@@ -1,4 +1,4 @@
-import { Plus, X } from 'lucide-react';
+import { Plus, X } from '@/components/pictures';
 import { useT } from '@/lib/i18n';
 import type { Category, GroupField } from '@/lib/types';
 import { Button } from './ui/button';

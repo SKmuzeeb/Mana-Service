@@ -1,4 +1,4 @@
-import { Check, ChevronDown, Eye, EyeOff, Minus, Search, X } from 'lucide-react';
+import { Check, ChevronDown, Eye, EyeOff, Minus, Search, X } from '@/components/pictures';
 import { Checkbox as C, Select as S, Switch as W } from 'radix-ui';
 import { useId, useState, type ComponentProps, type ReactNode } from 'react';
 import { useT } from '@/lib/i18n';

@@ -3,7 +3,7 @@ import { AppState, DeviceEventEmitter, NativeModules, PermissionsAndroid, type P
 import { useEffect, useState } from 'react';
 
 export interface PhoneState { token: string | null; notifications: boolean; fullScreen: boolean }
-export interface RingingJob { id: string; key: string; service: string; when: string; place: string; price: string; distance: string }
+export interface RingingJob { id: string; key: string; service: string; when: string; place: string; price: string; distance: string; /** Of what was ordered. */ photo: string }
 interface Phone {
   getConstants: () => { kept: Record<string, string>; app: 'customer' | 'provider' | 'stall'; applicationId: string; version: string; site: string; test: boolean; /** Goes up with every build. */ build: number; /** Came from Google Play, which updates it. */ store: boolean; /** Empty in the real app. */ stage: '' | 'DEV' | 'QA' };
   keep: (key: string, value: string | null) => void;

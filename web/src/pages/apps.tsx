@@ -1,4 +1,4 @@
-import { Copy, Download, ExternalLink, Printer, Wifi } from 'lucide-react';
+import { Copy, Download, ExternalLink, Printer, Wifi } from '@/components/pictures';
 import { QRCodeCanvas, QRCodeSVG } from 'qrcode.react';
 import { useRef } from 'react';
 import { toast } from 'sonner';

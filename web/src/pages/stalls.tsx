@@ -1,4 +1,4 @@
-import { Bike, CircleAlert, Package, Phone, Plus, Store, Utensils } from 'lucide-react';
+import { Bike, CircleAlert, Package, Phone, Plus, Store, Utensils } from '@/components/pictures';
 import { useState } from 'react';
 import { FormProvider } from 'react-hook-form';
 import { Link, useNavigate } from 'react-router';

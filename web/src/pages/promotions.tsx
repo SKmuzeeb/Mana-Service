@@ -1,4 +1,4 @@
-import { BadgePercent, EllipsisVertical, Image, Pencil, Plus, Power, Star, Tag, TicketPercent, Trash2, type LucideIcon } from 'lucide-react';
+import { BadgePercent, EllipsisVertical, Image, Pencil, Plus, Power, Star, Tag, TicketPercent, Trash2, type LucideIcon } from '@/components/pictures';
 import { useState } from 'react';
 import { FormProvider } from 'react-hook-form';
 import { DataTable, type Column } from '@/components/data-table';

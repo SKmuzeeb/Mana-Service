@@ -1,4 +1,4 @@
-import { Archive, Copy, Download, EllipsisVertical, Eye, IndianRupee, LayoutGrid, Pencil, Percent, Plus, SearchX, Send, Trash2, Undo2, X } from 'lucide-react';
+import { Archive, Copy, Download, EllipsisVertical, Eye, IndianRupee, LayoutGrid, Pencil, Percent, Plus, SearchX, Send, Trash2, Undo2, X } from '@/components/pictures';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { toast } from 'sonner';

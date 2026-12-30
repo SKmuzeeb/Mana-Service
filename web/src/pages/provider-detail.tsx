@@ -1,4 +1,4 @@
-import { BadgeCheck, Check, Eye, Landmark, Mail, MapPin, Pencil, Phone, ShieldCheck, X } from 'lucide-react';
+import { BadgeCheck, Check, Eye, Landmark, Mail, MapPin, Pencil, Phone, ShieldCheck, X } from '@/components/pictures';
 import { useState } from 'react';
 import { FormProvider } from 'react-hook-form';
 import { Link, useParams } from 'react-router';

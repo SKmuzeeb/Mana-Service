@@ -1,4 +1,4 @@
-import { CalendarPlus, EllipsisVertical, Mail, MapPin, MessageSquareWarning, Pencil, Phone, Plus, Power, Star, UserX } from 'lucide-react';
+import { CalendarPlus, EllipsisVertical, Mail, MapPin, MessageSquareWarning, Pencil, Phone, Plus, Power, Star, UserX } from '@/components/pictures';
 import { useState } from 'react';
 import { FormProvider } from 'react-hook-form';
 import { Link, useParams, useSearchParams } from 'react-router';

@@ -1,4 +1,4 @@
-import { Clock, SearchX, Store, Zap } from 'lucide-react';
+import { Clock, SearchX, Store, Zap } from '@/components/pictures';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { Button } from '@/components/ui/button';

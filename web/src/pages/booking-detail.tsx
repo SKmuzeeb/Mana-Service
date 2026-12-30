@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { CalendarClock, Check, CircleX, Clock, HardHat, IndianRupee, ListChecks, Lock, MapPin, MessageCircle, Phone, ReceiptText, Search, Send, Store, TriangleAlert, UserRound, UserRoundCheck } from 'lucide-react';
+import { CalendarClock, Check, CircleX, Clock, HardHat, IndianRupee, ListChecks, Lock, MapPin, MessageCircle, Phone, ReceiptText, Search, Send, Store, TriangleAlert, UserRound, UserRoundCheck } from '@/components/pictures';
 import { useState, type ReactNode } from 'react';
 import { FormProvider } from 'react-hook-form';
 import { Link, useParams } from 'react-router';

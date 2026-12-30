@@ -1,4 +1,4 @@
-import { Banknote, ClipboardList, LogOut, Mail, Phone, UserRound, Wallet } from 'lucide-react';
+import { Banknote, ClipboardList, LogOut, Mail, Phone, UserRound, Wallet } from '@/components/pictures';
 import { Suspense, useEffect } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { BrandLoader } from '@/components/logo';

@@ -1,4 +1,4 @@
-import { CalendarDays, ChevronDown, House, LayoutGrid, LogOut, Mail, Phone, UserRound } from 'lucide-react';
+import { CalendarDays, ChevronDown, House, LayoutGrid, LogOut, Mail, Phone, UserRound } from '@/components/pictures';
 import { Suspense, useEffect } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { BrandLoader } from '@/components/logo';

@@ -5,9 +5,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { pic } from '../lib/api';
 import { label } from '../lib/format';
 import { spoken, useI18n, useT } from '../lib/i18n';
-import { ArrowLeft, ArrowRight, Check, ChevronDown, Clock, Eye, EyeOff, Star, StarFull, WifiOff, X, type Icon } from './icons';
-import Svg, { Path } from 'react-native-svg';
-import { CATEGORY_ICONS } from './category-icons';
+import { ArrowLeft, ArrowRight, Check, ChevronDown, CircleAlert, CircleCheck, Clock, Eye, EyeOff, Star, StarFull, WifiOff, X, type Icon } from './icons';
+import { CATEGORY_PICTURES } from './category-icons';
 import { pictureFor } from './pictures';
 import { C, font, MONO, R, row, shadow, SIZE, type Weight } from './theme';
 
@@ -32,8 +31,8 @@ export function Button({ children, onPress, kind = 'main', icon: I, busy, disabl
 }
 export const IconButton = ({ icon: I, label: name, onPress, color = C.ink, bg = C.low, dot, size = 44, disabled }: { icon: Icon; label: string; onPress: () => void; color?: string; bg?: string; dot?: boolean; size?: number; disabled?: boolean }) =>
   <Pressable accessibilityRole="button" accessibilityLabel={name} hitSlop={6} disabled={disabled} onPress={onPress} style={(s) => [{ width: size, height: size, borderRadius: size / 2, backgroundColor: bg, alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.4 : 1 }, press(s)]}><I size={Math.round(size * 0.48)} color={color} />{dot && <View style={{ position: 'absolute', top: size * 0.22, right: size * 0.22, width: 10, height: 10, borderRadius: 5, backgroundColor: C.gold, borderWidth: 2, borderColor: C.navy }} />}</Pressable>;
-/** An icon in a soft circle, as in lists. */
-export const Dot = ({ icon: I, tone = 'blue', size = 40 }: { icon: Icon; tone?: Tone; size?: number }) => <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: TONE[tone][0], alignItems: 'center', justifyContent: 'center' }}><I size={size / 2} color={TONE[tone][1]} /></View>;
+/** A picture in a soft circle, as in lists. */
+export const Dot = ({ icon: I, tone = 'blue', size = 40 }: { icon: Icon; tone?: Tone; size?: number }) => <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: TONE[tone][0], alignItems: 'center', justifyContent: 'center' }}>{I.pic ? <Image source={I.pic} fadeDuration={0} resizeMode="contain" style={{ width: size * 0.66, height: size * 0.66 }} /> : <I size={size / 2} color={TONE[tone][1]} />}</View>;
 
 export const Card = ({ children, style, onPress, label: name }: { children: ReactNode; style?: StyleProp<ViewStyle>; onPress?: () => void; label?: string }) => {
   const look = [{ backgroundColor: C.white, borderRadius: R.l, padding: 16 }, edge, shadow, style];
@@ -60,7 +59,7 @@ export const Rating = ({ value, count, light }: { value: number; count?: number;
 /** A photo that appears softly. Without one of its own, it shows our photo of that kind of work. */
 export function Photo({ src, icon, style, round = R.m }: { src?: string | null; icon?: string | null; style?: StyleProp<ViewStyle>; round?: number }) {
   const uri = pic(src), [bad, setBad] = useState(false), source = uri && !bad ? { uri } : pictureFor(icon);
-  if (!source) return <View style={[{ backgroundColor: C.sand, borderRadius: round, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }, style]}><Svg viewBox="0 0 24 24" width="44%" height="44%">{(CATEGORY_ICONS[icon ?? ''] ?? CATEGORY_ICONS.wrench ?? []).map((d) => <Path key={d} d={d} stroke={C.goldInk} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" fill="none" />)}</Svg></View>;
+  if (!source) return <View style={[{ backgroundColor: C.sand, borderRadius: round, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }, style]}><Image source={CATEGORY_PICTURES[icon ?? ''] ?? CATEGORY_PICTURES.wrench!} fadeDuration={0} resizeMode="contain" style={{ width: '58%', height: '58%' }} /></View>;
   return <View style={[{ backgroundColor: C.mid, borderRadius: round, overflow: 'hidden' }, style]}><Image source={source} onError={() => setBad(true)} fadeDuration={180} resizeMode="cover" resizeMethod="resize" style={{ width: '100%', height: '100%' }} /></View>;
 }
 const letters = (name: string) => name.trim().split(/\s+/).slice(0, 2).map((x) => x.charAt(0).toUpperCase()).join('');
@@ -72,12 +71,14 @@ export function Skeleton({ style }: { style?: StyleProp<ViewStyle> }) {
   return <Animated.View style={[{ backgroundColor: '#EAE6DF', borderRadius: R.s, height: 20, opacity: at }, style]} />;
 }
 export const Loading = ({ rows = 3, height = 104 }: { rows?: number; height?: number }) => <View style={{ gap: 12 }}>{Array.from({ length: rows }, (_, i) => <Skeleton key={i} style={{ height, borderRadius: R.l }} />)}</View>;
-export const Empty = ({ icon: I, title, children, action, onPress }: { icon: Icon; title: string; children?: string; action?: string; onPress?: () => void }) => <View style={{ alignItems: 'center', paddingVertical: 44, paddingHorizontal: 24 }}><Dot icon={I} size={76} tone="amber" /><T s="title" w="bold" center style={{ marginTop: 18 }}>{title}</T>{children && <T color={C.soft} center style={{ marginTop: 6 }}>{children}</T>}{action && onPress && <Button onPress={onPress} style={{ marginTop: 20, paddingHorizontal: 28 }}>{action}</Button>}</View>;
+/** A big picture on a warm round light, for empty pages and popups. */
+export const Scene = ({ icon: I, size = 120 }: { icon: Icon; size?: number }) => <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: C.sand, alignItems: 'center', justifyContent: 'center' }}><View style={{ position: 'absolute', width: size * 0.78, height: size * 0.78, borderRadius: size, backgroundColor: '#FBF3EA' }} />{I.pic ? <Image source={I.pic} fadeDuration={0} resizeMode="contain" style={{ width: size * 0.62, height: size * 0.62 }} /> : <I size={size * 0.4} color={C.goldInk} />}</View>;
+export const Empty = ({ icon: I, title, children, action, onPress }: { icon: Icon; title: string; children?: string; action?: string; onPress?: () => void }) => <View style={{ alignItems: 'center', paddingVertical: 44, paddingHorizontal: 24 }}><Scene icon={I} size={132} /><T s="title" w="bold" center style={{ marginTop: 16 }}>{title}</T>{children && <T color={C.soft} center style={{ marginTop: 6 }}>{children}</T>}{action && onPress && <Button onPress={onPress} style={{ marginTop: 20, paddingHorizontal: 28 }}>{action}</Button>}</View>;
 export const Failed = ({ error, retry }: { error: unknown; retry: () => unknown }) => { const t = useT(); return <Empty icon={WifiOff} title={t('Could not load this')} action={t('Try again')} onPress={() => void retry()}>{t((error as Error).message)}</Empty>; };
 
 export function Notice({ tone = 'blue', icon: I, title, children }: { tone?: Tone; icon?: Icon; title?: string; children?: ReactNode }) {
   const [bg, fg] = TONE[tone];
-  return <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', gap: 10, backgroundColor: tone === 'amber' ? C.sandLight : bg, borderRadius: R.m, borderWidth: 1, borderColor: { blue: '#D3DCEE', amber: '#EADBCA', red: C.badLine, gray: C.line }[tone], padding: 14 }}>{I && <I size={22} color={tone === 'red' ? C.bad : fg} />}<View style={{ flex: 1, gap: 2 }}>{title && <T s="lead" w="semi" color={fg}>{title}</T>}{typeof children === 'string' ? <T color={fg}>{children}</T> : children}</View></View>;
+  return <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', gap: 10, backgroundColor: tone === 'amber' ? C.sandLight : bg, borderRadius: R.m, borderWidth: 1, borderColor: { blue: '#D3DCEE', amber: '#EADBCA', red: C.badLine, gray: C.line }[tone], padding: 14 }}>{I && (I.pic ? <Image source={I.pic} fadeDuration={0} resizeMode="contain" style={{ width: 34, height: 34 }} /> : <I size={22} color={tone === 'red' ? C.bad : fg} />)}<View style={{ flex: 1, gap: 2 }}>{title && <T s="lead" w="semi" color={fg}>{title}</T>}{typeof children === 'string' ? <T color={fg}>{children}</T> : children}</View></View>;
 }
 export const Info = ({ name, children, strong, bronze }: { name: string; children: ReactNode; strong?: boolean; bronze?: boolean }) => <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 20, paddingVertical: 4 }}><T s={strong ? 'lead' : 'body'} w={strong ? 'semi' : 'regular'} color={strong ? C.navy : bronze ? C.bronze : C.soft} style={{ flexShrink: 1 }}>{name}</T>{typeof children === 'string' ? <T s={strong ? 'lead' : 'body'} w={strong ? 'semi' : 'regular'} color={strong ? C.navy : bronze ? C.bronze : C.ink} style={children.length <= 12 ? { flexShrink: 0, marginLeft: 'auto', textAlign: 'right' } : { flex: 1, textAlign: 'right' }}>{children}</T> : children}</View>;
 export const Line = ({ style }: { style?: StyleProp<ViewStyle> }) => <View style={[{ height: 1, backgroundColor: C.line, marginVertical: 8 }, style]} />;
@@ -118,17 +119,24 @@ export function Screen({ head, children, footer, refresh, gap = 16 }: { head: Re
     {footer && <Foot>{footer}</Foot>}
   </KeyboardAvoidingView>;
 }
-export function Sheet({ open, onClose, title, children, footer }: { open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode }) {
+/** Slides up from below. With `art` it opens with a big picture and the title below it. */
+export function Sheet({ open, onClose, title, art, children, footer }: { open: boolean; onClose: () => void; title: string; art?: Icon; children: ReactNode; footer?: ReactNode }) {
   const i = useSafeAreaInsets(), t = useT();
   return <Modal visible={open} transparent statusBarTranslucent navigationBarTranslucent animationType="slide" onRequestClose={onClose}><KeyboardAvoidingView behavior="padding" style={{ flex: 1, justifyContent: 'flex-end' }}>
     <Pressable accessibilityLabel={t('Close')} onPress={onClose} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(9, 18, 36, 0.5)' }} />
-    <View accessibilityViewIsModal style={{ backgroundColor: C.white, borderTopLeftRadius: R.xl, borderTopRightRadius: R.xl, paddingTop: 10, paddingBottom: i.bottom + 16, maxHeight: '88%' }}><View style={{ alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: C.line }} />
-      <View style={[row, { paddingHorizontal: 20, paddingVertical: 12, gap: 12 }]}><T s="title" w="bold" style={{ flex: 1 }} accessibilityRole="header">{title}</T><IconButton icon={X} label={t('Close')} size={36} onPress={onClose} /></View>
+    <View accessibilityViewIsModal style={{ backgroundColor: C.white, borderTopLeftRadius: R.xl, borderTopRightRadius: R.xl, paddingBottom: i.bottom + 16, maxHeight: '90%', overflow: 'hidden' }}>{art ? <Banner art={art} /> : <View style={{ alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: C.line, marginTop: 10 }} />}
+      {art ? <><T s="big" w="bold" center style={{ paddingHorizontal: 24, paddingTop: 16, paddingBottom: 8 }} accessibilityRole="header">{title}</T><View style={{ position: 'absolute', top: 14, right: 14 }}><IconButton icon={X} label={t('Close')} size={38} bg={C.white} onPress={onClose} /></View></> : <View style={[row, { paddingHorizontal: 20, paddingVertical: 12, gap: 12 }]}><T s="title" w="bold" style={{ flex: 1 }} accessibilityRole="header">{title}</T><IconButton icon={X} label={t('Close')} size={36} onPress={onClose} /></View>}
       <ScrollView style={{ flexGrow: 0 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 12 }}>{children}</ScrollView>{footer && <View style={{ paddingHorizontal: 20, paddingTop: 10, gap: 10 }}>{footer}</View>}</View>
   </KeyboardAvoidingView></Modal>;
 }
+/** The warm top of a popup, with its picture. */
+function Banner({ art }: { art: Icon }) {
+  const at = useRef(new Animated.Value(0.7)).current;
+  useEffect(() => { Animated.spring(at, { toValue: 1, useNativeDriver: true, speed: 9, bounciness: 11 }).start(); }, [at]);
+  return <View style={{ height: 148, backgroundColor: C.sand, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>{[330, 230].map((n) => <View key={n} style={{ position: 'absolute', width: n, height: n, borderRadius: n, backgroundColor: 'rgba(255,255,255,0.42)' }} />)}<View style={{ position: 'absolute', top: 8, width: 40, height: 4, borderRadius: 2, backgroundColor: '#DCC4A6' }} /><Animated.View style={{ marginTop: 10, transform: [{ scale: at }] }}>{art.pic ? <Image source={art.pic} fadeDuration={0} resizeMode="contain" style={{ width: 104, height: 104 }} /> : <Dot icon={art} size={92} tone="amber" />}</Animated.View></View>;
+}
 /** Asks before something that matters. With `reason`, the person writes why. */
-export function Confirm({ open, onClose, title, body, yes, no, danger, reason, busy, onYes }: { open: boolean; onClose: () => void; title: string; body: string; yes: string; no: string; danger?: boolean; reason?: string; busy: boolean; onYes: (reason: string) => void }) {
+export function Confirm({ open, onClose, title, body, art, yes, no, danger, reason, busy, onYes }: { open: boolean; onClose: () => void; art?: Icon; title: string; body: string; yes: string; no: string; danger?: boolean; reason?: string; busy: boolean; onYes: (reason: string) => void }) {
   const [why, setWhy] = useState(''), [tried, setTried] = useState(false);
-  return <Sheet open={open} onClose={onClose} title={title} footer={<><Button kind={danger ? 'bad' : 'main'} busy={busy} onPress={() => { setTried(true); if (!reason || why.trim()) onYes(why.trim()); }}>{yes}</Button><Button kind={danger ? 'main' : 'line'} disabled={busy} onPress={onClose}>{no}</Button></>}><View style={{ gap: 16 }}><T color={C.soft}>{body}</T>{reason && <Input name={reason} need lines={3} maxLength={500} value={why} onChangeText={setWhy} error={tried && !why.trim() ? 'This is required' : undefined} />}</View></Sheet>;
+  return <Sheet open={open} onClose={onClose} title={title} art={art ?? (danger ? CircleAlert : CircleCheck)} footer={<><Button kind={danger ? 'bad' : 'main'} busy={busy} onPress={() => { setTried(true); if (!reason || why.trim()) onYes(why.trim()); }}>{yes}</Button><Button kind={danger ? 'main' : 'line'} disabled={busy} onPress={onClose}>{no}</Button></>}><View style={{ gap: 16 }}><T s="lead" color={C.soft} center>{body}</T>{reason && <Input name={reason} need lines={3} maxLength={500} value={why} onChangeText={setWhy} error={tried && !why.trim() ? 'This is required' : undefined} />}</View></Sheet>;
 }

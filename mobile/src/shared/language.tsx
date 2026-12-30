@@ -7,7 +7,7 @@ import { C, R, row } from '../ui/theme';
 
 export function LanguageSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t, lang, setLang } = useI18n();
-  return <Sheet open={open} onClose={onClose} title={t('Language')}><View style={{ gap: 10 }}>{LANGUAGES.map((l) => <Pressable key={l.code} accessibilityRole="radio" accessibilityState={{ checked: l.code === lang }} onPress={() => { setLang(l.code); onClose(); }} style={[row, { minHeight: 54, borderRadius: R.m, borderWidth: 1, borderColor: l.code === lang ? C.navy : C.line, paddingHorizontal: 18 }]}><T s="lead" w="semi" style={{ flex: 1 }}>{l.native}</T>{l.code === lang && <Check size={22} color={C.navy} />}</Pressable>)}</View></Sheet>;
+  return <Sheet art={Globe} open={open} onClose={onClose} title={t('Language')}><View style={{ gap: 10 }}>{LANGUAGES.map((l) => <Pressable key={l.code} accessibilityRole="radio" accessibilityState={{ checked: l.code === lang }} onPress={() => { setLang(l.code); onClose(); }} style={[row, { minHeight: 54, borderRadius: R.m, borderWidth: 1, borderColor: l.code === lang ? C.navy : C.line, paddingHorizontal: 18 }]}><T s="lead" w="semi" style={{ flex: 1 }}>{l.native}</T>{l.code === lang && <Check size={22} color={C.navy} />}</Pressable>)}</View></Sheet>;
 }
 export function LanguageButton() {
   const { lang } = useI18n(), [open, setOpen] = useState(false);

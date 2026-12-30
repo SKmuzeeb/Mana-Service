@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { MonitorSmartphone } from 'lucide-react';
+import { MonitorSmartphone } from '@/components/pictures';
 import { FormProvider } from 'react-hook-form';
 import { FormField } from '@/components/form-field';
 import { ImageField } from '@/components/pickers';

@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BellRing, CalendarClock, Check, IndianRupee, LocateFixed, MapPin, Smartphone, TriangleAlert, X } from 'lucide-react';
+import { BellRing, CalendarClock, Check, IndianRupee, LocateFixed, MapPin, Smartphone, TriangleAlert, X } from '@/components/pictures';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { toast } from 'sonner';

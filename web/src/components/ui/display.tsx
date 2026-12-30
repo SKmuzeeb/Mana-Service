@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, CircleAlert, Star } from 'lucide-react';
+import { ArrowDown, ArrowUp, CircleAlert, Star } from '@/components/pictures';
 import { useId, type ComponentProps, type ReactNode } from 'react';
 import { spoken, useT } from '@/lib/i18n';
 import { cn, label } from '@/lib/utils';
@@ -53,7 +53,7 @@ export function Muggu({ className, cell = 40, dots = true }: { className?: strin
 export function Empty({ icon, title, children, action, compact }: { icon?: ReactNode; title: string; children?: ReactNode; action?: ReactNode; compact?: boolean }) {
   return <div className={cn('relative flex flex-col items-center overflow-hidden px-6 text-center', compact ? 'py-10' : 'py-20')}>
     <div className="absolute inset-x-0 top-0 h-full text-brand/12 [mask-image:radial-gradient(closest-side,black,transparent)]"><Muggu cell={36} /></div>
-    <div className="relative grid size-12 place-items-center rounded-full border bg-white text-brand [&_svg]:size-5">{icon ?? <CircleAlert />}</div>
+    <div className={cn('relative grid place-items-center rounded-full bg-sand text-brand', compact ? 'size-20 [&_svg]:size-10' : 'size-28 [&_svg]:size-14')}>{icon ?? <CircleAlert />}</div>
     <h3 className="relative mt-4 text-sm font-semibold">{title}</h3>{children && <p className="relative mt-1 max-w-sm text-sm text-muted">{children}</p>}{action && <div className="relative mt-5">{action}</div>}
   </div>;
 }

@@ -1,4 +1,4 @@
-import { ChevronRight, Download, EllipsisVertical, FileUp, LayoutGrid, MapPin, Pencil, Plus, Power, Trash2 } from 'lucide-react';
+import { ChevronRight, Download, EllipsisVertical, FileUp, LayoutGrid, MapPin, Pencil, Plus, Power, Trash2 } from '@/components/pictures';
 import { useRef, useState } from 'react';
 import { FormProvider } from 'react-hook-form';
 import { Link } from 'react-router';

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { ChartNoAxesColumn, Download } from 'lucide-react';
+import { ChartNoAxesColumn, Download } from '@/components/pictures';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
 import { GOLD, Chart, NAVY, RankBars, type Series } from '@/components/charts';

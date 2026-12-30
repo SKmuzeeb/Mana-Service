@@ -1,4 +1,4 @@
-import { Bike, HandCoins, IndianRupee, Phone, Plus, UserCheck } from 'lucide-react';
+import { Bike, HandCoins, IndianRupee, Phone, Plus, UserCheck } from '@/components/pictures';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';

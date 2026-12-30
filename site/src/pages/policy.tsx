@@ -1,4 +1,4 @@
-import { Mail, MapPin, Phone } from 'lucide-react';
+import { Mail, MapPin, Phone } from '@/components/pictures';
 import { useI18n, useT } from '@/lib/i18n';
 import { useConfig, useTitle } from '~/lib/site';
 

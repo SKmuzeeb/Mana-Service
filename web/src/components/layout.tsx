@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Command } from 'cmdk';
-import { BadgePercent, Bell, Bike, CalendarCheck, ChartNoAxesColumn, ChevronDown, ChevronRight, CircleUser, HardHat, House, Languages, Layers, LayoutGrid, LogOut, MapPin, MessageSquareWarning, Menu as MenuIcon, PanelLeft, Search, Settings, Smartphone, Store, Tags, Users, WalletCards, X, type LucideIcon } from 'lucide-react';
+import { BadgePercent, Bell, Bike, CalendarCheck, ChartNoAxesColumn, ChevronDown, ChevronRight, CircleUser, HardHat, House, Languages, Layers, LayoutGrid, LogOut, MapPin, MessageSquareWarning, Menu as MenuIcon, PanelLeft, Search, Settings, Smartphone, Store, Tags, Users, WalletCards, X, type LucideIcon } from '@/components/pictures';
 import { Dialog as D } from 'radix-ui';
 import { Suspense, useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';

@@ -1,4 +1,4 @@
-import { FlaskConical } from 'lucide-react';
+import { FlaskConical } from '@/components/pictures';
 import { useEffect, useState } from 'react';
 import { FormField } from '@/components/form-field';
 import { Input } from '@/components/ui/fields';

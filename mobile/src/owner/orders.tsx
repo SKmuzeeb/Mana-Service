@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Linking, View } from 'react-native';
+import { Linking, Pressable, View } from 'react-native';
 import { dateTime, inr } from '../lib/format';
 import { useEndless, useGet } from '../lib/hooks';
 import { useT } from '../lib/i18n';
@@ -14,11 +14,11 @@ import { AddStall, AlertsHelp, Answer, NewOrder, OpenSwitch, OrderCard, orderSte
 
 export function Orders() {
   const t = useT(), nav = useGo(), { me, stall: x, error, refetch } = useOwn(), notices = useNotices(), [which, setWhich] = useState<'open' | 'done'>('open'), live = x?.state === 'live';
-  const ringing = useRinging(live), q = useEndless<StallOrder>('/owner/orders', { which }, { every: which === 'open' ? 10_000 : 60_000, on: !!x }), m = useGet<Takings>('/owner/money', {}, { every: 15_000, on: live }).data, list = q.isPlaceholderData ? undefined : q.list?.filter((o) => which === 'done' || !ringing.some((r) => r.id === o.id));
+  const ringing = useRinging(live, x?.photoUrl), q = useEndless<StallOrder>('/owner/orders', { which }, { every: which === 'open' ? 10_000 : 60_000, on: !!x }), purse = useGet<{ balance: number }>('/owner/wallet', {}, { every: 30_000, on: live }).data, m = useGet<Takings>('/owner/money', {}, { every: 15_000, on: live }).data, list = q.isPlaceholderData ? undefined : q.list?.filter((o) => which === 'done' || !ringing.some((r) => r.id === o.id));
   return <Screen refresh={() => Promise.all([refetch(), x && q.refetch()])} head={<Head big>
     <View style={[row, { gap: 12 }]}><LogoSmall /><View style={{ flex: 1 }}><T s="small" color={C.gold} numberOfLines={1}>{me ? t('Hello, {name}', { name: me.fullName.split(' ')[0]! }) : 'StallResto'}</T><T s="big" w="bold" color={C.white} numberOfLines={1} accessibilityRole="header">{x?.name ?? t('Welcome')}</T></View><IconButton icon={Bell} label={t('Notifications')} bg={C.glass} color={C.white} dot={notices.data?.some((n) => !n.readAt)} onPress={() => nav.navigate('Notices')} /></View>
     {live && <OpenSwitch x={x} />}
-    {live && !!m && <View style={{ flexDirection: 'row', gap: 8 }}>{([['Delivered', String(m.todayOrders)], ['Sold today', inr(m.todaySales)], ['We owe you', inr(m.owed)]] as const).map(([a, b]) => <View key={a} style={{ flex: 1, backgroundColor: C.glass, borderWidth: 1, borderColor: C.glassLine, borderRadius: R.m, paddingVertical: 8, paddingHorizontal: 6, alignItems: 'center' }}><T s="title" w="bold" color={C.white} fit>{b}</T><T s="tiny" w="semi" color={C.onNavy} fit>{t(a)}</T></View>)}</View>}</Head>}>
+    {live && !!m && <View style={{ flexDirection: 'row', gap: 8 }}>{([['Delivered', String(m.todayOrders)], ['Sold today', inr(m.todaySales)], ['In your wallet', inr(purse?.balance ?? m.owed)]] as const).map(([a, b], n) => <Pressable key={a} disabled={n < 2} accessibilityRole={n < 2 ? undefined : 'button'} onPress={() => nav.navigate('Tabs', { screen: 'Takings' })} style={{ flex: 1, backgroundColor: C.glass, borderWidth: 1, borderColor: C.glassLine, borderRadius: R.m, paddingVertical: 8, paddingHorizontal: 6, alignItems: 'center' }}><T s="title" w="bold" color={C.white} fit>{b}</T><T s="tiny" w="semi" color={C.onNavy} fit>{t(a)}</T></Pressable>)}</View>}</Head>}>
     {!me ? error ? <Failed error={error} retry={refetch} /> : <Loading /> : !x ? <><AddStall /><AlertsHelp /></> : <>
       {ringing.map((o) => <NewOrder key={o.id} o={o} />)}<StallNotice x={x} />{live && <AlertsHelp />}
       {(live || !!list?.length) && <><Segments value={which} onChange={setWhich} items={[{ value: 'open', label: t('Now') }, { value: 'done', label: t('Finished') }]} />

@@ -7,7 +7,7 @@ import { need, useAction, useForm, useGet } from '../lib/hooks';
 import { useT } from '../lib/i18n';
 import type { Dish, StallGroup } from '../lib/types';
 import { useGo } from '../shared/nav';
-import { ChevronRight, Plus, Search, SearchX, Trash } from '../ui/icons';
+import { Food, ChevronRight, Plus, Search, SearchX, Trash } from '../ui/icons';
 import { Button, Card, Chip, Confirm, Empty, Failed, Field, Head, Input, Loading, Notice, Screen, T } from '../ui/kit';
 import { C, row } from '../ui/theme';
 import { toast } from '../ui/toast';
@@ -22,7 +22,7 @@ const steps = (unit: string) => (unit === 'kg' || unit === 'litre' ? [0.1, 0.25,
 export function Menu() {
   const t = useT(), nav = useGo(), { stall: x, me } = useOwn(), q = useMenu(!!x), [term, setTerm] = useState(''), all = q.data, list = all?.filter((i) => `${i.name} ${Object.values(i.names ?? {}).join(' ')}`.toLowerCase().includes(term.trim().toLowerCase())), parts = [...new Set(list?.map((i) => i.categoryName))];
   return <Screen refresh={q.refetch} head={<Head back={false} over={x?.name ?? 'StallResto'} title={t(x?.type === 'stall' ? 'Your items' : 'Your menu')} sub={all?.length ? t('{n} items', { n: all.length }) : undefined}>{!!all && all.length > 8 && <Input plain icon={Search} placeholder={t('Search your items')} value={term} onChangeText={setTerm} />}</Head>} footer={x ? <Button icon={Plus} onPress={() => nav.navigate('Dish')}>{t('Add item')}</Button> : undefined}>
-    {me && !x ? <AddStall /> : q.error && !all ? <Failed error={q.error} retry={q.refetch} /> : !list ? <Loading rows={5} height={84} /> : !all!.length ? <Empty icon={Plus} title={t('Add your first item')}>{t('A name, a price and a photo are enough.')}</Empty> : !list.length ? <Empty icon={SearchX} title={t('No matches')} /> : parts.map((p) => <View key={p} style={{ gap: 8 }}>{parts.length > 1 && <T s="lead" w="semi" color={C.bronze}>{p}</T>}{list.filter((i) => i.categoryName === p).map((i) => <Row key={i.id} i={i} />)}</View>)}
+    {me && !x ? <AddStall /> : q.error && !all ? <Failed error={q.error} retry={q.refetch} /> : !list ? <Loading rows={5} height={84} /> : !all!.length ? <Empty icon={Food} title={t('Add your first item')}>{t('A name, a price and a photo are enough.')}</Empty> : !list.length ? <Empty icon={SearchX} title={t('No matches')} /> : parts.map((p) => <View key={p} style={{ gap: 8 }}>{parts.length > 1 && <T s="lead" w="semi" color={C.bronze}>{p}</T>}{list.filter((i) => i.categoryName === p).map((i) => <Row key={i.id} i={i} />)}</View>)}
   </Screen>;
 }
 function Row({ i }: { i: Dish }) {
@@ -57,6 +57,6 @@ function DishForm({ i, group, food, categoryId, last }: { i?: Dish; group?: Stal
       {more || f.v.description || f.v.te ? <><Input name="A line about it" lines={2} maxLength={500} value={f.v.description} onChangeText={f.put('description')} /><Input name="Name in Telugu" hint="Leave it empty and we write it." maxLength={120} value={f.v.te} onChangeText={f.put('te')} /></> : <Button kind="plain" small icon={Plus} onPress={() => setMore(true)}>{t('Add a description')}</Button>}
       {!!f.error && <Notice tone="red">{t(f.error)}</Notice>}</Card>
     {i && <Button kind="bad" icon={Trash} onPress={() => setGone(true)}>{t('Remove this item')}</Button>}
-    <Confirm open={gone} onClose={() => setGone(false)} title={t('Remove {name}?', { name: i?.name ?? '' })} body={t('Customers no longer see it. For a short time, use “Sold out” instead.')} yes={t('Remove')} no={t('Keep it')} danger busy={remove.isPending} onYes={() => remove.mutate(undefined)} />
+    <Confirm art={Trash} open={gone} onClose={() => setGone(false)} title={t('Remove {name}?', { name: i?.name ?? '' })} body={t('Customers no longer see it. For a short time, use “Sold out” instead.')} yes={t('Remove')} no={t('Keep it')} danger busy={remove.isPending} onYes={() => remove.mutate(undefined)} />
   </Screen>;
 }

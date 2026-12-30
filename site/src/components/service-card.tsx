@@ -1,4 +1,4 @@
-import { Clock } from 'lucide-react';
+import { Clock } from '@/components/pictures';
 import { Link } from 'react-router';
 import { CategoryIcon } from '@/components/icons';
 import { Rating, Skeleton } from '@/components/ui/display';

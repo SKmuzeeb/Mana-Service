@@ -1,4 +1,4 @@
-import { CalendarCheck, Download, MailWarning, Plus, Send, Smartphone, UserPlus, Users } from 'lucide-react';
+import { CalendarCheck, Download, MailWarning, Plus, Send, Smartphone, UserPlus, Users } from '@/components/pictures';
 import { useState } from 'react';
 import { FormProvider } from 'react-hook-form';
 import { Link, useNavigate } from 'react-router';

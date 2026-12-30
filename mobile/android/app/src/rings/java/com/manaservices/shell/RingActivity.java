@@ -1,12 +1,17 @@
 package com.manaservices.shell;
 
+import android.animation.ObjectAnimator;
+import android.animation.PropertyValuesHolder;
+import android.animation.ValueAnimator;
 import android.app.KeyguardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Bitmap;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.view.WindowManager;
+import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
 import androidx.activity.ComponentActivity;
@@ -32,10 +37,11 @@ public class RingActivity extends ComponentActivity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         EdgeToEdge.enable(this, SystemBarStyle.dark(0), SystemBarStyle.dark(0));
         setContentView(R.layout.ring); Lang.fonts(findViewById(R.id.ring));
-        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.ring), (v, insets) -> { Insets i = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()); v.setPadding(i.left, i.top, i.right, i.bottom); return WindowInsetsCompat.CONSUMED; });
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.ring), (v, insets) -> { Insets i = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()); v.setPadding(i.left, 0, i.right, i.bottom); return WindowInsetsCompat.CONSUMED; });
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) { @Override public void handleOnBackPressed() { Toast.makeText(RingActivity.this, R.string.answer_first, Toast.LENGTH_SHORT).show(); } });
         findViewById(R.id.accept).setOnClickListener(v -> answer(true));
         findViewById(R.id.decline).setOnClickListener(v -> answer(false));
+        swing();
         RingService.screen = redraw;
         draw(); accepted(getIntent());
     }
@@ -48,11 +54,21 @@ public class RingActivity extends ComponentActivity {
         if (all.isEmpty()) { if (!busy) finish(); return; }
         if (busy && job != null) return;
         job = all.get(0);
-        text(R.id.service, job.service()); text(R.id.when, job.when()); text(R.id.place, job.place()); text(R.id.price, job.price());
+        Bitmap photo = RingService.photo(job); ImageView p = findViewById(R.id.photo);
+        if (photo != null) p.setImageBitmap(photo); else p.setImageResource(R.drawable.ring_photo);
+        text(R.id.service, job.service()); line(R.id.when, job.when()); line(R.id.place, job.place()); text(R.id.price, job.price());
         text(R.id.distance, job.distance().isEmpty() ? "" : getString(R.string.away, job.distance()));
         text(R.id.more, all.size() > 1 ? getString(R.string.more_jobs, all.size()) : "");
     }
     private void text(int id, String s) { TextView v = findViewById(id); v.setText(s); v.setVisibility(s.isEmpty() ? View.GONE : View.VISIBLE); }
+    /** A line with its small picture, which goes too when there is nothing to say. */
+    private void line(int id, String s) { text(id, s); ((View) findViewById(id).getParent()).setVisibility(s.isEmpty() ? View.GONE : View.VISIBLE); }
+    /** The bell swings and the light around it grows, as long as the page is open. */
+    private void swing() {
+        View bell = findViewById(R.id.bell), glow = findViewById(R.id.glow);
+        ObjectAnimator turn = ObjectAnimator.ofFloat(bell, View.ROTATION, 0, 14, -12, 9, -6, 3, 0, 0, 0); turn.setDuration(1800); turn.setRepeatCount(ValueAnimator.INFINITE); turn.start();
+        ObjectAnimator grow = ObjectAnimator.ofPropertyValuesHolder(glow, PropertyValuesHolder.ofFloat(View.SCALE_X, 0.8f, 1.5f), PropertyValuesHolder.ofFloat(View.SCALE_Y, 0.8f, 1.5f), PropertyValuesHolder.ofFloat(View.ALPHA, 0.7f, 0f)); grow.setDuration(1800); grow.setRepeatCount(ValueAnimator.INFINITE); grow.start();
+    }
     private void hold(boolean on) { busy = on; findViewById(R.id.accept).setEnabled(!on); findViewById(R.id.decline).setEnabled(!on); findViewById(R.id.buttons).setAlpha(on ? 0.5f : 1); }
     private void answer(boolean yes) {
         if (busy || job == null) return;

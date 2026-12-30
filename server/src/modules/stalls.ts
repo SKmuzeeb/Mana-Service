@@ -160,11 +160,12 @@ route('delete', '/admin/stalls/:id/items/:itemId', { tag, summary: 'Remove an it
 /* ---------- what we pay them ---------- */
 route('get', '/admin/stalls/:id/payments', { tag, summary: 'What a stall earned, what we sent, and what we still owe', auth: 'admin', perm: [...MONEY] }, async ({ params }) => {
   await stall(params.id!);
-  return { ...(await money(params.id!)), payments: await rows('SELECT y.id, y.amount, y.reference, y.created_at, u.full_name created_by FROM stall_payments y LEFT JOIN users u ON u.id = y.created_by WHERE y.stall_id = $1 ORDER BY y.created_at DESC LIMIT 200', [params.id]) };
+  return { ...(await money(params.id!)), waiting: await one(`SELECT id, amount, sent_to, created_at FROM withdrawals WHERE stall_id = $1 AND status = 'requested'`, [params.id]), payments: await rows('SELECT y.id, y.amount, y.reference, y.created_at, u.full_name created_by FROM stall_payments y LEFT JOIN users u ON u.id = y.created_by WHERE y.stall_id = $1 ORDER BY y.created_at DESC LIMIT 200', [params.id]) };
 });
 route('post', '/admin/stalls/:id/payments', { tag, summary: 'Record money that was sent to a stall', auth: 'admin', perm: 'wallet.manage', body: z.object({ amount: z.number('Enter an amount').positive('Enter an amount').max(10_000_000).multipleOf(0.01, 'Use at most two decimals'), reference: optText(100) }) }, ({ params, body: b, user }) => tx(async (db) => {
   await db.query('SELECT 1 FROM stalls WHERE id = $1 FOR UPDATE', [params.id]);
-  const x = await stall(params.id!, db), { owed } = (await money(x.id, db))!;
+  const x = await stall(params.id!, db), { owed: all } = (await money(x.id, db))!, asked = (await one(`SELECT coalesce(sum(amount), 0) n FROM withdrawals WHERE stall_id = $1 AND status = 'requested'`, [x.id], db))!.n, owed = Math.round((all - asked) * 100) / 100;
+  if (b.amount > owed && asked > 0) throw invalid('amount', `They asked to withdraw ₹${asked}. Mark that as sent on the Wallet page first.`);
   if (b.amount > owed) throw invalid('amount', owed > 0 ? `We owe them ₹${owed}` : 'We owe them nothing now');
   await insert('stall_payments', { stallId: x.id, ...b, createdBy: user.id }, db);
   await audit(user, 'create', 'stall', x.id, `Paid ₹${b.amount} to "${x.name}"`, { reference: b.reference }, db);
