@@ -33,6 +33,7 @@ import './modules/promotions.ts';
 import './modules/translations.ts';
 import './modules/reports.ts';
 import './modules/admin.ts';
+import { again } from './lib/again.ts';
 import './modules/public.ts';
 import './modules/apps.ts';
 import './modules/mobile.ts';
@@ -62,6 +63,7 @@ api.use(rateLimit({ windowMs: 60_000, limit: 600, standardHeaders: 'draft-8', le
 api.use(guardSpace, express.json({ limit: '2mb', verify: (q, _r, buf) => { if (q.url?.startsWith('/payments/')) (q as Request & { raw?: string }).raw = buf.toString('utf8'); } }), cookieParser());
 api.get('/openapi.json', (_q, r) => { r.json(openapi()); });
 api.use('/docs', swagger.serve, swagger.setup(null as any, { swaggerOptions: { url: '/api/v1/openapi.json' }, customSiteTitle: 'Homiwell API', customCss: '.topbar{display:none}' }));
+api.use(again);
 api.use(router);
 api.use((_q, _r, next) => next(new AppError(404, 'not_found', 'This endpoint does not exist')));
 app.use('/api/v1', api);

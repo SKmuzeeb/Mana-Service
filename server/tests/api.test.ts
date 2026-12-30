@@ -31,6 +31,16 @@ const soon = () => { const t = new Date(Date.now() + 5.5 * 36e5), m = Math.min(t
 const ok = (r: any, status = 200) => { if (r.status !== status) throw new Error(`Expected ${status}, got ${r.status}: ${JSON.stringify(r.body)}`); return r.body.data; };
 
 describe('sign-in and sessions', () => {
+  it('repeats a lost answer instead of doing the work twice', async () => {
+    const id = 'a1b2c3d4e5f60718293a', go = (x: string, name = 'Asked twice') => http().post('/api/v1/admin/categories').set('Authorization', `Bearer ${root.token}`).set('X-Try', x).send({ translations: { en: { name } } });
+    const [a, b] = await Promise.all([go(id), go(id)]), c = await go(id);
+    expect(a.status).toBe(201); expect([b.status, c.status]).toEqual([201, 201]); expect(b.body).toEqual(a.body); expect(c.body).toEqual(a.body); expect(c.headers['x-again']).toBe('1');
+    expect((await one("SELECT count(*) n FROM category_translations WHERE name = 'Asked twice'"))!.n).toBe(1);
+    const other = await go(id, 'Another request'); expect(other.headers['x-again']).toBeUndefined(); expect(other.body.data.id).not.toBe(a.body.data.id);
+    const login = () => http().post('/api/v1/auth/login').set('X-Try', id).send({ email: 'super_admin@test.example', password: PASSWORD }), x = await login(), y = await login();
+    expect(y.body).toEqual(x.body); expect(y.headers['set-cookie']).toEqual(x.headers['set-cookie']);
+    await pool.query('DELETE FROM service_categories WHERE id = ANY($1)', [[a.body.data.id, other.body.data.id]]);
+  });
   it('rejects wrong passwords and unknown accounts identically', async () => {
     const a = await http().post('/api/v1/auth/login').send({ email: 'super_admin@test.example', password: 'nope' });
     const b = await http().post('/api/v1/auth/login').send({ email: 'nobody@test.example', password: 'nope' });

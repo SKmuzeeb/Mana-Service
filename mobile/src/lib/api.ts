@@ -18,10 +18,21 @@ export class ApiError extends Error {
 }
 export interface Paged<T> { data: T[]; meta: { page: number; pageSize: number; total: number } }
 
+const letters = () => Math.random().toString(36).slice(2, 12).padEnd(10, '0');
+/** Our host now and then passes on an empty "200" in place of the answer. The same request goes out again under the same number, and the server repeats its answer instead of doing the work twice. */
 async function ask(method: string, path: string, body?: unknown) {
+  const id = letters() + letters() + letters();
+  for (let n = 0; ; n++) {
+    const r = await once(id, method, path, body);
+    if (r.status !== 200 || r.headers.get('content-length') !== '0') return r;
+    if (n === 3) throw new ApiError(0, OFFLINE);
+    await new Promise<void>((ok) => setTimeout(() => ok(), 300 * (n + 1)));
+  }
+}
+async function once(id: string, method: string, path: string, body?: unknown) {
   const file = body instanceof FormData, stop = new AbortController(), late = setTimeout(() => stop.abort(), file ? 90_000 : 25_000);
   try {
-    return await fetch(BASE + path, { method, signal: stop.signal, body: body === undefined ? undefined : file ? body : JSON.stringify(body), headers: { Accept: 'application/json', 'X-Language': lang, ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body === undefined || file ? {} : { 'Content-Type': 'application/json' }) } });
+    return await fetch(BASE + path, { method, signal: stop.signal, body: body === undefined ? undefined : file ? body : JSON.stringify(body), headers: { Accept: 'application/json', 'X-Language': lang, 'X-Try': id, ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body === undefined || file ? {} : { 'Content-Type': 'application/json' }) } });
   } catch { throw new ApiError(0, OFFLINE); } finally { clearTimeout(late); }
 }
 let renewing: Promise<boolean> | null = null;
