@@ -18,12 +18,12 @@ export const DAILY = [
 ];
 /** `at` is minutes after midnight. */
 export const DAY = [
-  { at: 420, photo: 'pour', name: 'Milk for the first tea', text: 'Milk, curd and eggs come from a shop near you.', group: 'milk-and-meat', focus: '62% 50%', sky: 'linear-gradient(180deg, #004b60, #3f6b6d 55%, #a8703f)' },
-  { at: 540, photo: 'vegetables', name: 'Vegetables for lunch', text: 'Choose what you want to cook. It is brought to your door.', group: 'veggies', focus: '60% 60%', sky: 'linear-gradient(180deg, #00546b, #0a7089 70%, #7d7550)' },
-  { at: 660, photo: 'cleaning', name: 'The house gets cleaned', text: 'Rooms, kitchen and bathroom, for one day or every day.', group: CLEAN, focus: '38% 50%', sky: 'linear-gradient(180deg, #00607a, #0a7789)' },
-  { at: 870, photo: 'ac', name: 'The AC cools again', text: 'Service, repair and fitting for your AC and other machines.', group: AC, focus: '32% 50%', sky: 'linear-gradient(180deg, #005a73, #1c7383 75%, #7a7650)' },
-  { at: 1110, photo: 'electrician', name: 'The lights come on', text: 'An electrician from your area checks the board and the wiring.', group: FIX, focus: '35% 50%', sky: 'linear-gradient(180deg, #00414f, #5c5546 60%, #b06a2c)' },
-  { at: 1200, photo: 'cook', name: 'Dinner is on the stove', text: 'A home cook makes the food you like, in your own kitchen.', group: HELP, focus: '72% 50%', moon: true, sky: 'linear-gradient(180deg, #002a35, #004b60)' },
+  { at: 420, photo: 'pour', name: 'Milk for the first tea', text: 'Milk, curd and eggs come from a shop near you.', group: 'milk-and-meat', focus: '62% 50%', sky: 'linear-gradient(180deg, #fff6e6, #ffe9cc)' },
+  { at: 540, photo: 'vegetables', name: 'Vegetables for lunch', text: 'Choose what you want to cook. It is brought to your door.', group: 'veggies', focus: '60% 60%', sky: 'linear-gradient(180deg, #fffaf0, #fdf1dc)' },
+  { at: 660, photo: 'cleaning', name: 'The house gets cleaned', text: 'Rooms, kitchen and bathroom, for one day or every day.', group: CLEAN, focus: '38% 50%', sky: 'linear-gradient(180deg, #fdfbf6, #f7f3ea)' },
+  { at: 870, photo: 'ac', name: 'The AC cools again', text: 'Service, repair and fitting for your AC and other machines.', group: AC, focus: '32% 50%', sky: 'linear-gradient(180deg, #fffaf0, #fbeed6)' },
+  { at: 1110, photo: 'electrician', name: 'The lights come on', text: 'An electrician from your area checks the board and the wiring.', group: FIX, focus: '35% 50%', sky: 'linear-gradient(180deg, #fff1dd, #fbdcb8)' },
+  { at: 1200, photo: 'cook', name: 'Dinner is on the stove', text: 'A home cook makes the food you like, in your own kitchen.', group: HELP, focus: '72% 50%', moon: true, sky: 'linear-gradient(180deg, #f8ebdc, #eed9c2)' },
 ];
 /** `wide` is the share of a row of twelve. */
 export const WORK = [

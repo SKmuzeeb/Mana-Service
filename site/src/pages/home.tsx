@@ -10,7 +10,7 @@ import { inApp } from '@/public/get-app';
 import { Daily } from '~/components/daily';
 import { Day } from '~/components/day';
 import { Roof, Seen, useScrolled } from '~/components/motion';
-import { Basket } from '~/components/fall';
+import { Order } from '~/components/order';
 import { Cool, Light, Wipe } from '~/components/scenes';
 import { ComingSoon, DetectButton, PlaceField } from '~/components/place';
 import { APPS, FACTS, NAMES, photo, STEPS, toGroup, WORK } from '~/lib/company';
@@ -19,7 +19,7 @@ import { usePlace, useTitle } from '~/lib/site';
 const big = 'text-[30px] font-semibold leading-[1.12] tracking-[-0.025em] md:text-[44px] [html:lang(hi)_&]:leading-[1.3] [html:lang(te)_&]:leading-[1.34]';
 export default function Home() {
   const t = useT(); useTitle(t('Home services in Macherla and Manikonda'));
-  return <><Hero /><Names /><Basket /><Day /><Work /><Cool /><Wipe /><Light /><About /><How />{!inApp && <Apps />}<End /></>;
+  return <><Hero /><Names /><Order /><Day /><Work /><Cool /><Wipe /><Light /><About /><How />{!inApp && <Apps />}<End /></>;
 }
 function Hero() {
   const t = useT(), go = useNavigate(), { soon } = usePlace(), [term, setTerm] = useState('');
