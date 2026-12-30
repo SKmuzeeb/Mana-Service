@@ -59,7 +59,7 @@ function Offers({ tabs }: { tabs: ReactNode }) {
   const card = ({ item: g, index }: { item: Group; index: number }) => {
     const on = !!find || open === g.id, chosen = g.all.filter((s) => now.includes(s.id)), state = (s: Service) => mine.find((m) => m.id === s.id)?.status, waiting = chosen.some((s) => state(s) === 'pending'), added = !chosen.some((s) => state(s) === 'approved');
     return <View style={[{ backgroundColor: C.white, borderRadius: R.l, overflow: 'hidden' }, edge, shadow, on && { borderColor: C.gold }]}>
-      <Pressable accessibilityRole="button" accessibilityLabel={g.name} accessibilityState={{ expanded: on }} disabled={!!find} onPress={() => toggle(g.id, index)} android_ripple={{ color: 'rgba(15,30,58,0.06)' }} style={[row, { gap: 12, padding: 12, paddingRight: 10 }]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={g.name} accessibilityState={{ expanded: on }} disabled={!!find} onPress={() => toggle(g.id, index)} android_ripple={{ color: 'rgba(0,72,92,0.06)' }} style={[row, { gap: 12, padding: 12, paddingRight: 10 }]}>
         <Photo src={covers.get(g.id) ?? g.photo} icon={g.icon} round={R.m} style={{ width: Math.min(92, Math.round(width * 0.2)), height: 70 }} />
         {/* The name has the whole width to itself, on one line at every phone size, so its label goes under it. */}
         <View style={{ flex: 1, gap: 7 }}><T s="lead" w="bold" color={C.navy} {...(width < 350 && g.name.length > 22 ? { numberOfLines: 2 } : { fit: true })}>{g.name}</T>

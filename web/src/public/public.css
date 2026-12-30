@@ -11,8 +11,8 @@
   --text-base: 16.5px;
   --radius-panel: 16px;
   --radius-control: 10px;
-  --shadow-card: 0 1px 2px rgb(15 30 58 / 0.04), 0 6px 20px -8px rgb(15 30 58 / 0.10);
-  --shadow-lift: 0 2px 4px rgb(15 30 58 / 0.05), 0 16px 32px -12px rgb(15 30 58 / 0.20);
+  --shadow-card: 0 1px 2px rgb(6 50 64 / 0.04), 0 6px 20px -8px rgb(6 50 64 / 0.10);
+  --shadow-lift: 0 2px 4px rgb(6 50 64 / 0.05), 0 16px 32px -12px rgb(6 50 64 / 0.20);
 }
 @utility wrap { margin-inline: auto; width: 100%; max-width: 1120px; padding-inline: 20px; @media (width >= 48rem) { padding-inline: 32px; } }
 @layer base {

@@ -48,5 +48,5 @@ export function StallPage() {
     {(q.list?.length ?? 0) > 6 && <View style={{ paddingHorizontal: 16 }}><Input plain icon={Search} placeholder={t('Search in this shop')} value={term} onChangeText={setTerm} /></View>}</View>;
   return <View style={{ flex: 1, backgroundColor: C.bg }}><FlatList data={list} keyExtractor={(s) => s.id} renderItem={({ item }) => <Shelf s={item} open={!!x?.isOpen} />} extraData={x?.isOpen} ListHeaderComponent={top} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingBottom: i.bottom + (filled ? 96 : 24) }}
       ListEmptyComponent={q.error && !q.list ? <Failed error={q.error} retry={q.refetch} /> : !q.list ? <View style={{ paddingHorizontal: 16 }}><Loading rows={4} height={120} /></View> : <Empty icon={SearchX} title={t('No matches')} />} />
-    <View style={{ position: 'absolute', top: i.top + 8, left: 16 }}><IconButton icon={ArrowLeft} label={t('Back')} bg="rgba(15,30,58,0.85)" color={C.white} onPress={() => nav.goBack()} /></View><BasketBar group={id} bottom={i.bottom} /></View>;
+    <View style={{ position: 'absolute', top: i.top + 8, left: 16 }}><IconButton icon={ArrowLeft} label={t('Back')} bg="rgba(0,72,92,0.85)" color={C.white} onPress={() => nav.goBack()} /></View><BasketBar group={id} bottom={i.bottom} /></View>;
 }

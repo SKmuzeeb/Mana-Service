@@ -35,7 +35,7 @@ export function Banners({ list }: { list: Promotion[] }) {
   </section>;
 }
 function Slide({ x, wide, tab, stop, tone }: { x: Item; wide: boolean; tab?: number; stop: () => boolean; tone: number }) {
-  const t = useT(), look = cn('relative block w-full overflow-hidden rounded-[20px] shadow-card transition-shadow hover:shadow-lift aspect-[2/1]', wide && x.text != null && 'md:aspect-[3/1]', !x.image && (tone % 2 ? 'bg-gradient-to-br from-sand to-gold' : 'on-navy bg-gradient-to-br from-brand to-[#2b3d63]'));
+  const t = useT(), look = cn('relative block w-full overflow-hidden rounded-[20px] shadow-card transition-shadow hover:shadow-lift aspect-[2/1]', wide && x.text != null && 'md:aspect-[3/1]', !x.image && (tone % 2 ? 'bg-gradient-to-br from-sand to-gold' : 'on-navy bg-gradient-to-br from-brand to-[#0a7790]'));
   const p = { className: look, tabIndex: tab, draggable: false, onClick: (e: { preventDefault: () => void }) => { if (stop()) e.preventDefault(); } }, words = x.text != null, light = !x.image && tone % 2 === 1;
   const inside = <>{x.image && <img src={x.image} alt={words ? '' : x.title} draggable={false} className="absolute inset-0 size-full object-cover" />}{!x.image && <><span aria-hidden className="absolute -right-10 -top-16 size-56 rounded-full border border-gold-bright/40" /><span aria-hidden className="absolute -right-24 -top-28 size-80 rounded-full border border-gold-bright/20" /></>}
     {x.ad && <span className="absolute right-3 top-3 z-10 inline-flex items-center gap-1 rounded-full bg-black/55 px-2.5 py-1 text-2xs font-medium text-white">{t('Ad')}<ExternalLink className="size-3" /></span>}

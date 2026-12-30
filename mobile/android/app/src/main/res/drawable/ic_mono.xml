@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- One colour, for phones that tint their icons. -->
+    <group android:translateX="22.970" android:translateY="23.455" android:scaleX="0.1212" android:scaleY="0.1212">
+        <path android:pathData="M186 190V142A70 70 0 0 1 326 142V190" android:strokeColor="#FFFFFF" android:strokeWidth="28" />
+        <path android:fillType="evenOdd" android:fillColor="#FFFFFF" android:pathData="M130 154H382A22 22 0 0 1 404 174L424 422A22 22 0 0 1 402 446H110A22 22 0 0 1 88 422L108 174A22 22 0 0 1 130 154ZM256 414L186.5 318.7A86 86 0 1 1 325.5 318.7ZM256 222L302 260V308H271V278H241V308H210V260Z" />
+    </group>
+</vector>

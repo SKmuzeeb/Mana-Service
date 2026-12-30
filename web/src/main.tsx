@@ -68,5 +68,5 @@ const router = createBrowserRouter([{ element: <Gate />, errorElement: <Crash />
 
 watch('admin');
 createRoot(document.getElementById('root')!).render(<StrictMode><QueryClientProvider client={queries}><I18nProvider><AuthProvider><TooltipProvider><ConfirmProvider>
-  <RouterProvider router={router} /><Toaster position="bottom-right" toastOptions={{ style: { fontFamily: 'var(--font-sans)', borderRadius: 10, borderColor: '#e5e0d7', color: '#0f1e3a' } }} />
+  <RouterProvider router={router} /><Toaster position="bottom-right" toastOptions={{ style: { fontFamily: 'var(--font-sans)', borderRadius: 10, borderColor: '#e5e0d7', color: '#00607a' } }} />
 </ConfirmProvider></TooltipProvider></AuthProvider></I18nProvider></QueryClientProvider></StrictMode>);

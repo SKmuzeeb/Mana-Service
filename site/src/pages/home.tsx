@@ -6,12 +6,12 @@ import { Button } from '@/components/ui/button';
 import { qs } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
-import { goldButton } from '@/public/brand';
 import { inApp } from '@/public/get-app';
 import { Daily } from '~/components/daily';
 import { Day } from '~/components/day';
 import { Roof, Seen, useScrolled } from '~/components/motion';
-import { Basket, Cool, Light, Wipe } from '~/components/scenes';
+import { Basket } from '~/components/fall';
+import { Cool, Light, Wipe } from '~/components/scenes';
 import { ComingSoon, DetectButton, PlaceField } from '~/components/place';
 import { APPS, FACTS, NAMES, photo, STEPS, toGroup, WORK } from '~/lib/company';
 import { usePlace, useTitle } from '~/lib/site';
@@ -24,15 +24,15 @@ export default function Home() {
 function Hero() {
   const t = useT(), go = useNavigate(), { soon } = usePlace(), [term, setTerm] = useState('');
   const search = (e: FormEvent) => { e.preventDefault(); go(`/services${qs({ search: term.trim() })}`); };
-  return <><section className="relative overflow-hidden bg-brand">
-    <Roof className="-bottom-1 left-1/2 w-[1500px] max-w-none -translate-x-1/2 text-gold-bright/25" /><span aria-hidden className="glow absolute -right-32 -top-40 size-[34rem] rounded-full bg-[radial-gradient(circle,rgb(230_189_118_/_0.22),transparent_65%)]" />
+  return <><section className="relative overflow-hidden bg-[linear-gradient(180deg,#fffaf0,#fdf1dc)]">
+    <Roof className="-bottom-1 left-1/2 w-[1500px] max-w-none -translate-x-1/2 text-brand/12" /><span aria-hidden className="glow absolute -right-32 -top-40 size-[34rem] rounded-full bg-[radial-gradient(circle,rgb(255_174_53_/_0.22),transparent_65%)]" />
     <div className="wrap relative grid items-center gap-9 py-9 md:py-14 lg:grid-cols-[minmax(0,1fr)_480px] lg:gap-14">
-      <div className="min-w-0"><h1 className="max-w-xl text-[36px] font-semibold leading-[1.1] tracking-[-0.03em] text-white md:text-[58px]">{['Everything your home needs,', 'every day'].map((l, i) => <span key={l} className="block overflow-hidden pb-[0.12em] leading-[1.1]"><span className={cn('rise block leading-[1.1] [html:lang(hi)_&]:leading-[1.3] [html:lang(te)_&]:leading-[1.34]', i && 'text-gold-bright')} style={{ animationDelay: `${0.1 + i * 0.14}s` }}>{t(l)}</span></span>)}</h1>
-        <p className="lift-in mt-3 max-w-lg text-base text-[#cfd3da] [animation-delay:.4s] md:mt-5">{t('Vegetables, milk and meat come to your door. For cleaning, repairs and house help, someone from your area comes home.')}</p>
-        <form onSubmit={search} role="search" className="lift-in relative z-10 mt-7 grid gap-2 rounded-panel bg-white p-2 shadow-card [animation-delay:.55s] md:grid-cols-[1fr_200px_auto]">
+      <div className="min-w-0"><h1 className="max-w-xl text-[36px] font-semibold leading-[1.1] tracking-[-0.03em] text-brand md:text-[58px]">{['Everything your home needs,', 'every day'].map((l, i) => <span key={l} className="block overflow-hidden pb-[0.12em] leading-[1.1]"><span className={cn('rise block leading-[1.1] [html:lang(hi)_&]:leading-[1.3] [html:lang(te)_&]:leading-[1.34]', i && 'text-[#c25f00]')} style={{ animationDelay: `${0.1 + i * 0.14}s` }}>{t(l)}</span></span>)}</h1>
+        <p className="lift-in mt-3 max-w-lg text-base text-ink-soft [animation-delay:.4s] md:mt-5">{t('Vegetables, milk and meat come to your door. For cleaning, repairs and house help, someone from your area comes home.')}</p>
+        <form onSubmit={search} role="search" className="lift-in relative z-10 mt-7 grid gap-2 rounded-panel bg-white p-2 shadow-lift [animation-delay:.55s] md:grid-cols-[1fr_200px_auto]">
           <label className="relative"><span className="sr-only">{t('What do you need?')}</span><Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" /><input type="search" value={term} onChange={(e) => setTerm(e.target.value)} placeholder={t('What do you need?')} className="h-control w-full rounded-control bg-transparent pl-9 pr-3 text-sm outline-none placeholder:text-faint focus-visible:ring-2 focus-visible:ring-brand/30" /></label>
-          <PlaceField /><Button type="submit" className={cn('px-6', goldButton)}>{t('Search')}</Button>
-        </form><DetectButton light className="mt-3" /></div>
+          <PlaceField /><Button type="submit" className="px-6">{t('Search')}</Button>
+        </form><DetectButton className="mt-3" /></div>
       <div className="lift-in min-w-0 [animation-delay:.3s]"><Daily /></div>
     </div></section>
     {soon && <div className="wrap pt-8 md:pt-10"><ComingSoon key={soon.latitude} soon={soon} /></div>}</>;
@@ -44,7 +44,7 @@ function Work() {
   return <section className="wrap py-16 md:py-28" aria-labelledby="work"><Seen className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3"><h2 id="work" className={cn(big, 'max-w-2xl')}>{t('One company for the whole house')}</h2><Link to="/services" className="inline-flex min-h-10 items-center gap-1.5 text-sm font-semibold text-brand hover:text-bronze">{t('See all services')}<ArrowRight className="size-4" /></Link></Seen>
     <ul className="mt-7 grid gap-4 sm:grid-cols-2 md:mt-10 md:gap-5 lg:grid-cols-12">{WORK.map((w, i) => <Seen as="li" how="open" late={[0, 0.12, 0, 0.12, 0.24, 0, 0.12][i]} key={w.name} className={cn(w.wide, i === 0 && 'sm:max-lg:col-span-2')}><Link to={toGroup(w.group)} className="group relative block h-64 overflow-hidden rounded-[24px] md:h-80">
       <img src={photo(w.photo)} alt="" loading="lazy" className="absolute inset-0 size-full object-cover transition-transform duration-[1400ms] ease-out group-hover:scale-110" style={{ objectPosition: w.photo === 'cook' ? '80% 30%' : w.photo === 'milk' ? '50% 75%' : undefined }} />
-      <span className="absolute inset-0 flex flex-col justify-end bg-gradient-to-t from-brand/95 via-brand/35 via-55% to-transparent p-5 md:p-6"><span className="flex items-center gap-2 text-[22px] font-semibold leading-tight text-white md:text-[26px]">{t(w.name)}<ArrowRight className="size-5 -translate-x-2 text-gold opacity-0 transition duration-300 group-hover:translate-x-0 group-hover:opacity-100" /></span><span className="mt-1.5 max-w-md text-sm text-white/90">{t(w.text)}</span></span></Link></Seen>)}</ul></section>;
+      <span className="absolute inset-0 flex flex-col justify-end bg-gradient-to-t from-[#04222c]/90 via-[#04222c]/30 via-55% to-transparent p-5 md:p-6"><span className="flex items-center gap-2 text-[22px] font-semibold leading-tight text-white md:text-[26px]">{t(w.name)}<ArrowRight className="size-5 -translate-x-2 text-gold opacity-0 transition duration-300 group-hover:translate-x-0 group-hover:opacity-100" /></span><span className="mt-1.5 max-w-md text-sm text-white/90">{t(w.text)}</span></span></Link></Seen>)}</ul></section>;
 }
 /** What we are, in one sentence that lights up word by word. */
 function About() {
@@ -70,12 +70,12 @@ function Apps() {
   return <section id="apps" className="wrap pt-20 md:pt-32" aria-labelledby="our-apps"><Seen><h2 id="our-apps" className={big}>{t('Three apps, one Homiwell')}</h2><p className="mt-3 max-w-xl text-base text-muted max-md:hidden">{t('Point your phone camera at a code to get the app.')}</p></Seen>
     <ul className="mt-8 grid gap-5 md:mt-10 md:grid-cols-3">{APPS.map((a, i) => <Seen as="li" key={a.name} late={i * 0.12} className="flex flex-col overflow-hidden rounded-[24px] bg-white shadow-card"><span className="relative block h-48 overflow-hidden"><img src={photo(a.photo)} alt="" loading="lazy" className="absolute inset-0 size-full object-cover" style={{ objectPosition: a.focus }} /></span>
       <div className="flex flex-1 flex-col p-5 md:p-6"><p className="text-sm font-medium text-bronze">{t(a.who)}</p><h3 className="mt-1 text-[22px] font-semibold leading-tight">{a.name}</h3><p className="mt-2 text-sm text-muted">{t(a.text)}</p>
-        <div className="mt-auto flex items-end justify-between gap-4 pt-6"><Button asChild variant="outline"><a href={a.to}>{t('Get the app')}<ArrowRight /></a></Button><QRCodeSVG value={location.origin + a.to} size={84} level="M" fgColor="#0F1E3A" title={`${a.name}: ${location.origin}${a.to}`} className="max-md:hidden" /></div></div></Seen>)}</ul></section>;
+        <div className="mt-auto flex items-end justify-between gap-4 pt-6"><Button asChild variant="outline"><a href={a.to}>{t('Get the app')}<ArrowRight /></a></Button><QRCodeSVG value={location.origin + a.to} size={84} level="M" fgColor="#00607A" title={`${a.name}: ${location.origin}${a.to}`} className="max-md:hidden" /></div></div></Seen>)}</ul></section>;
 }
 /** The roof is drawn when somebody gets here. */
 function End() {
   const t = useT(), box = useRef<HTMLElement>(null);
   useScrolled(box, (p) => box.current!.style.setProperty('--draw', String(1 - Math.min(1, p * 1.3))));
-  return <section ref={box} className="relative mt-20 overflow-hidden bg-brand py-20 text-center md:mt-32 md:py-32"><Roof className="-bottom-1 left-1/2 w-[1300px] max-w-none -translate-x-1/2 text-gold-bright/50 [&_path]:![animation:none] [&_path]:[stroke-dashoffset:var(--draw)]" />
-    <Seen className="wrap relative"><h2 className={cn(big, 'mx-auto max-w-2xl text-white md:text-[52px]')}>{t('What does your home need today?')}</h2><div className="mt-8 flex flex-wrap justify-center gap-3"><Button asChild size="lg" className={goldButton}><Link to="/services">{t('See all services')}<ArrowRight /></Link></Button><Button asChild size="lg" variant="outline" className="border-white/40 bg-transparent text-white hover:bg-white/10"><Link to="/contact">{t('Contact us')}</Link></Button></div></Seen></section>;
+  return <section ref={box} className="relative mt-20 overflow-hidden bg-[linear-gradient(180deg,#fdf1dc,#ffe6bd)] py-20 text-center md:mt-32 md:py-32"><Roof className="-bottom-1 left-1/2 w-[1300px] max-w-none -translate-x-1/2 text-brand/35 [&_path]:![animation:none] [&_path]:[stroke-dashoffset:var(--draw)]" />
+    <Seen className="wrap relative"><h2 className={cn(big, 'mx-auto max-w-2xl text-brand md:text-[52px]')}>{t('What does your home need today?')}</h2><div className="mt-8 flex flex-wrap justify-center gap-3"><Button asChild size="lg"><Link to="/services">{t('See all services')}<ArrowRight /></Link></Button><Button asChild size="lg" variant="outline" className="border-brand/40 bg-transparent"><Link to="/contact">{t('Contact us')}</Link></Button></div></Seen></section>;
 }

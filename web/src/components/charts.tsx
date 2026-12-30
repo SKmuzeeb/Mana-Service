@@ -6,7 +6,7 @@ import { cn, num } from '@/lib/utils';
 import { Button } from './ui/button';
 import { Tip } from './ui/overlays';
 
-export const NAVY = '#3A5FA8', GOLD = '#B9771F'; // checked together for colour-blind readers
+export const NAVY = '#0A7790', GOLD = '#B9771F'; // checked together for colour-blind readers
 export interface Series { key: string; label: string; color: string }
 type Row = Record<string, any>;
 const axis = { tick: { fill: '#5f5d58', fontSize: 11.5 }, axisLine: false, tickLine: false } as const;

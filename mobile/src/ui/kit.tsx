@@ -20,11 +20,11 @@ const press = ({ pressed }: { pressed: boolean }) => pressed && { opacity: 0.75 
 export const edge: ViewStyle = { borderWidth: 1, borderColor: C.line };
 
 type Kind = 'main' | 'soft' | 'line' | 'bad' | 'gold' | 'plain';
-const LOOK: Record<Kind, [string, string, string?]> = { main: [C.navy, C.white], soft: [C.sand, C.goldInk, '#EADBCA'], line: [C.white, C.navy, C.line], bad: [C.white, C.bad, C.badLine], gold: [C.gold, C.goldInk], plain: ['transparent', C.soft] };
+const LOOK: Record<Kind, [string, string, string?]> = { main: [C.navy, C.white], soft: [C.sand, C.goldInk, '#F2DFBF'], line: [C.white, C.navy, C.line], bad: [C.white, C.bad, C.badLine], gold: [C.gold, C.goldInk], plain: ['transparent', C.soft] };
 /** `next` adds the arrow of a step that leads on. */
 export function Button({ children, onPress, kind = 'main', icon: I, busy, disabled, small, next, style, lead }: { children: string; onPress: () => void; kind?: Kind; icon?: Icon; lead?: ReactNode; busy?: boolean; disabled?: boolean; small?: boolean; next?: boolean; style?: StyleProp<ViewStyle> }) {
   const [bg, fg, line] = LOOK[kind], off = disabled || busy;
-  return <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!off, busy: !!busy }} disabled={off} onPress={onPress} android_ripple={{ color: kind === 'main' ? 'rgba(255,255,255,0.14)' : 'rgba(15,30,58,0.07)' }}
+  return <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!off, busy: !!busy }} disabled={off} onPress={onPress} android_ripple={{ color: kind === 'main' ? 'rgba(255,255,255,0.14)' : 'rgba(0,72,92,0.07)' }}
     style={[row, { minHeight: small ? 44 : 50, justifyContent: 'center', gap: 8, paddingHorizontal: small ? 14 : 20, paddingVertical: 8, borderRadius: small ? R.s : R.m, backgroundColor: bg, borderWidth: line ? 1 : 0, borderColor: line, overflow: 'hidden', opacity: disabled && !busy ? 0.45 : 1 }, style]}>
     {busy ? <ActivityIndicator color={fg} /> : lead ?? (I && <I size={small ? 18 : 20} color={fg} />)}<T s={small ? 'small' : 'body'} w="semi" color={fg} center style={{ flexShrink: 1 }}>{children}</T>{next && !busy && <ArrowRight size={18} color={fg} />}
   </Pressable>;
@@ -78,7 +78,7 @@ export const Failed = ({ error, retry }: { error: unknown; retry: () => unknown 
 
 export function Notice({ tone = 'blue', icon: I, title, children }: { tone?: Tone; icon?: Icon; title?: string; children?: ReactNode }) {
   const [bg, fg] = TONE[tone];
-  return <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', gap: 10, backgroundColor: tone === 'amber' ? C.sandLight : bg, borderRadius: R.m, borderWidth: 1, borderColor: { blue: '#D3DCEE', amber: '#EADBCA', red: C.badLine, gray: C.line }[tone], padding: 14 }}>{I && <I size={24} color={tone === 'red' ? C.bad : fg} />}<View style={{ flex: 1, gap: 2 }}>{title && <T s="lead" w="semi" color={fg}>{title}</T>}{typeof children === 'string' ? <T color={fg}>{children}</T> : children}</View></View>;
+  return <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', gap: 10, backgroundColor: tone === 'amber' ? C.sandLight : bg, borderRadius: R.m, borderWidth: 1, borderColor: { blue: '#D3DCEE', amber: '#F2DFBF', red: C.badLine, gray: C.line }[tone], padding: 14 }}>{I && <I size={24} color={tone === 'red' ? C.bad : fg} />}<View style={{ flex: 1, gap: 2 }}>{title && <T s="lead" w="semi" color={fg}>{title}</T>}{typeof children === 'string' ? <T color={fg}>{children}</T> : children}</View></View>;
 }
 export const Info = ({ name, children, strong, bronze }: { name: string; children: ReactNode; strong?: boolean; bronze?: boolean }) => <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 20, paddingVertical: 4 }}><T s={strong ? 'lead' : 'body'} w={strong ? 'semi' : 'regular'} color={strong ? C.navy : bronze ? C.bronze : C.soft} style={{ flexShrink: 1 }}>{name}</T>{typeof children === 'string' ? <T s={strong ? 'lead' : 'body'} w={strong ? 'semi' : 'regular'} color={strong ? C.navy : bronze ? C.bronze : C.ink} style={children.length <= 12 ? { flexShrink: 0, marginLeft: 'auto', textAlign: 'right' } : { flex: 1, textAlign: 'right' }}>{children}</T> : children}</View>;
 export const Line = ({ style }: { style?: StyleProp<ViewStyle> }) => <View style={[{ height: 1, backgroundColor: C.line, marginVertical: 8 }, style]} />;
@@ -109,7 +109,7 @@ export function Head({ title, over, sub, mono, right, back, big, children }: { t
 }
 export const Pill = ({ children, big }: { children: string; big?: boolean }) => <View style={{ backgroundColor: C.gold, borderRadius: R.pill, paddingHorizontal: big ? 10 : 9, paddingVertical: 4 }}><T s={big ? 'title' : 'tiny'} w={big ? 'bold' : 'semi'} color={C.goldInk}>{children}</T></View>;
 /** The white bar at the bottom that holds the main button. */
-export const Foot = ({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) => { const i = useSafeAreaInsets(); return <View style={[{ backgroundColor: C.white, borderTopWidth: 1, borderColor: C.line, paddingHorizontal: 16, paddingTop: 8, paddingBottom: i.bottom + 8, boxShadow: '0px -4px 16px rgba(15, 30, 58, 0.07)' }, style]}>{children}</View>; };
+export const Foot = ({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) => { const i = useSafeAreaInsets(); return <View style={[{ backgroundColor: C.white, borderTopWidth: 1, borderColor: C.line, paddingHorizontal: 16, paddingTop: 8, paddingBottom: i.bottom + 8, boxShadow: '0px -4px 16px rgba(6, 50, 64, 0.07)' }, style]}>{children}</View>; };
 /** A page that scrolls below its header, keeps clear of the keyboard, and can hold a button at the bottom. */
 export function Screen({ head, children, footer, refresh, gap = 16 }: { head: ReactNode; children: ReactNode; footer?: ReactNode; refresh?: () => Promise<unknown>; gap?: number }) {
   const i = useSafeAreaInsets(), [busy, setBusy] = useState(false);

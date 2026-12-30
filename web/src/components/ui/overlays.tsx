@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 import { Button } from './button';
 import { Field, Textarea } from './fields';
 
-const veil = 'fixed inset-0 z-50 bg-[#0f1e3a]/30 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0';
+const veil = 'fixed inset-0 z-50 bg-[#00607a]/30 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0';
 const box = 'fixed left-1/2 top-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-[14px] bg-white shadow-pop outline-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=open]:zoom-in-97';
 
 interface PanelProps { open: boolean; onClose: () => void; title: ReactNode; description?: ReactNode; children: ReactNode; footer?: ReactNode; className?: string; /** Opens with this picture on a warm top, such as 'money'. */ art?: string }
