@@ -1,4 +1,5 @@
 // Builds the three signed Android apps and puts them where the API serves them. Run with `npm run apps`.
+// Google Play gets the customer and the provider app only; StallResto stays a direct download for now.
 // For a deployed environment: `npm run apps:upload prod` builds them for its address and saves them there. `--store prod` makes the Google Play files.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -32,15 +33,17 @@ for (const app of APPS) {
 }
 // The connection to Firebase, kept out of the public code. Both apps still work without it, but cannot ring on a locked phone.
 const fcmFile = join(mobile, '../deploy/private/firebase.json');
-const fcm = existsSync(fcmFile) ? (JSON.parse(readFileSync(fcmFile, 'utf8')) as { project: string; apiKey: string; sender: string; customer: string; provider: string; stall?: string }) : null;
+const fcm = existsSync(fcmFile) ? (JSON.parse(readFileSync(fcmFile, 'utf8')) as { project: string; apiKey: string; sender: string; customer: string; provider: string; stall?: string; storeCustomer?: string; storeProvider?: string }) : null;
 if (fcm && !fcm.stall) console.warn('StallResto is not registered in Firebase yet, so it rings only while it is open. Put its app id in deploy/private/firebase.json as "stall".');
 if (!fcm) console.warn('deploy/private/firebase.json is missing, so these apps cannot ring on a locked phone.');
-const push = fcm ? [`-PfcmProject=${fcm.project}`, `-PfcmApiKey=${fcm.apiKey}`, `-PfcmSender=${fcm.sender}`, `-PfcmApp_customer=${fcm.customer}`, `-PfcmApp_provider=${fcm.provider}`, ...(fcm.stall ? [`-PfcmApp_stall=${fcm.stall}`] : [])] : [];
+// The copies in Google Play have their own app ids, so Firebase knows them separately.
+if (fcm && store && !(fcm.storeCustomer && fcm.storeProvider)) { console.error('Register com.homiwell.app and com.homiwell.provider in Firebase, and put their app ids in deploy/private/firebase.json as "storeCustomer" and "storeProvider".'); process.exit(1); }
+const push = fcm ? [`-PfcmProject=${fcm.project}`, `-PfcmApiKey=${fcm.apiKey}`, `-PfcmSender=${fcm.sender}`, `-PfcmApp_customer=${store ? fcm.storeCustomer : fcm.customer}`, `-PfcmApp_provider=${store ? fcm.storeProvider : fcm.provider}`, ...(fcm.stall ? [`-PfcmApp_stall=${fcm.stall}`] : [])] : [];
 await appCode(!!stage);
-const tasks = store ? ['bundleCustomerRelease', 'bundleProviderRelease', 'bundleStallRelease'] : ['assembleCustomerRelease', 'assembleProviderRelease', 'assembleStallRelease'];
+const tasks = store ? ['bundleCustomerRelease', 'bundleProviderRelease'] : ['assembleCustomerRelease', 'assembleProviderRelease', 'assembleStallRelease'];
 const r = spawnSync(win ? 'cmd.exe' : join(here, 'gradlew'), [...(win ? ['/c', join(here, 'gradlew.bat')] : []), ...tasks, `-PcustomerUrl=${urls.customer}`, `-PproviderUrl=${urls.provider}`, `-PstallUrl=${urls.stall}`, `-PbuildNumber=${buildNumber}`, `-Pstage=${stage === 'prod' ? '' : stage ?? 'dev'}`, ...(store ? ['-Pstore=yes'] : []), ...push, ...(process.argv.includes('--emulator') ? ['-PreactNativeArchitectures=x86_64,arm64-v8a'] : []), '--console=plain', '-q'], { cwd: here, stdio: 'inherit' });
 if (r.status) process.exit(r.status);
-if (store) { for (const app of APPS) console.log(`Upload to Google Play: mobile/android/app/build/outputs/bundle/${app}Release/app-${app}-release.aab`); process.exit(); }
+if (store) { for (const app of APPS.filter((a) => a !== 'stall')) console.log(`Upload to Google Play: mobile/android/app/build/outputs/bundle/${app}Release/app-${app}-release.aab`); process.exit(); }
 
 const out = stage ? join(config.appsDir, stage) : config.appsDir;
 mkdirSync(out, { recursive: true });
