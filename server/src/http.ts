@@ -143,7 +143,7 @@ export function openapi() {
   }
   return {
     openapi: '3.1.0',
-    info: { title: 'Homiwell API', version: '1.0.0', description: 'One API for the admin console and the customer and provider mobile apps. Add `?lang=te` or an `Accept-Language` header to public, customer and provider endpoints for translated content.' },
+    info: { title: 'Shaan API', version: '1.0.0', description: 'One API for the admin console and the customer and provider mobile apps. Add `?lang=te` or an `Accept-Language` header to public, customer and provider endpoints for translated content.' },
     servers: [{ url: '/api/v1' }],
     components: { securitySchemes: { bearer: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' } } },
     paths,

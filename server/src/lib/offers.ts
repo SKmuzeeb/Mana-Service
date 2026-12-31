@@ -77,8 +77,8 @@ export async function ringJobs() {
       out.push(...(await callStalls()));
       for (const b of await rows(`SELECT b.id FROM bookings b WHERE ${WAITING} AND b.ring_next_at <= now() ORDER BY b.scheduled_date, b.start_time LIMIT 25`)) out.push(...(await call(b.id)));
       // Whoever marks a notification sends it, so two copies of the program never send it twice. Old ones are only kept in the list.
-      const news = await rows(`UPDATE notifications n SET push_due = false FROM users u WHERE n.push_due AND u.id = n.user_id RETURNING n.id, n.user_id, n.title, n.body, n.link, n.created_at > now() - interval '30 minutes' fresh`);
-      for (const n of news) if (n.fresh) out.push({ userId: n.user_id, data: { type: 'news', id: n.id, title: n.title, body: n.body, link: n.link ?? '' } });
+      const news = await rows(`UPDATE notifications n SET push_due = false FROM users u WHERE n.push_due AND u.id = n.user_id RETURNING n.id, n.user_id, n.title, n.body, n.link, n.created_at, n.created_at > now() - interval '30 minutes' fresh`);
+      for (const n of news.sort((a, b) => +new Date(a.created_at) - +new Date(b.created_at))) if (n.fresh) out.push({ userId: n.user_id, data: { type: 'news', id: n.id, title: n.title, body: n.body, link: n.link ?? '' } });
       await push(out);
     } while (again);
   } finally { running = false; }

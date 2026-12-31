@@ -43,7 +43,7 @@ const body = z.object({
   type: stallType, name: text(80, 'Name'), categoryId: uuid, description: optText(300), photoUrl: optUpload, phone, address: text(300, 'Address'), locationId: uuid,
   opensAt: time, closesAt: time, daysOff: z.array(z.number().int().min(0).max(6)).max(6, 'Keep at least one day open').default([]), minOrder: z.number('Enter an amount').min(0, 'Enter 0 or more').max(100_000).default(0),
 }).refine((b) => b.closesAt > b.opensAt, { path: ['closesAt'], message: 'Must be after the opening time' });
-route('put', '/owner/stall', { tag, summary: 'Add the own stall, or change it. A new one waits for the office. What Homiwell keeps and where it delivers stay with the office.', auth: 'owner', body }, async ({ user, body: b }) => {
+route('put', '/owner/stall', { tag, summary: 'Add the own stall, or change it. A new one waits for the office. What Shaan keeps and where it delivers stay with the office.', auth: 'owner', body }, async ({ user, body: b }) => {
   await tx(async (db) => {
     await db.query('SELECT 1 FROM owners WHERE id = $1 FOR UPDATE', [user.profileId]); // tapped twice
     const old = await one('SELECT id FROM stalls WHERE owner_id = $1 AND deleted_at IS NULL', [user.profileId], db), x = old ? await stall(old.id, db) : null;
@@ -93,7 +93,7 @@ route('post', '/owner/ringing/:id/answer', { tag, summary: 'Accept or decline an
 route('post', '/admin/bookings/:id/stall-answer', { tag: 'Stalls', summary: 'Answer an order for a stall that does not', auth: 'admin', perm: 'bookings.manage', body: z.object({ accept: z.boolean(), reason: optText(200) }) }, ({ params, body: b, user, res }) => said(res, answerOrder(params.id!, b.accept, { staff: { id: user.id, name: user.name, type: 'admin' } }, b.reason)));
 
 /* ---------- money ---------- */
-route('get', '/owner/money', { tag, summary: 'Own sales, what Homiwell still owes, and what it paid', auth: 'owner' }, async ({ user }) => {
+route('get', '/owner/money', { tag, summary: 'Own sales, what Shaan still owes, and what it paid', auth: 'owner' }, async ({ user }) => {
   const x = await mine(user), today = `(b.completed_at AT TIME ZONE 'Asia/Kolkata')::date`, now = `(now() AT TIME ZONE 'Asia/Kolkata')::date`;
   return { ...(await money(x.id)), commission_percent: x.commission_percent,
     ...(await one(`SELECT count(*) FILTER (WHERE ${today} = ${now}) today_orders, coalesce(sum(b.price) FILTER (WHERE ${today} = ${now}), 0) today_sales, count(*) FILTER (WHERE date_trunc('month', ${today}) = date_trunc('month', ${now})) month_orders, coalesce(sum(b.price) FILTER (WHERE date_trunc('month', ${today}) = date_trunc('month', ${now})), 0) month_sales FROM bookings b WHERE b.stall_id = $1 AND b.status = 'completed'`, [x.id]))!,

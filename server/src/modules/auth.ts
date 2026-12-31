@@ -115,7 +115,7 @@ const registerProvider = (site?: Site) => async ({ body, req, res }: { body: z.i
   if (await inviteKnown('provider', { email: body.email })) throw invalid('email', INVITED);
   return tx(async (db) => {
     if (await emailTaken('provider', body.email, db)) throw invalid('email', EMAIL_USED);
-    if (!(await getSettings()).acceptNewProviders) throw forbidden('Homiwell is not accepting new providers right now');
+    if (!(await getSettings()).acceptNewProviders) throw forbidden('Shaan is not accepting new providers right now');
     const u = await insert('users', { userType: 'provider', fullName: body.fullName, phone: body.phone, email: body.email, passwordHash: await hashPassword(body.password), language: body.language }, db);
     const p = await insert('providers', { userId: u.id, fullName: body.fullName, phone: body.phone, email: body.email, locationId: body.locationId, kind: body.kind ?? null, experienceYears: body.experienceYears, bio: body.bio, address: body.address }, db);
     await notifyTeam('providers.approve', { type: 'provider', title: 'New provider application', body: `${body.fullName} is waiting for approval${body.kind ? `, for ${body.kind === 'goods' ? 'deliveries' : 'service work'}` : ''}`, link: `/providers/${p.id}` }, db);
@@ -168,7 +168,7 @@ const HAS_PASSWORD = 'You already have an account with this email. Please sign i
 async function join(type: 'customer' | 'provider', g: GoogleUser, body: Omit<z.infer<typeof joinProvider>, 'phone' | 'proof'> & { phone?: string | null }, req: Request, res: Response, site?: Site) {
   return tx(async (db) => {
     const table = `${type}s`;
-    if (type === 'provider' && !(await getSettings()).acceptNewProviders) throw forbidden('Homiwell is not accepting new providers right now');
+    if (type === 'provider' && !(await getSettings()).acceptNewProviders) throw forbidden('Shaan is not accepting new providers right now');
     if (body.phone && (await one(`SELECT 1 FROM users WHERE user_type = $1 AND phone = $2`, [type, body.phone], db))) throw invalid('phone', 'An account with this phone number already exists');
     if (body.phone && (await phoneTaken(type, body.phone, db))) throw invalid('phone', 'Our office already has this number. Please call us and we will connect your account.');
     if (await emailTaken(type, g.email, db)) throw conflict(HAS_PASSWORD);

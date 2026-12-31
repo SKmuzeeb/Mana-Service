@@ -285,9 +285,9 @@ describe('forgotten passwords', () => {
     await pool.query("UPDATE login_codes SET created_at = created_at - interval '1 minute'");
     expect((await ask()).status).toBe(429); await forget();
   });
-  it('writes a clear email from Homiwell', () => {
+  it('writes a clear email from Shaan', () => {
     const m = message('a@people.test', '012345', 10);
-    expect(m.from.name).toBe('Homiwell'); expect(m.subject).toContain('012345'); expect(m.text).toContain('012345'); expect(m.html).toContain('012345');
+    expect(m.from.name).toBe('Shaan'); expect(m.subject).toContain('012345'); expect(m.text).toContain('012345'); expect(m.html).toContain('012345');
   });
   it('moves the login when staff change a phone number', async () => {
     const c = await app_('customer', '9000000508'); const { id } = ok(await c.get('/customer/me'));
@@ -324,7 +324,7 @@ describe('android apps', () => {
     await mkdir(config.appsDir, { recursive: true }); await writeFile(join(config.appsDir, 'customer.apk'), 'PK test');
     await writeFile(join(config.appsDir, 'apps.json'), JSON.stringify({ customer: { version: '1.0.0', versionCode: 1, bytes: 7, builtAt: new Date().toISOString(), opens: 'http://x' } }));
     const r = await http().get('/api/v1/public/apps/customer/download');
-    expect(r.status).toBe(200); expect(r.headers['content-type']).toBe('application/vnd.android.package-archive'); expect(r.headers['content-disposition']).toContain('homiwell.apk');
+    expect(r.status).toBe(200); expect(r.headers['content-type']).toBe('application/vnd.android.package-archive'); expect(r.headers['content-disposition']).toContain('shaan.apk');
     expect(ok(await root.get('/admin/apps')).map((a: any) => [a.app, a.page.endsWith('/app'), !!a.build])).toEqual([['customer', true, true], ['provider', true, false], ['stall', true, false]]);
     expect(ok(await http().get('/api/v1/public/apps/customer')).build).toMatchObject({ versionCode: 1, bytes: 7 }); // how an installed app knows that it is old
     expect((await http().get('/api/v1/admin/apps')).status).toBe(401);
@@ -459,6 +459,7 @@ describe('booking lifecycle across both apps', () => {
       expect(ok(await stranger.get(its)).payNow).toBe(0); // the rest waits until the work has started
       expect((await stranger.post(`${its}/cancel`, { reason: 'Changed my mind' })).status).toBe(204);
       expect(await rows(`SELECT DISTINCT title FROM notifications WHERE link = $1 AND title LIKE 'Return%'`, [`/bookings/${y.id}`])).toEqual([{ title: `Return ₹30 for ${y.code}` }]);
+      expect((ok(await stranger.get('/customer/notifications')) as any[]).filter((n) => n.link === y.id)[0]).toMatchObject({ title: '₹30 is coming back to you' });
 
       // Left unpaid for half an hour: removed, unless the money turns out to be there.
       const [late, never] = [ok(await stranger.post('/customer/bookings', book({ scheduledDate: day(7) })), 201), ok(await stranger.post('/customer/bookings', book({ scheduledDate: day(8) })), 201)];
@@ -572,12 +573,12 @@ describe('booking lifecycle across both apps', () => {
     const bill = ok(await customer.get(`/customer/bookings/${booking.id}`)).bill; expect(bill).toMatchObject({ number: 'HW-00001', token: expect.stringMatching(/^[0-9a-f]{48}$/) });
     expect(ok(await customer.get('/customer/notifications'))).toEqual(expect.arrayContaining([expect.objectContaining({ title: 'Your bill is ready', link: booking.id })]));
     const read = async (lang = 'en') => ok(await http().get(`/api/v1/public/bills/${bill.token}?lang=${lang}`)), b = await read();
-    expect(b).toMatchObject({ number: 'HW-00001', code: booking.code, total: 420, paid: 440, refunded: 20, customer: { name: 'Test customer' }, provider: 'Test provider', business: { name: 'Homiwell', gstin: '' } });
+    expect(b).toMatchObject({ number: 'HW-00001', code: booking.code, total: 420, paid: 440, refunded: 20, customer: { name: 'Test customer' }, provider: 'Test provider', business: { name: 'Shaan', gstin: '' } });
     expect(JSON.stringify({ ...b, token: '' })).not.toMatch(/9\d{9}/); // nobody's phone number
     await pool.query(`UPDATE customers SET full_name = 'Somebody else' WHERE full_name = 'Test customer'`); expect((await read('te')).customer.name).toBe('Test customer');
     await pool.query(`UPDATE customers SET full_name = 'Test customer' WHERE full_name = 'Somebody else'`);
     for (const bad of ['0'.repeat(48), 'x', bill.number]) expect((await http().get(`/api/v1/public/bills/${bad}`)).status).toBe(404);
-    const m = billMail('a@b.test', { ...b, customer: { name: '<b>Ravi</b>' }, business: { name: 'Homiwell' } }, 'hi', 'https://x.test'); expect(m.html).toContain(`https://x.test/bill/${bill.token}`); expect(m.html).not.toContain('<b>Ravi'); expect(m.subject).toContain('HW-00001');
+    const m = billMail('a@b.test', { ...b, customer: { name: '<b>Ravi</b>' }, business: { name: 'Shaan' } }, 'hi', 'https://x.test'); expect(m.html).toContain(`https://x.test/bill/${bill.token}`); expect(m.html).not.toContain('<b>Ravi'); expect(m.subject).toContain('HW-00001');
     expect((await customer.post(`/admin/bookings/${booking.id}/bill/send`)).status).toBeGreaterThanOrEqual(401); ok(await root.post(`/admin/bookings/${booking.id}/bill/send`));
     expect((await provider.get(`/provider/bookings/${booking.id}`)).body.data.bill).toBeUndefined();
     const s = ok(await root.get('/admin/settings')); expect((await root.put('/admin/settings', { ...s, gstin: 'ABC' })).status).toBe(422); ok(await root.put('/admin/settings', { ...s, gstin: '' }));
@@ -1019,6 +1020,8 @@ describe('group services', () => {
     expect(paneer).toMatchObject({ name: 'Paneer', price: 400, unit: 'kg', inStock: true, names: { en: 'Paneer' }, categoryId: dairy.id, minQuantity: 0.5 });
     // Customers see the stalls that deliver to them, and what each has.
     const seen = async () => (ok(await buyer.get(`/public/stalls?locationId=${town.id}&categoryId=${milk.id}`)) as any[]).map((x) => x.name); expect(await seen()).toEqual(['Ravi Dairy']);
+    const brings = async () => [ok(await buyer.get(`/public/stalls/${shop.id}?locationId=${town.id}`)).brings, (ok(await buyer.get(`/public/stalls?locationId=${town.id}&categoryId=${milk.id}`)) as any[])[0].brings];
+    expect(await brings()).toEqual(['yes', 'yes']); const riders = (await pool.query("UPDATE providers SET kind = 'visit' WHERE kind = 'goods' RETURNING id")).rows.map((p) => p.id); expect(await brings()).toEqual(['area', 'area']); await pool.query("UPDATE providers SET kind = 'goods' WHERE id = ANY($1)", [riders]);
     expect(ok(await buyer.get(`/public/stalls/${shop.id}`))).toMatchObject({ itemCount: 2, minOrder: 50, isOpen: true }); expect(JSON.stringify(ok(await buyer.get(`/public/stalls/${shop.id}`)))).not.toContain('9820000001');
     const list = ok(await buyer.get(`/public/services?stallId=${shop.id}`)); expect(list.map((x: any) => x.name).sort()).toEqual(['Butter', 'Paneer']); expect(list.find((x: any) => x.name === 'Paneer')).toMatchObject({ stallName: 'Ravi Dairy', inStock: true, asks: true });
     const cut = ok(await buyer.get(`/public/services/${paneer.slug}`)).fields.find((f: any) => f.label === 'Cut');

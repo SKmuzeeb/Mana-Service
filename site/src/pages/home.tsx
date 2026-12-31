@@ -48,7 +48,7 @@ function Work() {
 }
 /** What we are, in one sentence that lights up word by word. */
 function About() {
-  const t = useT(), text = useRef<HTMLParagraphElement>(null), words = t('Homiwell is a home services company from your own area. The electrician, the cleaner, the cook and the vegetable shop are people who live near you. We bring them together, so that your home gets help the same easy way every time.').split(' ');
+  const t = useT(), text = useRef<HTMLParagraphElement>(null), words = t('Shaan is a home services company from your own area. The electrician, the cleaner, the cook and the vegetable shop are people who live near you. We bring them together, so that your home gets help the same easy way every time.').split(' ');
   useScrolled(text, (p) => { const k = p * 1.25 * words.length; Array.from(text.current!.children).forEach((w, i) => { (w as HTMLElement).style.opacity = String(Math.min(1, Math.max(0.22, k - i))); }); });
   return <section id="about" className="wrap pt-20 md:pt-32" aria-labelledby="who"><h2 id="who" className="text-base font-semibold text-bronze">{t('About us')}</h2>
     <p ref={text} className="mt-4 text-[26px] font-semibold leading-[1.3] tracking-[-0.02em] text-brand md:text-[42px] md:leading-[1.22]">{words.map((w, i) => <span key={i}>{w} </span>)}</p>
@@ -67,7 +67,7 @@ function How() {
 }
 function Apps() {
   const t = useT();
-  return <section id="apps" className="wrap pt-20 md:pt-32" aria-labelledby="our-apps"><Seen><h2 id="our-apps" className={big}>{t('Three apps, one Homiwell')}</h2><p className="mt-3 max-w-xl text-base text-muted max-md:hidden">{t('Point your phone camera at a code to get the app.')}</p></Seen>
+  return <section id="apps" className="wrap pt-20 md:pt-32" aria-labelledby="our-apps"><Seen><h2 id="our-apps" className={big}>{t('Three apps, one Shaan')}</h2><p className="mt-3 max-w-xl text-base text-muted max-md:hidden">{t('Point your phone camera at a code to get the app.')}</p></Seen>
     <ul className="mt-8 grid gap-5 md:mt-10 md:grid-cols-3">{APPS.map((a, i) => <Seen as="li" key={a.name} late={i * 0.12} className="flex flex-col overflow-hidden rounded-[24px] bg-white shadow-card"><span className="relative block h-48 overflow-hidden"><img src={photo(a.photo)} alt="" loading="lazy" className="absolute inset-0 size-full object-cover" style={{ objectPosition: a.focus }} /></span>
       <div className="flex flex-1 flex-col p-5 md:p-6"><p className="text-sm font-medium text-bronze">{t(a.who)}</p><h3 className="mt-1 text-[22px] font-semibold leading-tight">{a.name}</h3><p className="mt-2 text-sm text-muted">{t(a.text)}</p>
         <div className="mt-auto flex items-end justify-between gap-4 pt-6"><Button asChild variant="outline"><a href={a.to}>{t('Get the app')}<ArrowRight /></a></Button><QRCodeSVG value={location.origin + a.to} size={84} level="M" fgColor="#00607A" title={`${a.name}: ${location.origin}${a.to}`} className="max-md:hidden" /></div></div></Seen>)}</ul></section>;

@@ -21,7 +21,7 @@ route('get', '/public/apps/:app', { tag: 'Public', summary: 'Version, size and s
 route('get', '/public/apps/:app/download', { tag: 'Public', summary: 'Download an Android app' }, async ({ params, req, res }) => {
   const app = named(params.app), apk = (await builds())[app] && (await appPieces(`${app}.apk`));
   if (!apk) throw notFound('App');
-  res.set({ 'Content-Type': 'application/vnd.android.package-archive', 'Content-Disposition': `attachment; filename="${{ customer: 'homiwell.apk', provider: 'homiwell-provider.apk', stall: 'stallresto.apk' }[app]}"`, 'Content-Length': String(apk.bytes), 'Cache-Control': 'no-cache' });
+  res.set({ 'Content-Type': 'application/vnd.android.package-archive', 'Content-Disposition': `attachment; filename="${{ customer: 'shaan.apk', provider: 'shaan-provider.apk', stall: 'stallresto.apk' }[app]}"`, 'Content-Length': String(apk.bytes), 'Cache-Control': 'no-cache' });
   if (req.method === 'HEAD') return void res.end();
   await pipeline(Readable.from(apk.pieces, { objectMode: false }), res).catch((e) => { logger.warn({ err: e, app }, 'An app download stopped early'); res.destroy(); });
 });

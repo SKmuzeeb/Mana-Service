@@ -17,11 +17,11 @@ const schema = z.object({ email: z.email('Enter a valid email address'), passwor
 export default function Login() {
   const { t, lang, setLang } = useI18n(); const { signIn, signInWithGoogle } = useAuth(); const google = useGet<{ googleClientId: string }>('/public/config', { staleTime: 600_000 }).data?.googleClientId;
   const { register, handleSubmit, setError, clearErrors, formState: { errors, isSubmitting } } = useForm({ resolver: zodResolver(schema), defaultValues: { email: '', password: '' } });
-  useEffect(() => { document.title = `${t('Sign in')} · Homiwell`; }, [t]);
+  useEffect(() => { document.title = `${t('Sign in')} · Shaan`; }, [t]);
   const submit = handleSubmit(async (v) => { try { await signIn(v.email, v.password); } catch (e) { setError('root', { message: (e as Error).message }); } });
   return <div className="grid min-h-dvh bg-white lg:grid-cols-[minmax(480px,1fr)_1.15fr]">
     <div className="flex flex-col px-6 py-7 sm:px-12">
-      <Logo height={44} />
+      <Logo height={84} />
       <div className="mx-auto flex w-full max-w-[360px] flex-1 flex-col justify-center py-12">
         <h1 className="text-[26px] font-semibold leading-tight">{t('Sign in to your workspace')}</h1><p className="mt-2 text-muted">{t('Manage services, providers and bookings in one place.')}</p>
         {google && <div className="mt-8 space-y-5"><GoogleButton clientId={google} onCredential={async (c) => { clearErrors(); try { await signInWithGoogle(c); } catch (e) { setError('root', { message: (e as Error).message }); } }} /><Or /></div>}

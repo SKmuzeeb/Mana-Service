@@ -10,7 +10,7 @@ import { Dialog } from './ui/overlays';
 export interface Said { id?: string; rating: number; comment: string; adminResponse: string | null; createdAt: string; customerName: string; serviceName?: string }
 const STAY = 5000;
 const Top = ({ r }: { r: Said }) => <div className="flex items-center gap-3"><Avatar name={r.customerName} size={40} /><div className="min-w-0 flex-1"><p className="truncate font-medium">{r.customerName}</p><p className="truncate text-xs text-muted">{[r.serviceName, date(r.createdAt)].filter(Boolean).join(' · ')}</p></div><Stars value={r.rating} /></div>;
-const Answer = ({ r, by }: { r: Said; by?: string }) => r.adminResponse ? <p className="mt-2 rounded-lg bg-canvas px-3 py-2 text-sm text-muted"><span className="font-medium text-ink">{by ?? 'Homiwell'}: </span>{r.adminResponse}</p> : null;
+const Answer = ({ r, by }: { r: Said; by?: string }) => r.adminResponse ? <p className="mt-2 rounded-lg bg-canvas px-3 py-2 text-sm text-muted"><span className="font-medium text-ink">{by ?? 'Shaan'}: </span>{r.adminResponse}</p> : null;
 /** One review at a time. It moves on by itself unless someone points at it, and can be swiped. `path` gives all of them. */
 export function ReviewCard({ title, list, count, path, by }: { title: ReactNode; list: Said[]; count: number; path: string; by?: string }) {
   const t = useT(), box = useRef<HTMLUListElement>(null), some = list.slice(0, 10), n = some.length, [at, setAt] = useState(0), [held, setHeld] = useState(false), [still, setStill] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches), [all, setAll] = useState(false);

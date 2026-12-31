@@ -22,7 +22,7 @@ export default function BillPage() {
   const { token } = useParams(), { t, lang } = useI18n(), { data: b, error, refetch } = useGet<Bill>(`/public/bills/${token}?lang=${lang}`);
   useTitle(b ? `${t('Bill')} ${b.number}` : t('Bill'));
   return <div className="min-h-dvh bg-canvas px-4 py-6 print:bg-white print:p-0">
-    <div className="mx-auto mb-4 flex max-w-[720px] flex-wrap items-center justify-between gap-3 print:hidden"><Link to="/" aria-label="Homiwell"><Logo height={34} /></Link><div className="flex items-center gap-1"><LanguageMenu />{b && <Button onClick={() => print()}><Printer />{t('Print or save as PDF')}</Button>}</div></div>
+    <div className="mx-auto mb-4 flex max-w-[720px] flex-wrap items-center justify-between gap-3 print:hidden"><Link to="/" aria-label="Shaan"><Logo height={56} /></Link><div className="flex items-center gap-1"><LanguageMenu />{b && <Button onClick={() => print()}><Printer />{t('Print or save as PDF')}</Button>}</div></div>
     <main className="mx-auto max-w-[720px] overflow-hidden rounded-panel border bg-white print:max-w-none print:rounded-none print:border-0">
       {error && !b ? error instanceof ApiError && error.status === 404 ? <Empty icon={<ReceiptText />} title={t('We could not find this bill')}>{t('The link may be old or mistyped.')}</Empty> : <ErrorState error={error} retry={() => refetch()} /> : !b ? <div className="p-6"><DetailSkeleton /></div> : <>
         <header className="flex flex-wrap items-start justify-between gap-6 border-b-4 border-gold bg-brand p-6 text-white [print-color-adjust:exact] sm:p-8">

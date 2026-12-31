@@ -9,11 +9,11 @@ const LINKS = [
   ['customer', 'For customers', 'Book a repair, cleaning or home help and see who is coming.', 'Book a service'],
   ['provider', 'For providers', 'Get jobs in your area and manage them from your phone.', 'Find work'],
 ] as const;
-/** The two ways into Homiwell, each with a code to scan from another phone. */
+/** The two ways into Shaan, each with a code to scan from another phone. */
 export function TwoLinks() {
   const t = useT(), sites = useConfig()?.sites;
   if (inApp || !sites) return null;
-  return <section className="wrap pt-16" aria-labelledby="links"><h2 id="links" className="text-[22px] font-semibold">{t('Scan to open Homiwell')}</h2><p className="mt-1 text-sm text-muted">{t('Point your phone camera at a code, or share it with someone.')}</p>
+  return <section className="wrap pt-16" aria-labelledby="links"><h2 id="links" className="text-[22px] font-semibold">{t('Scan to open Shaan')}</h2><p className="mt-1 text-sm text-muted">{t('Point your phone camera at a code, or share it with someone.')}</p>
     <ul className="mt-5 grid gap-4 md:grid-cols-2">{LINKS.map(([k, title, text, action]) => { const to = k === 'provider' ? `${sites[k]}/` : sites[k];
       return <li key={k} className="flex flex-col gap-5 rounded-panel bg-brand-soft p-5 sm:flex-row sm:items-center sm:p-6">
         <div className="shrink-0 self-start rounded-[12px] bg-white p-3"><QRCodeSVG value={to} size={132} level="M" fgColor="#00607A" title={`${t(title)}: ${to}`} /></div>

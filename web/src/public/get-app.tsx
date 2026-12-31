@@ -14,7 +14,7 @@ const STEPS = ['Tap the download button above.', 'Open the downloaded file. If y
 
 /** Where the QR codes lead. Sends people to Google Play once the app is there. */
 export function GetAppPage() {
-  const t = useT(), { audience } = useSession(), owner = audience === 'owner', app = owner ? 'stall' : audience, ready = useSearchParams()[0].get('ready'), name = owner ? 'StallResto' : audience === 'customer' ? 'Homiwell' : 'Homiwell Provider';
+  const t = useT(), { audience } = useSession(), owner = audience === 'owner', app = owner ? 'stall' : audience, ready = useSearchParams()[0].get('ready'), name = owner ? 'StallResto' : audience === 'customer' ? 'Shaan' : 'Shaan Provider';
   const { data, error, refetch } = useGet<{ storeUrl: string; build: { version: string; bytes: number; builtAt: string } | null }>(`/public/apps/${app}`); useTitle(t('Get the app'));
   const apple = /iPhone|iPad|iPod/.test(navigator.userAgent), b = data?.build;
   return <div className="relative"><div aria-hidden className="absolute inset-x-0 top-0 h-72 rounded-b-[28px] overflow-hidden bg-brand"><div className="h-full text-gold/20 [mask-image:linear-gradient(to_bottom,black,transparent)]"><Muggu cell={56} /></div></div>

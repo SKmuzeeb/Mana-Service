@@ -20,7 +20,7 @@ import { SessionProvider, useSession, type Audience } from './session';
 export interface Config { businessName: string; tagline: string; supportPhone: string; supportEmail: string; address: string; acceptNewProviders: boolean; sites: { customer: string; provider: string }; googleClientId: string; languages: { code: string; nativeName: string }[] }
 export const useConfig = () => useGet<Config>('/public/config', { staleTime: 10 * 60_000 }).data;
 export function useTitle(title?: string | null) {
-  const name = useConfig()?.businessName ?? 'Homiwell';
+  const name = useConfig()?.businessName ?? 'Shaan';
   useEffect(() => { document.title = title ? `${title} | ${name}` : name; }, [title, name]);
 }
 

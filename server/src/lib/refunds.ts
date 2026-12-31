@@ -47,7 +47,7 @@ async function apply(id: string, c: CashfreeRefund) {
     const r = await one(`SELECT * FROM refunds WHERE id = $1 AND status = 'open' FOR UPDATE`, [id], db);
     if (!r) return;
     if (Number(c.refund_amount) !== Number(r.amount)) { logger.error({ refund: id }, 'A Cashfree refund does not match ours'); return; }
-    const u = r.asked_by ? await one('SELECT id, full_name FROM users WHERE id = $1', [r.asked_by], db) : undefined, by: Actor = { id: u?.id ?? null, name: u?.full_name ?? 'Homiwell', type: u ? 'admin' : 'system' };
+    const u = r.asked_by ? await one('SELECT id, full_name FROM users WHERE id = $1', [r.asked_by], db) : undefined, by: Actor = { id: u?.id ?? null, name: u?.full_name ?? 'Shaan', type: u ? 'admin' : 'system' };
     const paymentId = await recordPayment(db, r.booking_id, { kind: 'refund', amount: Number(r.amount), method: 'gateway', reference: String(c.cf_refund_id) }, by);
     await db.query(`UPDATE refunds SET status = 'done', payment_id = $2, checked_at = now() WHERE id = $1`, [id, paymentId]);
     await tellCustomer((await one('SELECT id, code, customer_id FROM bookings WHERE id = $1', [r.booking_id], db)) as Row, 'refunded', { amount: `₹${Number(r.amount).toLocaleString('en-IN')}` }, db);

@@ -23,7 +23,7 @@ function useRing(on: boolean) {
     void play(); shake();
     const rise = setInterval(() => { a.volume = Math.min(1, a.volume + 0.15); }, 1600); // starts softly
     const beat = setInterval(shake, 3200), title = document.title; let flip = false;
-    const blink = setInterval(() => { flip = !flip; document.title = flip ? '🔔 Homiwell' : title; }, 1000);
+    const blink = setInterval(() => { flip = !flip; document.title = flip ? '🔔 Shaan' : title; }, 1000);
     document.addEventListener('pointerdown', play);
     return () => { a.pause(); clearInterval(rise); clearInterval(beat); clearInterval(blink); document.title = title; navigator.vibrate?.(0); document.removeEventListener('pointerdown', play); };
   }, [on]);

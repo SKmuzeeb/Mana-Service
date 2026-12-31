@@ -1,6 +1,6 @@
 import type { TextStyle, ViewStyle } from 'react-native';
 
-/** Calm peacock blue, silk ivory and mango, from the Homiwell design system. */
+/** Calm peacock blue, silk ivory and mango, from the Shaan design system. */
 export const C = {
   navy: '#00607A', slate: '#0A7089', gold: '#FFD08A', goldBright: '#FF9F1C', goldInk: '#3B2100', bronze: '#9A5208', sand: '#FFEDCF', sandLight: '#FFF6E8', tint: '#E3F1F5', tintInk: '#004B60', bg: '#F8F6F2', field: '#FAF8F5', low: '#F6F3EF', mid: '#F0EDE9', white: '#FFFFFF', ink: '#1C1C1A', soft: '#494845', faint: '#6A6863', line: '#DDD8CE', strong: '#C9C3B7',
   onNavy: '#DDEDF2', glass: 'rgba(252,249,245,0.12)', glassLine: 'rgba(252,249,245,0.16)', bad: '#B4271F', badInk: '#910809', badSoft: '#FFECE9', badLine: '#EFC2BD', star: '#8A5100',

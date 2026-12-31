@@ -1,4 +1,4 @@
-// What the home page says about Homiwell. It is fixed text and pictures, so the page is complete without asking the server.
+// What the home page says about Shaan. It is fixed text and pictures, so the page is complete without asking the server.
 const FILES = import.meta.glob<string>('../photos/**/*.webp', { eager: true, query: '?url', import: 'default' });
 export const photo = (name: string) => FILES[`../photos/${name}.webp`];
 /** `group` holds the group's address words. The first one that exists is opened, and otherwise all services. */
@@ -48,8 +48,8 @@ export const STEPS = [
   ['Pay, then say it is done', 'You pay online once the work has started. You then get a second code. Give it only when you are happy with the work.'],
 ] as const;
 export const APPS = [
-  { name: 'Homiwell', who: 'For your home', text: 'Book help, order fresh food and see who is coming.', photo: 'help', to: '/app', focus: '50% 30%' },
-  { name: 'Homiwell Provider', who: 'For people who do the work', text: 'Get jobs near you, choose your hours and see what you earn.', photo: 'electrician', to: '/work/app', focus: '30% 50%' },
+  { name: 'Shaan', who: 'For your home', text: 'Book help, order fresh food and see who is coming.', photo: 'help', to: '/app', focus: '50% 30%' },
+  { name: 'Shaan Provider', who: 'For people who do the work', text: 'Get jobs near you, choose your hours and see what you earn.', photo: 'electrician', to: '/work/app', focus: '30% 50%' },
   { name: 'StallResto', who: 'For stalls and restaurants', text: 'Add your items, take orders and see your money. We bring the order to the customer.', photo: 'vegetables', to: '/stallresto/app', focus: '50% 50%' },
 ] as const;
 export const NAMES = ['AC repair', 'House cleaning', 'Fresh vegetables', 'Plumber', 'Milk', 'Bathroom cleaning', 'Electrician', 'Home cook', 'Chicken and fish', 'Geyser repair', 'Painting', 'Carpenter', 'Pest control', 'Washing machine repair'];

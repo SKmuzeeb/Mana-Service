@@ -5,6 +5,7 @@ import { conflict, forbidden, invalid, notFound } from '../errors.ts';
 import { camel, csvList, flag, limit, listQuery, optEmail, optText, optUpload, orderBy, Page, phone, route, text, time, uuid } from '../http.ts';
 import type { AuthUser } from '../auth.ts';
 import { audit, diff, tellShop } from '../lib/activity.ts';
+import { bringsNow } from '../lib/booking.ts';
 import { groupBody, unitName } from '../lib/groups.ts';
 import { freeEmail, invite, inviteAgain, inviteState } from '../lib/invites.ts';
 import { languages, nameOf, placeOf, requestLanguage, tr } from '../lib/i18n.ts';
@@ -178,10 +179,14 @@ const shown = (lang: string, place: string) => `SELECT x.id, x.name, coalesce(au
   x.is_open AND NOT extract(dow FROM ${NOW})::int = ANY(x.days_off) AND ${NOW}::time BETWEEN x.opens_at AND x.closes_at open_now, i.n item_count, i.names FROM stalls x JOIN service_categories k ON k.id = x.category_id AND category_live(k.id)
   CROSS JOIN LATERAL (SELECT count(*) n, (array_agg(${tr('service', 'name', 's.id', lang)} ORDER BY s.is_popular DESC, s.published_at DESC))[1:4] names FROM services s WHERE ${LIVE_ITEM} AND s.status = 'published' AND category_live(s.category_id) AND (${place}::uuid IS NULL OR offered_at(s.id, s.all_locations, (SELECT path FROM locations WHERE id = ${place})))) i
   WHERE x.deleted_at IS NULL AND x.state = 'live' AND i.n > 0 AND (${place}::uuid IS NULL OR EXISTS (SELECT 1 FROM locations here WHERE here.id = ${place} AND ${liveLocation('here')}))`;
-route('get', '/public/stalls', { tag: 'Public catalogue', summary: 'Stalls that deliver, with a few of their items', query: z.object({ lang: z.string().optional(), categoryId: uuid.optional(), locationId: uuid.optional(), ids: csvList, open: flag }) }, async ({ query: q, req }) =>
-  rows(`${shown('$1', '$2')} AND ($3::uuid IS NULL OR x.category_id = $3) AND ($4::text[] IS NULL OR x.id::text = ANY($4)) ORDER BY x.is_open DESC, open_now DESC, x.name, x.id LIMIT 200`, [await requestLanguage(req), q.locationId ?? null, q.categoryId ?? null, q.ids?.length ? q.ids : null]));
+route('get', '/public/stalls', { tag: 'Public catalogue', summary: 'Stalls that deliver, with a few of their items', query: z.object({ lang: z.string().optional(), categoryId: uuid.optional(), locationId: uuid.optional(), ids: csvList, open: flag }) }, async ({ query: q, req }) => {
+  const list = await rows(`${shown('$1', '$2')} AND ($3::uuid IS NULL OR x.category_id = $3) AND ($4::text[] IS NULL OR x.id::text = ANY($4)) ORDER BY x.is_open DESC, open_now DESC, x.name, x.id LIMIT 200`, [await requestLanguage(req), q.locationId ?? null, q.categoryId ?? null, q.ids?.length ? q.ids : null]);
+  // Every shop shares the same delivery people, so one look is enough.
+  const brings = q.locationId && list[0] ? await bringsNow(list[0].id, q.locationId) : 'yes';
+  return list.map((x) => ({ ...x, brings }));
+});
 route('get', '/public/stalls/:id', { tag: 'Public catalogue', summary: 'One stall. Its items come from /public/services?stallId=', query: z.object({ lang: z.string().optional(), locationId: uuid.optional() }) }, async ({ params, query: q, req }) => {
   const x = uuid.safeParse(params.id).success ? await one(`${shown('$1', '$2')} AND x.id = $3`, [await requestLanguage(req), q.locationId ?? null, params.id]) : undefined;
   if (!x) throw notFound('Stall');
-  return x;
+  return { ...x, brings: q.locationId ? await bringsNow(x.id, q.locationId) : 'yes' };
 });

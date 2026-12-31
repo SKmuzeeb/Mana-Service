@@ -1,4 +1,4 @@
-# Homiwell: addresses, deploying and limits
+# Shaan: addresses, deploying and limits
 
 Checked on 27 December 2026.
 
@@ -66,7 +66,7 @@ An installed app compares its build with the newest upload each time it opens, a
 
 In Google Cloud Console, open the web client in `GOOGLE_CLIENT_ID` and add all four addresses (dev, QA and both for production) under **Authorized JavaScript origins**, without a slash at the end. Until then the Google button shows an error.
 
-In the phone apps, Google's own "Choose an account" window opens inside the app. For that, the same Google project has one **Android** client per app, with the app ID (`com.manaservices.app`, `com.manaservices.provider`) and the SHA-1 fingerprint of our signing key. If Google Play signs the apps later, add one more Android client per app with the fingerprint that Play Console shows. A phone that cannot open the window uses its browser.
+In the phone apps, Google's own "Choose an account" window opens inside the app. For that, the same Google project has one **Android** client per app, with the app ID (`com.manaservices.app`, `com.manaservices.provider`; from Google Play `com.homiwell.app`, `com.homiwell.provider`) and the SHA-1 fingerprint of our signing key. If Google Play signs the apps later, add one more Android client per app with the fingerprint that Play Console shows. A phone that cannot open the window uses its browser.
 
 ## Watching for errors
 
@@ -90,7 +90,7 @@ Photos and the Android apps are kept in the database, so they count towards its 
 
 ## Password codes by email
 
-The server signs in to a mailbox and sends the code from there. `MAIL_HOST` (`smtp.gmail.com` if empty), `MAIL_PORT` (465), `MAIL_USER`, `MAIL_PASSWORD` and `MAIL_FROM` go into `deploy/private/prod.json` and the `APP_SETTINGS` secret. The mailbox must be allowed to send as `MAIL_FROM`; people see it as "Homiwell". For Gmail, `MAIL_PASSWORD` is an app password.
+The server signs in to a mailbox and sends the code from there. `MAIL_HOST` (`smtp.gmail.com` if empty), `MAIL_PORT` (465), `MAIL_USER`, `MAIL_PASSWORD` and `MAIL_FROM` go into `deploy/private/prod.json` and the `APP_SETTINGS` secret. The mailbox must be allowed to send as `MAIL_FROM`; people see it as "Shaan". For Gmail, `MAIL_PASSWORD` is an app password.
 
 If a code cannot be sent, the log says why. The page does not say whether an account exists. An account without an email address gets no code: the office can add the address, or give a new password.
 

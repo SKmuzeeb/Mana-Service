@@ -20,10 +20,16 @@ async function ask(url: string, o: RequestInit): Promise<Response> {
   const headers = { ...(o.headers as Record<string, string>), 'X-Try': [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('') };
   for (let n = 0; ; n++) {
     const r = await fetch(url, { ...o, headers });
-    if (r.status !== 200 || r.headers.get('content-length') !== '0') return r;
+    if (r.status !== 200 || (await whole(r))) return r;
     if (n === 3) throw new TypeError('The answer was lost');
     await new Promise((ok) => setTimeout(ok, 300 * (n + 1)));
   }
+}
+/** Whether the answer arrived. The host does not always say that it is empty, so the text itself is looked at. Files are not. */
+async function whole(r: Response) {
+  if (r.headers.get('content-length') === '0') return false;
+  if (r.headers.get('content-disposition') || (r.headers.get('content-type') && !r.headers.get('content-type')!.includes('json'))) return true;
+  try { return JSON.parse(await r.clone().text()) != null; } catch { return false; }
 }
 let refreshing: Promise<boolean> | null = null;
 /** The refresh token is an httpOnly cookie, so scripts never see it. The access token lives only in memory. */

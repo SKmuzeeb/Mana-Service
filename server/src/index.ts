@@ -34,7 +34,7 @@ await pool.query(`DELETE FROM sessions WHERE expires_at < now() - interval '7 da
 await pool.query(`DELETE FROM problems WHERE last_at < now() - interval '90 days'`);
 await loadTeam();
 await issueMissing();
-const server = app.listen(config.PORT, () => logger.info(`Homiwell API on http://localhost:${config.PORT} (docs at /api/v1/docs)`));
+const server = app.listen(config.PORT, () => logger.info(`Shaan API on http://localhost:${config.PORT} (docs at /api/v1/docs)`));
 // The host in front of us keeps its lines open for longer than the usual 5 seconds. A line that we closed first can lose an answer.
 server.keepAliveTimeout = 120_000; server.headersTimeout = 125_000;
 setInterval(ringSoon, 5000).unref();

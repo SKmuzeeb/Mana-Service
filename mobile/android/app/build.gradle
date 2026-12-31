@@ -25,7 +25,7 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode given('buildNumber', '1').toInteger()
-        versionName "3.6.0"
+        versionName "3.7.0"
         // The connection to Firebase, from deploy/private. Without it the apps work, but cannot wake a locked phone.
         [FCM_PROJECT: 'fcmProject', FCM_API_KEY: 'fcmApiKey', FCM_SENDER: 'fcmSender'].each { k, v -> buildConfigField 'String', k, "\"${given(v, '')}\"" }
     }
@@ -49,10 +49,11 @@ android {
             flavor.buildConfigField 'String', 'FCM_APP_ID', "\"${given("fcmApp_${flavor.name}", '')}\""
             // Plain http is allowed only in a test build that opens a computer on the same Wi-Fi.
             flavor.buildConfigField 'boolean', 'TEST_BUILD', "${url.startsWith('http://')}"
-            flavor.manifestPlaceholders = [appLabel: stage ? "${[customer: 'Homiwell', provider: 'Homiwell Provider', stall: 'StallResto'][flavor.name]} ${stage.toUpperCase()}" : '@string/app_name', cleartext: "${url.startsWith('http://')}"]
+            flavor.manifestPlaceholders = [appLabel: stage ? "${[customer: 'Shaan', provider: 'Shaan Provider', stall: 'StallResto'][flavor.name]} ${stage.toUpperCase()}" : '@string/app_name', cleartext: "${url.startsWith('http://')}"]
         }
-        customer { app(it, 'com.manaservices.app', given('customerUrl', 'http://10.0.2.2:5174')) }
-        provider { app(it, 'com.manaservices.provider', given('providerUrl', 'http://10.0.2.2:5175')) }
+        // Google Play has its own app ids, so our direct downloads keep updating over the old ones.
+        customer { app(it, store ? 'com.homiwell.app' : 'com.manaservices.app', given('customerUrl', 'http://10.0.2.2:5174')) }
+        provider { app(it, store ? 'com.homiwell.provider' : 'com.manaservices.provider', given('providerUrl', 'http://10.0.2.2:5175')) }
         stall { app(it, 'com.manaservices.stallresto', given('stallUrl', 'http://10.0.2.2:5174/stallresto')) }
     }
     sourceSets {

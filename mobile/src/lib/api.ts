@@ -24,10 +24,15 @@ async function ask(method: string, path: string, body?: unknown) {
   const id = letters() + letters() + letters();
   for (let n = 0; ; n++) {
     const r = await once(id, method, path, body);
-    if (r.status !== 200 || r.headers.get('content-length') !== '0') return r;
+    if (r.status !== 200 || (await whole(r))) return r;
     if (n === 3) throw new ApiError(0, OFFLINE);
     await new Promise<void>((ok) => setTimeout(() => ok(), 300 * (n + 1)));
   }
+}
+/** Whether the answer arrived. The host does not always say that it is empty, so the text itself is looked at. */
+async function whole(r: Response) {
+  if (r.headers.get('content-length') === '0') return false;
+  try { return (JSON.parse(await r.clone().text()) as unknown) != null; } catch { return false; }
 }
 async function once(id: string, method: string, path: string, body?: unknown) {
   const file = body instanceof FormData, stop = new AbortController(), late = setTimeout(() => stop.abort(), file ? 90_000 : 25_000);
@@ -57,6 +62,7 @@ async function send(method: string, path: string, body?: unknown, retry = true):
   if (r.status === 204) return { data: undefined };
   const j = await r.json().catch(() => null);
   if (!r.ok) throw new ApiError(r.status, j?.error?.message ?? 'The server is not responding. Please try again shortly.', j?.error?.fields);
+  if (!j) throw new ApiError(0, OFFLINE);
   return j;
 }
 export const api = {

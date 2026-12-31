@@ -25,7 +25,7 @@ async function mailTeam(p: Problem, note: string) {
   if (config.isTest) { warned.push(p.message); return; }
   if (config.APP_ENV !== 'prod' || !mailReady() || !team.length) return;
   const admin = config.SITE_URL ? `${config.SITE_URL}/admin/settings?tab=problems` : '', where = [SOURCES[p.source], p.version, p.place].filter(Boolean).join(' · ');
-  await sendMail({ to: team.join(', '), subject: `Homiwell alert: something broke (${SOURCES[p.source]})`, text: `${where}\n\n${p.message}\n\n${note}\n${admin}`,
+  await sendMail({ to: team.join(', '), subject: `Shaan alert: something broke (${SOURCES[p.source]})`, text: `${where}\n\n${p.message}\n\n${note}\n${admin}`,
     html: layout(`<p style="margin:0 0 6px;font-size:13px;color:#494845">${esc(where)}</p><p style="margin:0 0 16px;font-size:16px;font-weight:bold;color:#00607A">${esc(p.message)}</p><p style="margin:0 0 16px;font-size:14px;line-height:21px;color:#494845">${esc(note)}</p>${admin && button(admin, 'Open in Admin')}`, { title: 'Something broke', pre: p.message, note: 'You get this because your role watches over problems.' }) });
 }
 

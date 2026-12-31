@@ -8,15 +8,15 @@ import { getSettings } from './settings.ts';
 export const LIVE = `s.status = 'published' AND s.deleted_at IS NULL AND category_live(s.category_id)`;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const PAGES: Record<string, [title: string, description: string]> = {
-  '/': ['Homiwell | Home services in Macherla and Manikonda', 'Homiwell brings vegetables, milk and meat to your door and sends people near you for AC repair, cleaning, electrical work, plumbing and house help.'],
-  '/services': ['All home services and prices | Homiwell', 'Repairs, cleaning, painting, appliance service and home help near you, with the price shown before you book.'],
-  '/app': ['Get the Homiwell app', 'Book home services and follow your bookings from your phone.'],
-  '/contact': ['Contact us | Homiwell', 'How to reach Homiwell.'],
-  '/terms': ['Terms and conditions | Homiwell', 'The terms for booking a service with Homiwell.'],
-  '/refunds': ['Refunds and cancellations | Homiwell', 'How cancelling and refunds work at Homiwell.'],
-  '/privacy': ['Privacy | Homiwell', 'What Homiwell stores about you and why.'],
-  '/work': ['Homiwell for providers | Get home service jobs near you', 'Electricians, plumbers, painters, cleaners and helpers: apply to Homiwell, get jobs in your area and manage them from your phone.'],
-  '/work/sign-up': ['Apply as a provider | Homiwell', 'Join Homiwell as a service provider with your mobile number.'],
+  '/': ['Shaan | Home services in Macherla and Manikonda', 'Shaan brings vegetables, milk and meat to your door and sends people near you for AC repair, cleaning, electrical work, plumbing and house help.'],
+  '/services': ['All home services and prices | Shaan', 'Repairs, cleaning, painting, appliance service and home help near you, with the price shown before you book.'],
+  '/app': ['Get the Shaan app', 'Book home services and follow your bookings from your phone.'],
+  '/contact': ['Contact us | Shaan', 'How to reach Shaan.'],
+  '/terms': ['Terms and conditions | Shaan', 'The terms for booking a service with Shaan.'],
+  '/refunds': ['Refunds and cancellations | Shaan', 'How cancelling and refunds work at Shaan.'],
+  '/privacy': ['Privacy | Shaan', 'What Shaan stores about you and why.'],
+  '/work': ['Shaan for providers | Get home service jobs near you', 'Electricians, plumbers, painters, cleaners and helpers: apply to Shaan, get jobs in your area and manage them from your phone.'],
+  '/work/sign-up': ['Apply as a provider | Shaan', 'Join Shaan as a service provider with your mobile number.'],
 };
 const plain = (path: string) => (path.length > 1 ? path.replace(/\/+$/, '') : path);
 /** /work is served with a slash at the end, and that is the address search engines should keep. */
@@ -30,16 +30,16 @@ export function seoPage(file: string) {
     const slug = /^\/services\/([a-z0-9-]+)$/.exec(path)?.[1];
     if (slug) {
       const s = await one(`SELECT coalesce(nullif(t.seo_title, ''), t.name) title, coalesce(nullif(t.seo_description, ''), t.short_description) description, s.thumbnail_url image FROM services s JOIN service_translations t ON t.service_id = s.id AND t.language = 'en' WHERE ${LIVE} AND s.slug = $1`, [slug]);
-      if (s) { page = [`${s.title} | Homiwell`, s.description ?? '']; image = s.image || image; }
+      if (s) { page = [`${s.title} | Shaan`, s.description ?? '']; image = s.image || image; }
     }
     if (!page) return { html: html.replace('</head>', '<meta name="robots" content="noindex" /></head>'), known: false };
     const [title, description] = page.map(esc) as [string, string], url = esc(canonical(path));
-    let head = `<meta property="og:type" content="website" /><meta property="og:site_name" content="Homiwell" /><meta property="og:title" content="${title}" /><meta property="og:description" content="${description}" /><meta name="twitter:card" content="summary_large_image" />`;
+    let head = `<meta property="og:type" content="website" /><meta property="og:site_name" content="Shaan" /><meta property="og:title" content="${title}" /><meta property="og:description" content="${description}" /><meta name="twitter:card" content="summary_large_image" />`;
     if (config.SITE_URL) head += `<link rel="canonical" href="${url}" /><meta property="og:url" content="${url}" /><meta property="og:image" content="${esc(new URL(image, config.SITE_URL).href)}" />`;
     if (path === '/' && config.SITE_URL) {
       const { businessName, supportPhone, supportEmail } = await getSettings();
       const about = { '@context': 'https://schema.org', '@graph': [
-        { '@type': 'WebSite', '@id': `${config.SITE_URL}/#site`, name: businessName, alternateName: ['Homi Well', 'HomiWell'], url: `${config.SITE_URL}/` },
+        { '@type': 'WebSite', '@id': `${config.SITE_URL}/#site`, name: businessName, alternateName: ['Homiwell'], url: `${config.SITE_URL}/` },
         { '@type': 'Organization', '@id': `${config.SITE_URL}/#org`, name: businessName, url: `${config.SITE_URL}/`, logo: `${config.SITE_URL}/icon-512.png`, areaServed: ['Macherla, Andhra Pradesh', 'Manikonda, Telangana'], ...(supportPhone ? { telephone: supportPhone } : {}), ...(supportEmail ? { email: supportEmail } : {}) },
       ] };
       head += `<script type="application/ld+json">${JSON.stringify(about).replace(/</g, '\\u003c')}</script>`;

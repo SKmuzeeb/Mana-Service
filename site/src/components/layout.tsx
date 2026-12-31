@@ -22,7 +22,7 @@ function Header() {
   const next = ['/sign-in', '/sign-up', '/reset-password'].includes(at.pathname) ? at.search : `?next=${encodeURIComponent(at.pathname + at.search)}`;
   return <header className="sticky top-0 z-40 on-navy bg-brand">
     <div className="wrap flex h-16 items-center gap-2">
-      <Link to="/" className={cn('mr-4 shrink-0 max-sm:mr-1', lang !== 'en' && 'max-sm:[&>span>span>span+span]:hidden')}><Brand note="Home concierge" /></Link>
+      <Link to="/" className="mr-4 shrink-0 max-sm:mr-1"><Brand note="Home concierge" /></Link>
       <nav aria-label={t('Main')} className="hidden items-center md:flex"><NavLink to="/services" className={top}>{t('Services')}</NavLink>{user && <NavLink to="/bookings" className={top}>{t('My bookings')}</NavLink>}{[['/#about', 'About us'], ['/#how', 'How it works'], ['/contact', 'Contact']].filter(([to]) => lang === 'en' || to !== '/#how').map(([to, l]) => <Link key={to} to={to!} className={cn(top({ isActive: false }), 'hidden lg:block')}>{t(l!)}</Link>)}</nav>
       <div className="ml-auto flex items-center gap-1"><LanguageMenu />
         {!ready ? <Skeleton className="size-9 rounded-full" /> : user ? <><Notifications to="/bookings" empty="Updates about your bookings will appear here." />

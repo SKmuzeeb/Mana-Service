@@ -21,7 +21,7 @@ export function useDetect(found: (p: Ref) => void, away?: (s: Soon) => void) {
       const spot = await locate();
       if (!spot) { if (await mayLocate()) { toast('Your phone could not find where you are. Turn on location and try again.', 'bad'); phone.allow('gps'); } return; }
       const r = await api.post<Near>('/public/locations/near', spot);
-      if (r.place) { found(r.place); toast(t('You are in {place}', { place: r.place.name })); } else if (away) away({ name: r.nearName, nearest: r.nearest, ...spot }); else toast('Homiwell is not in your area yet. Please choose your place.', 'bad');
+      if (r.place) { found(r.place); toast(t('You are in {place}', { place: r.place.name })); } else if (away) away({ name: r.nearName, nearest: r.nearest, ...spot }); else toast('Shaan is not in your area yet. Please choose your place.', 'bad');
     } catch (e) { toast((e as Error).message, 'bad'); } finally { setBusy(false); }
   };
   return { busy, detect };

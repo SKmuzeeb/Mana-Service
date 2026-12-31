@@ -33,7 +33,7 @@ export function OrderPage({ route }: { route: { params: { id: string } } }) {
     {cancelled && <Notice tone="red" title={t('This order was cancelled')}>{o.cancelReason ?? ''}</Notice>}
     <Card style={{ gap: 14 }}><H>{t('What to prepare')}</H><Things o={o} />{!!o.customerNotes && <Notice tone="amber" title={t('The customer wrote')}>{o.customerNotes}</Notice>}</Card>
     {!cancelled && o.stallAnswer !== 'waiting' && <Card style={{ gap: 12 }}><H>{t('Delivery')}</H>{o.rider ? <><T>{t(o.status === 'completed' ? '{name} delivered it' : '{name} brings it to the customer', { name: o.rider.name })}</T>{!!o.rider.phone && <Button kind="line" icon={Phone} onPress={() => void Linking.openURL(`tel:${o.rider!.phone}`)}>{t('Call {name}', { name: o.rider.name.split(' ')[0]! })}</Button>}</> : <T color={C.soft}>{t('We are calling a delivery person. You see the name here.')}</T>}</Card>}
-    <Card><H>{t('Money')}</H><Info name={t('Price of the items')}>{inr(o.price)}</Info>{o.share != null && o.price != null && <><Info name={t('Homiwell keeps')}>{inr(o.price - o.share)}</Info><Line /><Info name={t('You get')} strong>{inr(o.share)}</Info></>}</Card>
+    <Card><H>{t('Money')}</H><Info name={t('Price of the items')}>{inr(o.price)}</Info>{o.share != null && o.price != null && <><Info name={t('Shaan keeps')}>{inr(o.price - o.share)}</Info><Line /><Info name={t('You get')} strong>{inr(o.share)}</Info></>}</Card>
     <Card><Info name={t('Customer')}>{o.customerName}</Info>{!!o.place && <Info name={t('Place')}>{o.place}</Info>}</Card>
   </Screen>;
 }

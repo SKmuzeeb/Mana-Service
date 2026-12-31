@@ -47,7 +47,7 @@
   "Start code": "Delivery code",
   "Start work": "Check the code",
   "Ask {name} for the start code on their booking. It shows that you are at the right door.": "Ask {name} for the delivery code on their order. It shows that you are at the right door.",
-  "Ask {name} for the 4-digit code in their Homiwell app. It is on their booking and in their notifications.": "Ask {name} for the 4-digit code in their Homiwell app. It is on their order and in their notifications.",
+  "Ask {name} for the 4-digit code in their Shaan app. It is on their booking and in their notifications.": "Ask {name} for the 4-digit code in their Shaan app. It is on their order and in their notifications.",
   "Finish job": "Mark as delivered",
   "Is all the work done?": "Did you give them everything?",
   "At the door, ask for the start code and tap the button below. The customer can then pay.": "At the door, ask for the delivery code and tap the button below. The customer can then pay.",

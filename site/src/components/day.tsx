@@ -26,7 +26,7 @@ export function Day() {
       <span ref={sun} aria-hidden className="absolute left-0 top-0 will-change-transform"><span className={cn('block size-24 -translate-x-1/2 -translate-y-1/2 rounded-full transition-[background-color,box-shadow] duration-1000 md:size-36', DAY[on]!.moon ? 'bg-white shadow-[0_0_90px_24px_rgb(255_255_255_/_0.7)]' : 'bg-[#ffc96b] shadow-[0_0_120px_40px_rgb(255_200_110_/_0.4)]')} /></span>
       <div className="wrap relative grid flex-1 content-center gap-5 pb-20 pt-20 md:grid-cols-2 md:items-center md:gap-14 md:pb-10">
         <div className="max-md:order-2">
-          <h2 id="day" className="text-base font-medium text-bronze">{t('A day at home with Homiwell')}</h2>
+          <h2 id="day" className="text-base font-medium text-bronze">{t('A day at home with Shaan')}</h2>
           <p aria-hidden className="tnum mt-1 flex items-baseline gap-2 text-[52px] font-semibold leading-none tracking-[-0.04em] text-brand md:mt-4 md:text-[112px]"><span ref={clock} className="leading-none">{time(DAY[0]!.at)}</span><span ref={half} className="text-[18px] font-medium leading-none tracking-normal text-muted md:text-[26px]">AM</span></p>
           <ul className="mt-3 grid md:mt-6">{DAY.map((d, i) => <li key={d.photo} inert={i !== on} className={cn('col-start-1 row-start-1 transition-[opacity,translate] duration-500', i === on ? 'delay-150' : i < on ? '-translate-y-6 opacity-0' : 'translate-y-6 opacity-0')}>
             <h3 className="text-[24px] font-semibold leading-tight text-ink md:text-[36px]">{t(d.name)}</h3><p className="mt-1.5 max-w-md text-base text-ink-soft md:mt-3">{t(d.text)}</p>

@@ -85,7 +85,7 @@ function Editor({ service, categoryId }: { service?: any; categoryId: string }) 
   const submit = (next: string) => {
     clearErrors(); const bad: [string, string][] = [];
     if (!v.translations.en!.name.trim()) bad.push(['translations.en.name', 'Service name is required']);
-    if (v.commissionValue == null) bad.push(['commissionValue', 'Enter what Homiwell keeps. It can be 0.']);
+    if (v.commissionValue == null) bad.push(['commissionValue', 'Enter what Shaan keeps. It can be 0.']);
     if (!v.categoryId) bad.push(['categoryId', 'Choose a category']);
     for (const l of ['te', 'hi']) { const x = v.translations[l]!; if (!x.name.trim() && (x.shortDescription || x.description)) bad.push([`translations.${l}.name`, 'Add the name in this language too']); }
     if (v.availability.some((s) => s.endTime <= s.startTime)) bad.push(['availability', 'Each time slot must end after it starts']);

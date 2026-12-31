@@ -21,7 +21,7 @@ export const settingsSchema = z.object({
   ownerWaitDays: waitDays,
   /** Rupees added to every visit for coming to the door. With 0 nobody sees it. Orders from shops never have it. */
   doorstepFee: z.number('Enter an amount').min(0, 'Enter 0 or more').max(10_000, 'Enter 10,000 or less').default(0),
-  /** Who gets the doorstep cost: the person who comes, or Homiwell. */
+  /** Who gets the doorstep cost: the person who comes, or Shaan. */
   doorstepToProvider: z.boolean().default(true),
   /** Added to every visit. With 0 nobody sees it. */
   gstPercent: z.number('Enter a percentage').min(0, 'Enter 0 or more').max(40, 'Enter 40 or less').default(0),
@@ -30,7 +30,7 @@ export const settingsSchema = z.object({
 }).refine((s) => !s.gstPercent || s.gstin, { path: ['gstPercent'], message: 'Enter your GST number first. GST can only be charged with one.' });
 export type Settings = z.infer<typeof settingsSchema>;
 export const defaultSettings: Settings = {
-  businessName: 'Homiwell', tagline: 'Local Services. Made Easy.', supportPhone: '', supportEmail: '', address: '', customerStoreUrl: '', providerStoreUrl: '',
+  businessName: 'Shaan', tagline: 'Local Services. Made Easy.', supportPhone: '', supportEmail: '', address: '', customerStoreUrl: '', providerStoreUrl: '',
   paymentsEnabled: true, acceptNewProviders: true, requireIdentityForApproval: false, minWithdrawal: 100, providerWaitDays: 1, ownerWaitDays: 1, doorstepFee: 0, doorstepToProvider: true, gstPercent: 0, gstin: '',
 };
 export async function getSettings(): Promise<Settings> {

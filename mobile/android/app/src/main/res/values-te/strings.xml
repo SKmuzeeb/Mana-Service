@@ -4,7 +4,7 @@
     <string name="offline_body">మీ ఇంటర్నెట్ కనెక్షన్ చూసి మళ్లీ ట్రై చేయండి.</string>
     <string name="retry">మళ్లీ ట్రై చేయండి</string>
     <string name="no_app">ఈ లింక్ ఓపెన్ చేయడానికి ఫోన్‌లో యాప్ లేదు</string>
-    <string name="test_help">ఇది టెస్ట్ వెర్షన్. Homiwell నడుస్తున్న కంప్యూటర్ ఉన్న Wi-Fiలోనే ఇది పనిచేస్తుంది. కంప్యూటర్ అడ్రస్ మారితే కొత్తది ఇవ్వండి.</string>
+    <string name="test_help">ఇది టెస్ట్ వెర్షన్. Shaan నడుస్తున్న కంప్యూటర్ ఉన్న Wi-Fiలోనే ఇది పనిచేస్తుంది. కంప్యూటర్ అడ్రస్ మారితే కొత్తది ఇవ్వండి.</string>
     <string name="test_address">సర్వర్ అడ్రస్</string>
     <string name="channel_news">మీ బుకింగ్‌ల అప్‌డేట్స్</string>
     <string name="channel_jobs">మోగే కొత్త పనులు</string>

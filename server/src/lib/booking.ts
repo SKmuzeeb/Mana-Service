@@ -101,7 +101,7 @@ export const servicesOf = (bookingId: string, db?: Db) => rows('SELECT s.* FROM 
 interface Hours { start_time: string; end_time: string }
 /** The times that all of them share. */
 export const shared = (lists: Hours[][]) => lists.reduce((a, b) => a.flatMap((x) => b.map((y) => ({ start_time: x.start_time > y.start_time ? x.start_time : y.start_time, end_time: x.end_time < y.end_time ? x.end_time : y.end_time })).filter((z) => z.start_time < z.end_time)));
-/** What Homiwell keeps of a basket: each thing by its own rule. */
+/** What Shaan keeps of a basket: each thing by its own rule. */
 function commissionOf(list: OrderLine[]) {
   if (list.length === 1) return { commissionType: list[0]!.s.commission_type, commissionValue: list[0]!.s.commission_value };
   const of = (x: OrderLine) => (x.s.commission_type === 'percent' ? (Number(x.price) * x.s.commission_value) / 100 : Number(x.s.commission_value)), sum = list.reduce((n, x) => n + of(x), 0), all = Number(priceOf(list));
@@ -177,6 +177,12 @@ export async function instantNow(list: Row[], locationId?: string | null, db?: D
   const why = !people ? 'area' : inside(people) ? null : 'nobody';
   return { open: !why, why, opens_on: null, opens_at: null };
 }
+/** Whether somebody can bring things from this shop to a place at this moment, apart from the shop's own hours. */
+export async function bringsNow(stallId: string, locationId: string): Promise<'yes' | 'nobody' | 'area'> {
+  const item = await one('SELECT id FROM services WHERE stall_id = $1 LIMIT 1', [stallId]), { date, time } = rightNow();
+  const people = item && (await staffed([item], date, { locationId }));
+  return !people ? 'area' : people.some((x) => time >= x.start_time && time <= x.end_time) ? 'yes' : 'nobody';
+}
 /** A late fee applies close to a visit. An order from a shop is free to cancel until somebody has taken it. */
 const lateFee = (b: Row, s: Row) => ((b.instant ? b.status === 'provider_assigned' && s.cancellation_window_hours > 0 : ['confirmed', 'provider_assigned'].includes(b.status) && hoursUntil(b.scheduled_date, b.start_time) < s.cancellation_window_hours) ? Math.round((b.total ?? 0) * s.cancellation_fee_percent) / 100 : 0);
 /** What the customer may still do themselves, using the same rules that cancelling and rescheduling enforce. */
@@ -228,7 +234,7 @@ export async function createBooking(db: Db, n: NewBooking, actor: Actor) {
   }
   if (n.locationId) {
     const l = await one(`SELECT NOT EXISTS (SELECT 1 FROM locations up WHERE up.id = ANY(l.path) AND NOT up.is_active) live, (SELECT x.id FROM services x WHERE x.id = ANY($2) AND NOT offered_at(x.id, x.all_locations, l.path) LIMIT 1) missing FROM locations l WHERE l.id = $1`, [n.locationId, list.map((x) => x.serviceId)], db);
-    if (!l?.live) throw invalid('locationId', 'Homiwell does not operate in this location yet');
+    if (!l?.live) throw invalid('locationId', 'Shaan does not operate in this location yet');
     if (l.missing) throw invalid(many ? `items.${l.missing}` : 'locationId', 'This service is not offered in this location');
   }
   const price = actor.type === 'admin' && n.price != null ? n.price : priceOf(list);
@@ -283,10 +289,12 @@ export async function callOthers(db: Db, id: string, providerId: string) {
   await db.query('UPDATE bookings SET ring_next_at = now(), office_told_at = NULL WHERE id = $1', [id]);
 }
 
-/** Money goes back by hand, so the people who handle payments are told. */
+/** Money goes back by hand, so the people who handle payments are told. The customer hears that it is on its way. */
 async function askRefund(db: Db, b: Row, fee: number) {
   const back = Math.round((await paidSoFar(db, b.id) - fee) * 100) / 100;
-  if (back > 0) await notifyTeam('refunds.before', { type: 'booking', title: `Return ₹${back} for ${b.code}`, body: 'The customer had already paid. Open the booking to send it back.', link: `/bookings/${b.id}` }, db);
+  if (back <= 0) return;
+  await notifyTeam('refunds.before', { type: 'booking', title: `Return ₹${back} for ${b.code}`, body: 'The customer had already paid. Open the booking to send it back.', link: `/bookings/${b.id}` }, db);
+  await tellCustomer(b, 'refundsoon', { amount: `₹${back}` }, db);
 }
 async function cancelBooking(db: Db, b: Row, actor: Actor, reason: string) {
   if (!reason) throw invalid('note', 'Give a reason for cancelling');
@@ -481,7 +489,7 @@ async function advancePaid(db: Db, b: Row) {
   const now = b.status === 'requested' && together(await servicesOf(b.id, db)).confirmation_type === 'instant';
   const { date, time } = rightNow(); // an order from a shop is on its way from the moment it is paid
   await update('bookings', b.id, { ...(b.instant && { scheduledDate: date, startTime: time, endTime: endTime(time, together(await servicesOf(b.id, db))) }), advanceWaiting: false, rings: true, ringNextAt: new Date(), status: now ? 'confirmed' : undefined }, db);
-  if (now) await history(db, b.id, { id: null, name: 'Homiwell', type: 'system' }, 'status_changed', b.status, 'confirmed', 'Advance paid');
+  if (now) await history(db, b.id, { id: null, name: 'Shaan', type: 'system' }, 'status_changed', b.status, 'confirmed', 'Advance paid');
   await notifyTeam('bookings.manage', { type: 'booking', title: `New ${isDelivery(b) ? 'order' : 'booking'} ${b.code}`, body: `${x.full_name} ${isDelivery(b) ? 'ordered' : 'booked'} ${x.name}`, link: `/bookings/${b.id}` }, db);
 }
 /** Nobody waits for a booking whose advance never came. */
@@ -489,6 +497,6 @@ export async function dropUnpaid(db: Db, id: string) {
   const b = await lock(db, id);
   if (!b.advance_waiting) return;
   await update('bookings', id, { status: 'cancelled', cancelReason: 'The advance was not paid in time', cancelledBy: 'admin', advanceWaiting: false }, db);
-  await history(db, id, { id: null, name: 'Homiwell', type: 'system' }, 'status_changed', b.status, 'cancelled', 'The advance was not paid in time');
+  await history(db, id, { id: null, name: 'Shaan', type: 'system' }, 'status_changed', b.status, 'cancelled', 'The advance was not paid in time');
   await tellCustomer(b, 'unpaid', {}, db);
 }

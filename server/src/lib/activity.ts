@@ -22,7 +22,8 @@ export function notifyTeam(permission: string, n: { type: string; title: string;
 }
 /** Notifies the app user behind a customer or provider, if they have an account. Their phone shows it too. */
 export function notifyProfile(table: 'customers' | 'providers' | 'owners', id: string | null, n: { type: string; title: string; body?: string; link?: string }, db: Db = pool) {
-  return id ? db.query(`INSERT INTO notifications (user_id, type, title, body, link, push_due) SELECT user_id, $2, $3, $4, $5, true FROM ${table} WHERE id = $1 AND user_id IS NOT NULL`,
+  // The real clock, not the start of the transaction, so that two messages of one moment stay in their order.
+  return id ? db.query(`INSERT INTO notifications (user_id, type, title, body, link, push_due, created_at) SELECT user_id, $2, $3, $4, $5, true, clock_timestamp() FROM ${table} WHERE id = $1 AND user_id IS NOT NULL`,
     [id, n.type, n.title, n.body ?? '', n.link ?? null]) : undefined;
 }
 
@@ -43,9 +44,10 @@ const NEWS = {
   onway: { en: ['{name} is on the way', 'For {code}, planned at {time}. Keep your start code ready.'], te: ['{name} బయలుదేరారు', '{code} పని కోసం {time}కి వస్తున్నారు. మీ స్టార్ట్ కోడ్ రెడీగా ఉంచండి.'], hi: ['{name} रास्ते में हैं', '{code} के लिए, समय {time}। अपना शुरुआती कोड तैयार रखें।'] },
   soon: { en: ['Your visit is at {time}', '{name} is coming for {code}.'], te: ['మీ పని {time}కి ఉంది', '{code} కోసం {name} వస్తారు.'], hi: ['आपका काम {time} बजे है', '{code} के लिए {name} आएंगे।'] },
   nobody: { en: ['We are sorry, nobody could come yet', 'We did not find anyone in time for {code}. Our office has been told.'], te: ['సారీ, ఇంకా ఎవరూ దొరకలేదు', '{code} కోసం టైమ్‌కి ఎవరూ దొరకలేదు. మా ఆఫీస్‌కి చెప్పాం.'], hi: ['माफ़ करें, अभी कोई नहीं आ सका', '{code} के लिए समय पर कोई नहीं मिला। हमारे ऑफ़िस को बता दिया है।'] },
+  refundsoon: { en: ['{amount} is coming back to you', '{code} was cancelled, so we are returning what you paid. We tell you when it is sent.'], te: ['మీ {amount} తిరిగి వస్తుంది', '{code} క్యాన్సిల్ అయింది, అందుకే మీరు కట్టిన డబ్బు తిరిగి పంపుతున్నాం. పంపిన వెంటనే మీకు చెప్తాం.'], hi: ['आपके {amount} वापस आ रहे हैं', '{code} रद्द हो गया, इसलिए आपका दिया पैसा हम लौटा रहे हैं। भेजते ही आपको बताएंगे।'] },
   refunded: { en: ['We sent back {amount}', 'It is the refund for {code}. Your bank may take a few days to show it.'], te: ['{amount} తిరిగి పంపాం', 'ఇది {code} రీఫండ్. బ్యాంక్‌లో కనిపించడానికి కొన్ని రోజులు పట్టవచ్చు.'], hi: ['{amount} वापस भेज दिए', 'यह {code} का रिफ़ंड है। बैंक में दिखने में कुछ दिन लग सकते हैं।'] },
   onwaynow: { en: ['{name} is on the way with your order', '{code} is coming to you now. Keep your delivery code ready.'], te: ['{name} మీ ఆర్డర్‌తో బయలుదేరారు', '{code} ఇప్పుడే వస్తోంది. మీ డెలివరీ కోడ్ రెడీగా ఉంచండి.'], hi: ['{name} आपका ऑर्डर लेकर निकल गए हैं', '{code} अभी आ रहा है। अपना डिलीवरी कोड तैयार रखें।'] },
-  done: { en: ['Your job is done', 'Thank you for choosing Homiwell. Tap to rate the work.'], te: ['మీ పని పూర్తయింది', 'హోమీవెల్‌లో బుక్ చేసినందుకు థ్యాంక్స్. రేటింగ్ ఇవ్వడానికి నొక్కండి.'], hi: ['आपका काम पूरा हो गया', 'होमीवेल चुनने के लिए धन्यवाद। रेटिंग देने के लिए टैप करें।'] },
+  done: { en: ['Your job is done', 'Thank you for choosing Shaan. Tap to rate the work.'], te: ['మీ పని పూర్తయింది', 'షాన్‌లో బుక్ చేసినందుకు థ్యాంక్స్. రేటింగ్ ఇవ్వడానికి నొక్కండి.'], hi: ['आपका काम पूरा हो गया', 'शान चुनने के लिए धन्यवाद। रेटिंग देने के लिए टैप करें।'] },
   bill: { en: ['Your bill is ready', 'Bill {number} for {code}: {amount}, paid. Tap to see it.'], te: ['మీ బిల్లు రెడీ', '{code} కోసం బిల్లు {number}: {amount}, పేమెంట్ అయింది. చూడటానికి నొక్కండి.'], hi: ['आपका बिल तैयार है', '{code} का बिल {number}: {amount}, भुगतान हो गया। देखने के लिए टैप करें।'] },
 } as const;
 /** The same moments when something is brought to the door. */
@@ -60,7 +62,7 @@ const DELIVERIES: Partial<Record<keyof typeof NEWS, Record<'en' | 'te' | 'hi', r
   onway: { en: ['{name} is on the way with your order', '{code} comes at {time}. Keep your delivery code ready.'], te: ['{name} మీ ఆర్డర్‌తో బయలుదేరారు', '{code} {time}కి వస్తుంది. మీ డెలివరీ కోడ్ రెడీగా ఉంచండి.'], hi: ['{name} आपका ऑर्डर लेकर निकल गए हैं', '{code} {time} बजे आएगा। अपना डिलीवरी कोड तैयार रखें।'] },
   nobody: { en: ['We are still looking for someone', 'Nobody has taken {code} yet. Our office has been told and will help.'], te: ['ఇంకా ఎవరినో వెతుకుతున్నాం', '{code} ఆర్డర్ ఇంకా ఎవరూ తీసుకోలేదు. మా ఆఫీస్‌కి చెప్పాం, వాళ్లు చూసుకుంటారు.'], hi: ['हम अभी किसी को ढूंढ रहे हैं', '{code} अभी किसी ने नहीं लिया। हमारे ऑफिस को बता दिया है, वे मदद करेंगे।'] },
   soon: { en: ['Your delivery is at {time}', '{name} is bringing {code}.'], te: ['మీ డెలివరీ {time}కి ఉంది', '{name} {code} తెస్తున్నారు.'], hi: ['आपकी डिलीवरी {time} बजे है', '{name} {code} ला रहे हैं।'] },
-  done: { en: ['Your order is delivered', 'Thank you for choosing Homiwell. Tap to rate it.'], te: ['మీ ఆర్డర్ డెలివరీ అయింది', 'హోమీవెల్‌లో ఆర్డర్ చేసినందుకు థ్యాంక్స్. రేటింగ్ ఇవ్వడానికి నొక్కండి.'], hi: ['आपका ऑर्डर पहुंच गया', 'होमीवेल चुनने के लिए धन्यवाद। रेटिंग देने के लिए टैप करें।'] },
+  done: { en: ['Your order is delivered', 'Thank you for choosing Shaan. Tap to rate it.'], te: ['మీ ఆర్డర్ డెలివరీ అయింది', 'షాన్‌లో ఆర్డర్ చేసినందుకు థ్యాంక్స్. రేటింగ్ ఇవ్వడానికి నొక్కండి.'], hi: ['आपका ऑर्डर पहुंच गया', 'शान चुनने के लिए धन्यवाद। रेटिंग देने के लिए टैप करें।'] },
 };
 const JOBS = {
   packed: { en: ['{code} is ready to collect', '{shop} has packed it.'], te: ['{code} రెడీగా ఉంది, తీసుకెళ్లండి', '{shop} ప్యాక్ చేశారు.'], hi: ['{code} तैयार है, ले जाएं', '{shop} ने पैक कर दिया है।'] },
@@ -74,7 +76,7 @@ const SHOP = {
   rider: { en: ['{name} is coming to collect {code}', 'Please keep it ready.'], te: ['{code} తీసుకోవడానికి {name} వస్తున్నారు', 'రెడీగా ఉంచండి.'], hi: ['{name} {code} लेने आ रहे हैं', 'कृपया तैयार रखें।'] },
   sent: { en: ['We sent you {amount}', '{to} {ref}'], te: ['మీకు {amount} పంపాం', '{to} {ref}'], hi: ['हमने आपको {amount} भेज दिए', '{to} {ref}'] },
   notsent: { en: ['Your withdrawal of {amount} was not sent', '{why}. The money is back in your wallet.'], te: ['మీ {amount} పంపలేకపోయాం', '{why}. డబ్బు మళ్లీ మీ వాలెట్‌లో ఉంది.'], hi: ['आपके {amount} नहीं भेजे गए', '{why}. पैसा आपके वॉलेट में वापस है।'] },
-  live: { en: ['{shop} is open on Homiwell', 'Customers can order from you now. Keep this phone near you.'], te: ['{shop} హోమీవెల్‌లో మొదలైంది', 'కస్టమర్లు ఇప్పుడు ఆర్డర్ చేయవచ్చు. ఈ ఫోన్ దగ్గర ఉంచుకోండి.'], hi: ['{shop} होमीवेल पर चालू है', 'ग्राहक अब आपसे ऑर्डर कर सकते हैं। यह फोन पास रखें।'] },
+  live: { en: ['{shop} is open on Shaan', 'Customers can order from you now. Keep this phone near you.'], te: ['{shop} షాన్‌లో మొదలైంది', 'కస్టమర్లు ఇప్పుడు ఆర్డర్ చేయవచ్చు. ఈ ఫోన్ దగ్గర ఉంచుకోండి.'], hi: ['{shop} शान पर चालू है', 'ग्राहक अब आपसे ऑर्डर कर सकते हैं। यह फोन पास रखें।'] },
   change: { en: ['Please change something in {shop}', '{why}'], te: ['{shop} వివరాల్లో కొంచెం మార్చాలి', '{why}'], hi: ['{shop} की जानकारी में कुछ बदलें', '{why}'] },
 } as const;
 export const tellShop = async (stallId: string | null, what: keyof typeof SHOP, words: Record<string, string>, db: Db, b: Row = {}) => { const id = stallId && (await db.query('SELECT owner_id FROM stalls WHERE id = $1', [stallId])).rows[0]?.owner_id; if (id) await tell('owners', b, id, SHOP[what], words, db, b.id ? 'booking' : 'stall'); };

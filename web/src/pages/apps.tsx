@@ -14,8 +14,8 @@ import { dateTime } from '@/lib/utils';
 
 interface AppInfo { app: 'customer' | 'provider' | 'stall'; page: string; site: string; local: boolean; storeUrl: string; build: { version: string; versionCode: number; bytes: number; builtAt: string; opens: string } | null }
 const TEXT = {
-  customer: { name: 'Homiwell', title: 'Customer app', about: 'For people who book services.', poster: 'Book home services from your phone' },
-  provider: { name: 'Homiwell Provider', title: 'Provider app', about: 'For professionals who do the jobs.', poster: 'Get jobs on your phone' },
+  customer: { name: 'Shaan', title: 'Customer app', about: 'For people who book services.', poster: 'Book home services from your phone' },
+  provider: { name: 'Shaan Provider', title: 'Provider app', about: 'For professionals who do the jobs.', poster: 'Get jobs on your phone' },
   stall: { name: 'StallResto', title: 'StallResto app', about: 'For owners of stalls and restaurants.', poster: 'Sell from your stall or restaurant' },
 };
 export default function Apps() {

@@ -10,7 +10,7 @@ export interface Category { id: string; parentId: string | null; slug: string; i
 /** Whether things from a shop can be brought right away. */
 export interface Instant { open: boolean; why: 'closed' | 'nobody' | 'area' | null; opensOn: string | null; opensAt: string | null }
 /** A shop in one of the delivery groups. */
-export interface Stall { id: string; name: string; description: string; photoUrl: string | null; categoryId: string; categoryName: string; categoryIcon: string; opensAt: string; closesAt: string; daysOff: number[]; /** Takes orders at all. */ isOpen: boolean; /** Open at this moment. */ openNow: boolean; minOrder: number; itemCount: number; names: string[] }
+export interface Stall { id: string; name: string; description: string; photoUrl: string | null; categoryId: string; categoryName: string; categoryIcon: string; opensAt: string; closesAt: string; daysOff: number[]; /** Takes orders at all. */ isOpen: boolean; /** Open at this moment. */ openNow: boolean; /** Whether somebody can bring things to the chosen place at this moment. */ brings?: 'yes' | 'nobody' | 'area'; minOrder: number; itemCount: number; names: string[] }
 export interface Card {
   id: string; /** The group service it belongs to. */ groupId: string; /** The shop that sells it. */ stallId?: string | null; stallName?: string | null; /** False while it is sold out or its shop is closed for now. */ inStock?: boolean; slug: string; name: string; shortDescription: string | null; categoryId: string; categoryName: string; categoryIcon: string; serviceType: string; offeringType: string;
   durationMinutes: number | null; thumbnailUrl: string | null; onlineBooking: boolean; isFeatured: boolean; isPopular: boolean; ratingAvg: number; ratingCount: number; pricing: Pricing;
