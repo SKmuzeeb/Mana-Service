@@ -20,7 +20,7 @@ function Picture({ src, on, still, flip }: { src: ImageSourcePropType; on: boole
     const m = Animated.timing(move, { toValue: 1, duration: STAY + FADE * 2, easing: Easing.out(Easing.sin), useNativeDriver: true }); m.start();
     return () => a.stop(); // the photo keeps gliding while it fades away
   }, [on, still, show, move]);
-  return <Animated.Image source={src} resizeMode="cover" fadeDuration={0} style={{ position: 'absolute', width: '100%', height: '100%', opacity: show, transform: [{ scale: move.interpolate({ inputRange: [0, 1], outputRange: [1.02, 1.14] }) }, { translateX: move.interpolate({ inputRange: [0, 1], outputRange: flip ? [8, -8] : [-8, 8] }) }] }} />;
+  return <Animated.Image source={src} resizeMode="cover" fadeDuration={0} style={{ position: 'absolute', width: '100%', height: '100%', opacity: show, transform: [{ scale: move.interpolate({ inputRange: [0, 1], outputRange: [1.06, 1.16] }) }, { translateX: move.interpolate({ inputRange: [0, 1], outputRange: flip ? [8, -8] : [-8, 8] }) }] }} />;
 }
 /** Rises and appears each time `id` changes. */
 function Rise({ id, still, children }: { id: number; still: boolean; children: ReactNode }) {
