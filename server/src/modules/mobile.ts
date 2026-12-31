@@ -8,7 +8,7 @@ import { conflict, forbidden, invalid, notFound } from '../errors.ts';
 import { chooseKind, oneKind } from '../lib/kinds.ts';
 import { csvList, isoDate, limit, listQuery, optEmail, optText, Page, phone, route, text, time, uuid } from '../http.ts';
 import { notifyProfile, notifyTeam } from '../lib/activity.ts';
-import { advanceFor, linesOf, priceOf, servicesOf, together, amountDue, callOthers, checkFinishCode, checkStartCode, createBooking, customerOptions, findDiscount, history, lock, paidSoFar, recordPayment, rescheduleBooking, sameBooking, setBookingStatus, type Actor } from '../lib/booking.ts';
+import { advanceFor, extrasFor, sumUp, linesOf, priceOf, servicesOf, together, amountDue, callOthers, checkFinishCode, checkStartCode, createBooking, customerOptions, findDiscount, history, lock, paidSoFar, recordPayment, rescheduleBooking, sameBooking, setBookingStatus, type Actor } from '../lib/booking.ts';
 import { verifyPassword } from '../lib/crypto.ts';
 import { balanceOf } from '../lib/wallet.ts';
 import { canLeave, onTheWay } from '../lib/visits.ts';
@@ -27,7 +27,7 @@ const actor = (u: AuthUser): Actor => ({ id: u.id, name: u.name, type: u.type as
 const listing = listQuery.extend({ lang: z.string().optional(), status: csvList });
 /** Providers need the address and notes to do the job, and lose them once it is over. */
 const forJob = (col: string, type: string) => (type === 'customer' ? `b.${col}` : `CASE WHEN b.status IN ('provider_assigned','in_progress') THEN b.${col} ELSE '' END ${col}`);
-const card = (lang: string, type: 'customer' | 'provider') => `b.id, b.code, b.status, b.payment_status, b.instant, b.scheduled_date, b.start_time, b.end_time, ${forJob('address', type)}, ${forJob('customer_notes', type)}, ${type === 'provider' ? 'coalesce(b.contact_name, (SELECT full_name FROM customers WHERE id = b.customer_id)) customer_name, ' : '(SELECT full_name FROM providers WHERE id = b.provider_id) provider_name, '} (SELECT r.rating FROM reviews r WHERE r.booking_id = b.id AND r.status <> 'hidden') rating, b.completed_at, b.price, b.discount, b.total, b.cancel_reason, b.cancellation_fee, b.advance, b.advance_waiting, b.created_at, b.service_id, b.quantity, b.unit, ${DELIVERY} delivery, ${type === 'provider' ? 'CASE WHEN b.stall_id IS NULL AND NOT b.salaried THEN b.provider_earning END provider_earning, b.salaried, ' : ''} (SELECT name FROM stalls WHERE id = b.stall_id) stall_name, (SELECT jsonb_build_object('slug', s.slug, 'thumbnail_url', s.thumbnail_url, 'icon', k.icon, 'published', s.status = 'published' AND s.deleted_at IS NULL) FROM services s JOIN service_categories k ON k.id = s.category_id WHERE s.id = b.service_id) service, ${jobName(lang)} service_name, ${placeOf('b.location_id')} place`;
+const card = (lang: string, type: 'customer' | 'provider') => `b.id, b.code, b.status, b.payment_status, b.instant, b.scheduled_date, b.start_time, b.end_time, ${forJob('address', type)}, ${forJob('customer_notes', type)}, ${type === 'provider' ? 'coalesce(b.contact_name, (SELECT full_name FROM customers WHERE id = b.customer_id)) customer_name, ' : '(SELECT full_name FROM providers WHERE id = b.provider_id) provider_name, '} (SELECT r.rating FROM reviews r WHERE r.booking_id = b.id AND r.status <> 'hidden') rating, b.completed_at, b.price, b.discount, b.doorstep_fee, b.gst_percent, b.gst, b.total, b.cancel_reason, b.cancellation_fee, b.advance, b.advance_waiting, b.created_at, b.service_id, b.quantity, b.unit, ${DELIVERY} delivery, ${type === 'provider' ? 'CASE WHEN b.stall_id IS NULL AND NOT b.salaried THEN b.provider_earning END provider_earning, b.salaried, ' : ''} (SELECT name FROM stalls WHERE id = b.stall_id) stall_name, (SELECT jsonb_build_object('slug', s.slug, 'thumbnail_url', s.thumbnail_url, 'icon', k.icon, 'published', s.status = 'published' AND s.deleted_at IS NULL) FROM services s JOIN service_categories k ON k.id = s.category_id WHERE s.id = b.service_id) service, ${jobName(lang)} service_name, ${placeOf('b.location_id')} place`;
 /** Customers see which stall it comes from. Whoever brings it also learns where to collect it. */
 const stallIn = (type: string) => `(SELECT jsonb_build_object('id', x.id, 'name', x.name, 'photo_url', x.photo_url${type === 'provider' ? `, 'phone', x.phone, 'address', x.address, 'place', ${placeOf('x.location_id')}` : ''}) FROM stalls x WHERE x.id = b.stall_id${type === 'provider' ? " AND b.status IN ('provider_assigned','in_progress')" : ''})`;
 const timeline = `(SELECT coalesce(jsonb_agg(jsonb_build_object('event', h.event, 'from', h.from_status, 'to', h.to_status, 'at', h.created_at) ORDER BY h.id), '[]') FROM booking_status_history h WHERE h.booking_id = b.id AND h.event NOT IN ('on_the_way', 'stall_accepted')) history,
@@ -85,8 +85,8 @@ route('post', '/customer/quote', { tag: c, summary: 'Price and discount before b
   const lines = await linesOf(db, b, false), price = priceOf(lines);
   const offer = await findDiscount(db, lines, user.profileId, b.couponCode);
   res.locals.ok = true;
-  const total = price == null ? null : price - (offer?.discount ?? 0);
-  return { price, discount: offer?.discount ?? 0, total, offer: offer ? (await one('SELECT coalesce(auto_text($1::text, $2), $1) v', [offer.name, await requestLanguage(req)], db))!.v : null, advance: online ? advanceFor(together(lines.map((x) => x.s)), total) : 0, items: lines.map((x) => ({ service_id: x.serviceId, price: x.price })) };
+  const s = together(lines.map((x) => x.s)), sums = sumUp(price, offer?.discount ?? 0, await extrasFor(s)), { total } = sums;
+  return { price, discount: offer?.discount ?? 0, ...sums, offer: offer ? (await one('SELECT coalesce(auto_text($1::text, $2), $1) v', [offer.name, await requestLanguage(req)], db))!.v : null, advance: online ? advanceFor(s, total) : 0, items: lines.map((x) => ({ service_id: x.serviceId, price: x.price })) };
 }); });
 route('post', '/customer/bookings', { tag: c, summary: 'Book a service', auth: 'customer', body: something(booking) }, async ({ user, body: { phone: number, ...b } }) => {
   const askAdvance = await payOnline();
@@ -101,7 +101,7 @@ route('post', '/customer/bookings', { tag: c, summary: 'Book a service', auth: '
   return { id: x.id, code: x.code, status: x.status, price: x.price, discount: x.discount, total: x.total, advance: x.advance };
 });
 /* Addresses they keep, for themselves and for people they book for. */
-const address = z.object({ label: text(30, 'Name of the address'), locationId: uuid, address: text(200, 'Address'), landmark: optText(80), contactName: z.string().trim().max(100).transform((x) => x || null).nullish(), contactPhone: z.union([z.literal('').transform(() => null), phone]).nullish(), latitude: spot.latitude.nullish(), longitude: spot.longitude.nullish() })
+const address = z.object({ /** Only when they gave it a name. */ label: optText(30), locationId: uuid, address: text(200, 'Address'), landmark: optText(80), contactName: z.string().trim().max(100).transform((x) => x || null).nullish(), contactPhone: z.union([z.literal('').transform(() => null), phone]).nullish(), latitude: spot.latitude.nullish(), longitude: spot.longitude.nullish() })
   .refine((a) => !a.contactName || a.contactPhone, { path: ['contactPhone'], message: 'Enter their mobile number' })
   .transform((a) => ({ ...a, contactName: a.contactName ?? null, contactPhone: a.contactPhone ?? null, latitude: a.latitude ?? null, longitude: a.latitude == null ? null : a.longitude ?? null }));
 const addresses = (id: string) => rows(`SELECT a.id, a.label, a.location_id, l.name place, a.address, a.landmark, a.contact_name, a.contact_phone, a.latitude, a.longitude FROM customer_addresses a JOIN locations l ON l.id = a.location_id WHERE a.customer_id = $1 ORDER BY a.created_at`, [id]);
@@ -111,7 +111,7 @@ route('post', '/customer/addresses', { tag: c, summary: 'Save an address, also o
   await knownPlace(b.locationId);
   return tx(async (db) => {
     await db.query('SELECT 1 FROM customers WHERE id = $1 FOR UPDATE', [user.profileId]);
-    const same = await one('SELECT id FROM customer_addresses WHERE customer_id = $1 AND location_id = $2 AND lower(address) = lower($3) AND lower(label) = lower($4)', [user.profileId, b.locationId, b.address, b.label], db); // tapped twice
+    const same = await one('SELECT id FROM customer_addresses WHERE customer_id = $1 AND location_id = $2 AND lower(address) = lower($3) AND lower(label) = lower($4)', [user.profileId, b.locationId, b.address, b.label ?? ''], db); // tapped twice
     if (same) return update('customer_addresses', same.id, { ...b, updatedAt: new Date() }, db);
     if ((await one('SELECT count(*) n FROM customer_addresses WHERE customer_id = $1', [user.profileId], db))!.n >= 20) throw conflict('You can keep up to 20 addresses. Remove one first.');
     return insert('customer_addresses', { ...b, customerId: user.profileId }, db);

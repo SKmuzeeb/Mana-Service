@@ -9,7 +9,7 @@ import { C } from './theme';
 export interface Slide { src: ImageSourcePropType; title: string; text: string }
 const STAY = 4200, FADE = 900;
 /** From clear to dark blue, so that words on a photo can always be read. */
-export const Shade = ({ from = 0, to = 1, start = 0.25 }: { from?: number; to?: number; start?: number }) => <Svg style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} width="100%" height="100%"><Defs><LinearGradient id="shade" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={C.navy} stopOpacity={from} /><Stop offset={start} stopColor={C.navy} stopOpacity={from} /><Stop offset="1" stopColor={C.navy} stopOpacity={to} /></LinearGradient></Defs><Rect width="100%" height="100%" fill="url(#shade)" /></Svg>;
+export const Shade = ({ from = 0, to = 1, start = 0.25 }: { from?: number; to?: number; start?: number }) => <Svg style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} width="100%" height="100%" viewBox="0 0 1 1" preserveAspectRatio="none"><Defs><LinearGradient id="shade" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={C.navy} stopOpacity={from} /><Stop offset={start} stopColor={C.navy} stopOpacity={from} /><Stop offset="1" stopColor={C.navy} stopOpacity={to} /></LinearGradient></Defs><Rect width="1" height="1" fill="url(#shade)" /></Svg>;
 
 function Picture({ src, on, still, flip }: { src: ImageSourcePropType; on: boolean; still: boolean; flip: boolean }) {
   const show = useRef(new Animated.Value(on ? 1 : 0)).current, move = useRef(new Animated.Value(0)).current;

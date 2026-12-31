@@ -26,7 +26,7 @@ export interface Service extends Card {
 }
 export interface Promotion { id: string; name: string; description: string; type: string; bannerUrl: string | null; /** An advert that opens another website. */ linkUrl: string | null; discountType: string | null; discountValue: number | null; maxDiscount: number | null; minOrder: number; endsAt: string; allServices: boolean; serviceIds: string[] }
 export interface Booking {
-  /** Brought to the door. False for work that someone comes to do. */ delivery?: boolean;  id: string; code: string; status: string; paymentStatus: string; /** Ordered from a shop: brought right away. Its date and time say when it was placed. */ instant?: boolean; scheduledDate: string; startTime: string; endTime: string; address: string; customerNotes: string; price: number | null; discount: number; total: number | null;
+  /** Brought to the door. False for work that someone comes to do. */ delivery?: boolean;  id: string; code: string; status: string; paymentStatus: string; /** Ordered from a shop: brought right away. Its date and time say when it was placed. */ instant?: boolean; scheduledDate: string; startTime: string; endTime: string; address: string; customerNotes: string; price: number | null; discount: number; doorstepFee?: number; gstPercent?: number; gst?: number; total: number | null;
   cancelReason: string | null; cancellationFee: number; providerName: string | null; rating: number | null; completedAt: string | null; /** Asked online to book. Part of the total. */ advance: number; advanceWaiting: boolean; createdAt: string; serviceId: string; serviceName: string; place: string | null; service: { slug: string; thumbnailUrl: string | null; icon: string; published: boolean };
 }
 export interface Ticket { id: string; kind: string; subject: string; description: string; status: string; resolution: string | null; createdAt: string; bookingId: string | null; bookingCode: string | null; serviceName: string | null }
@@ -37,3 +37,4 @@ export interface BookingDetail extends Booking {
   review: { rating: number; comment: string; adminResponse: string | null } | null; issues: { id: string; subject: string; status: string; resolution: string | null }[];
   history: { event: string; from: string | null; to: string; at: string }[]; messages: { id: string; senderType: string; senderName: string; body: string; createdAt: string }[];
 }
+export type { Sums } from '@/components/breakdown';

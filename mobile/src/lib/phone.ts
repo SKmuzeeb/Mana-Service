@@ -54,10 +54,13 @@ export function usePhoneState() {
   }, []);
   return s;
 }
+/** Android shows one question at a time, and drops a second one that comes meanwhile. So they wait for each other. */
+let line: Promise<unknown> = Promise.resolve();
+const inTurn = <A,>(ask: () => Promise<A>): Promise<A> => { const r = line.then(ask); line = r.catch(() => null); return r; };
 /** Android asks at most twice. After that only the settings page can turn it on. */
 export async function askNotifications() {
   const p = 'android.permission.POST_NOTIFICATIONS' as Permission;
-  const r = await PermissionsAndroid.request(p).catch(() => 'never_ask_again');
+  const r = await inTurn(() => PermissionsAndroid.request(p)).catch(() => 'never_ask_again');
   if (r === 'never_ask_again' && !(await phone.state()).notifications) phone.allow('notifications');
 }
 export const mayLocate = async () => (await PermissionsAndroid.check('android.permission.ACCESS_COARSE_LOCATION')) || PermissionsAndroid.check('android.permission.ACCESS_FINE_LOCATION');
@@ -66,7 +69,7 @@ export const spotNow = async () => (kept.near === '1' && (await mayLocate()) ? (
 /** Asks for permission first. `null` means refused or not found. */
 export async function locate() {
   if (!(await mayLocate())) {
-    const r = await PermissionsAndroid.requestMultiple(['android.permission.ACCESS_FINE_LOCATION', 'android.permission.ACCESS_COARSE_LOCATION']);
+    const r = await inTurn(() => PermissionsAndroid.requestMultiple(['android.permission.ACCESS_FINE_LOCATION', 'android.permission.ACCESS_COARSE_LOCATION']));
     if (!Object.values(r).includes('granted')) { if (Object.values(r).includes('never_ask_again')) phone.allow('location'); return null; }
   }
   return phone.locate();

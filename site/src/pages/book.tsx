@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { LocateFixed, Minus, Plus, SearchX, ShoppingBasket, Tag, X, Zap } from '@/components/pictures';
+import { Check, LocateFixed, MapPin, Minus, Plus, SearchX, ShoppingBasket, Tag, X, Zap } from '@/components/pictures';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { FormProvider } from 'react-hook-form';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
@@ -10,26 +10,27 @@ import { Thumb } from '@/components/icons';
 import { Picker } from '@/components/pickers';
 import { Button } from '@/components/ui/button';
 import { DetailSkeleton, Empty, ErrorState, Skeleton } from '@/components/ui/display';
-import { Checkbox, Field, Input, Select, Textarea } from '@/components/ui/fields';
+import { Checkbox, Input, Textarea } from '@/components/ui/fields';
 import { api, ApiError } from '@/lib/api';
 import { useApiForm, useGet } from '@/lib/hooks';
 import { useI18n } from '@/lib/i18n';
 import type { Ref } from '@/lib/types';
-import { clock, cn, inr, price, today, weekdayDate } from '@/lib/utils';
+import { clock, cn, inr, phoneText, price, today, weekdayDate } from '@/lib/utils';
 import { phone } from '@/public/sign-in';
 import { quantity } from '@/lib/units';
-import { Amount, Choice, Questions } from '~/components/ask';
+import { Amount, Questions } from '~/components/ask';
 import { Step } from '~/components/basket';
 import { When } from '~/components/when';
 import { useAuth } from '~/lib/auth';
 import { askedOf, basket, pickBasket, useBaskets, type Want } from '~/lib/basket';
 import { usePlace, useTitle, useWhere } from '~/lib/site';
-import type { Address, InBasket, Instant, Me, Service } from '~/lib/types';
+import type { Address, InBasket, Instant, Me, Service, Sums } from '~/lib/types';
+import { Breakdown } from '@/components/breakdown';
+import { AT_IT, metres } from '~/lib/near';
 import { PriceNote } from './service';
 
-interface Form { scheduledDate: string; startTime: string; hours: number | null; locationId: Ref | null; address: string; landmark: string; phone: string; altPhone: string; notes: string; keep: boolean; own: string; contactName: string; contactPhone: string }
-const LABELS = ['Home', 'Home 2', 'Work', 'Work 2', 'Parents'], NAMED = 'Someone else', OWN = 'Another name';
-interface Quote { price: number | null; discount: number; total: number | null; offer: string | null; advance: number; items?: { serviceId: string; price: number | null }[] }
+interface Form { scheduledDate: string; startTime: string; hours: number | null; locationId: Ref | null; address: string; landmark: string; phone: string; altPhone: string; notes: string; own: string; contactName: string; contactPhone: string }
+interface Quote extends Sums {  offer: string | null; advance: number; items?: { serviceId: string; price: number | null }[] }
 const Part = ({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) => <section className="rounded-panel border p-5 sm:p-6"><h2 className="text-lg font-semibold">{title}</h2>{hint && <p className="mt-1 text-sm text-muted">{hint}</p>}<div className="mt-5 space-y-4">{children}</div></section>;
 
 export default function Book() {
@@ -70,40 +71,50 @@ function BookForm({ s, bag }: { s: Service; bag?: Bag }) {
   const saved: Ref | null = user!.locationId ? { id: user!.locationId, name: user!.place?.split(', ')[0] ?? '' } : null;
   // Kept from the first look, so the box does not vanish while they type or right after booking.
   const [noPhone] = useState(!user!.phone), mustPay = useRef(false);
-  const goods = s.kind === 'goods', sold = s.pricing?.model === 'unit', fields = s.fields ?? [], [amount, setAmount] = useState(s.pricing?.minQuantity ?? 1), [said, setSaid] = useState<Record<string, string>>({}), [tried, setTried] = useState(false), [picked, setPicked] = useState<string | null>(null), book = useGet<Address[]>('/customer/addresses').data ?? [], label = picked ?? LABELS.find((l) => l !== 'Home 2' && !book.some((a) => a.label === l)) ?? OWN, other = label === NAMED, askPhone = !user!.phone && (!home || other), [used, setUsed] = useState<string | null>(null);
+  const goods = s.kind === 'goods', sold = s.pricing?.model === 'unit', fields = s.fields ?? [], [amount, setAmount] = useState(s.pricing?.minQuantity ?? 1), [said, setSaid] = useState<Record<string, string>>({}), [tried, setTried] = useState(false), [other, setOther] = useState(false), [used, setUsed] = useState<string | null>(null), [adding, setAdding] = useState(false), [change, setChange] = useState(false);
+  const saves = useGet<Address[]>(home ? '/customer/addresses' : null), book = saves.data ?? [];
+  // The address where they are, or the one they chose. It brings its own phone number. Without any, they write one here and it is kept.
+  const chosen = home && !adding ? book.find((a) => a.id === used) ?? book[0] ?? null : null, typed = home && !chosen, needsMark = !!chosen && asks('landmark') && !chosen.landmark, askPhone = !user!.phone && !(typed ? !other : chosen && !chosen.contactName && chosen.contactPhone);
+  const touched = useRef(false), ready = book.length > 0;
+  useEffect(() => {
+    if (!ready || !navigator.geolocation) return;
+    void navigator.permissions?.query({ name: 'geolocation' }).then((p) => { if (p.state === 'granted') navigator.geolocation.getCurrentPosition(({ coords }) => {
+      const near = book.flatMap((a) => (a.latitude != null && a.longitude != null ? [{ id: a.id, m: metres(coords, { latitude: a.latitude, longitude: a.longitude }) }] : [])).sort((x, y) => x.m - y.m)[0];
+      if (near && near.m <= AT_IT && !touched.current) setUsed(near.id);
+    }, () => {}, { timeout: 15_000, maximumAge: 60_000 }); }, () => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready]);
   const asked = bag && askedOf(bag.items, bag.list), say = (a: Record<string, string>) => Object.entries(a).filter(([, x]) => x.trim()).map(([key, value]) => ({ key, value })), wanted = bag?.items.map((x) => { const w = bag.list.find((y) => y.id === x.id)!; return { serviceId: x.id, quantity: w.quantity, answers: say(asked!.of(x.id)).filter((a) => x.fields?.some((q) => q.key === a.key)) }; });
   const schema = z.object({
     phone: noPhone && askPhone ? z.string().refine((x) => x.trim() || !mustPay.current, 'Add your mobile number before you pay').refine((x) => !x.trim() || phone.safeParse(x).success, 'Enter a 10-digit Indian mobile number') : z.any(),
-    scheduledDate: goods ? z.any() : z.string().min(1, 'Choose a date'), startTime: goods ? z.any() : z.string().min(1, 'Choose a time'), hours: z.any(), keep: z.boolean(),
-    locationId: home ? z.any().refine((v) => v?.id, 'Choose your village, town or city') : z.any(),
-    address: home ? z.string().trim().min(5, 'Enter your house number and street').max(200, 'Keep this under 200 characters') : z.string(),
-    landmark: asks('landmark') && home ? z.string().trim().min(2, 'Name a place nearby, such as a temple or school').max(80) : z.string().max(80),
+    scheduledDate: goods ? z.any() : z.string().min(1, 'Choose a date'), startTime: goods ? z.any() : z.string().min(1, 'Choose a time'), hours: z.any(),
+    locationId: typed ? z.any().refine((v) => v?.id, 'Choose your village, town or city') : z.any(),
+    address: typed ? z.string().trim().min(5, 'Enter your house number and street').max(200, 'Keep this under 200 characters') : z.string(),
+    landmark: asks('landmark') && (typed || needsMark) ? z.string().trim().min(2, 'Name a place nearby, such as a temple or school').max(80) : z.string().max(80),
     altPhone: asks('alternate_phone') ? z.string().trim().min(10, 'Enter another number we can call').max(15) : z.string(),
-    own: home && label === OWN ? z.string().trim().min(1, 'Enter a name for this address').max(30) : z.any(), contactName: home && other ? z.string().trim().min(1, 'Enter their name').max(100) : z.any(), contactPhone: home ? phone : z.any(),
+    own: z.any(), contactName: typed && other ? z.string().trim().min(1, 'Enter their name').max(100) : z.any(), contactPhone: typed ? phone : z.any(),
     notes: asks('problem_description') && !goods ? z.string().trim().min(5, 'Tell us a little about the work').max(800) : z.string().max(800),
   });
   const [code, setCode] = useState(''), [coupon, setCoupon] = useState(''), [couponError, setCouponError] = useState(''), [checking, setChecking] = useState(false);
   const [spot, setSpot] = useState<{ latitude: number; longitude: number } | null>(null), [finding, setFinding] = useState(false);
-  const locate = () => { setFinding(true); navigator.geolocation.getCurrentPosition((p) => { setSpot({ latitude: p.coords.latitude, longitude: p.coords.longitude }); setFinding(false); }, () => { setFinding(false); toast.error(t('Your phone could not find where you are. Turn on location and try again.')); }, { enableHighAccuracy: true, timeout: 20_000 }); };
-  const { form, onSubmit, pending } = useApiForm<Form>(schema, { scheduledDate: '', startTime: '', hours: hourly ? min : null, locationId: place ?? saved, address: user!.address ?? '', landmark: '', phone: '', altPhone: '', notes: '', keep: !user!.address, own: '', contactName: '', contactPhone: user!.phone ?? '' }, async (v) => {
+  const locate = () => { setFinding(true); navigator.geolocation.getCurrentPosition((p) => { const at = { latitude: p.coords.latitude, longitude: p.coords.longitude }; setSpot(at); void api.post<{ place: Ref | null }>('/public/locations/near', at).then((x) => { if (x.place) { form.setValue('locationId', x.place); form.clearErrors('locationId'); } }, () => {}).finally(() => setFinding(false)); }, () => { setFinding(false); toast.error(t('Your phone could not find where you are. Turn on location and try again.')); }, { enableHighAccuracy: true, timeout: 20_000 }); };
+  const { form, onSubmit, pending } = useApiForm<Form>(schema, { scheduledDate: '', startTime: '', hours: hourly ? min : null, locationId: place ?? saved, address: user!.address ?? '', landmark: '', phone: '', altPhone: '', notes: '', own: '', contactName: '', contactPhone: user!.phone ?? '' }, async (v) => {
     if (bag?.items.some((x) => x.fields?.some((q) => q.required && !asked!.of(x.id)[q.key]?.trim())) || fields.some((q) => q.required && !said[q.key]?.trim())) { document.getElementById('ask')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); throw new ApiError(422, 'invalid', 'Please answer the questions'); }
-    const address = home ? [v.address.trim(), v.landmark.trim() && `Near ${v.landmark.trim().replace(/^near\s+/i, '')}`].filter(Boolean).join(', ') : '';
+    const near = (chosen?.landmark || v.landmark).trim().replace(/^near\s+/i, ''), address = home ? [chosen?.address ?? v.address.trim(), near && `Near ${near}`].filter(Boolean).join(', ') : '';
     const customerNotes = [v.notes.trim(), v.altPhone.trim() && `Alternate phone: ${v.altPhone.trim()}`, asks('preferred_language') && `Preferred language: ${{ te: 'Telugu', hi: 'Hindi' }[document.documentElement.lang] ?? 'English'}`].filter(Boolean).join('\n');
     try {
-      const b = await api.post<{ id: string; advance: number }>('/customer/bookings', { ...(wanted ? { items: wanted } : { serviceId: s.id, hours: v.hours, quantity: sold ? amount : null, answers: say(said) }), ...(!goods && { scheduledDate: v.scheduledDate, startTime: v.startTime }), contactName: home && other ? v.contactName.trim() : null, contactPhone: home ? v.contactPhone : null, locationId: home ? v.locationId!.id : null, address, customerNotes, phone: (noPhone && (askPhone ? v.phone.trim() : v.contactPhone)) || null, couponCode: coupon || null, ...spot });
+      const b = await api.post<{ id: string; advance: number }>('/customer/bookings', { ...(wanted ? { items: wanted } : { serviceId: s.id, hours: v.hours, quantity: sold ? amount : null, answers: say(said) }), ...(!goods && { scheduledDate: v.scheduledDate, startTime: v.startTime }), contactName: chosen ? chosen.contactName : typed && other ? v.contactName.trim() : null, contactPhone: chosen ? chosen.contactPhone : typed ? v.contactPhone : null, locationId: chosen?.locationId ?? (typed ? v.locationId!.id : null), address, customerNotes, phone: (noPhone && (askPhone ? v.phone.trim() : chosen?.contactPhone ?? v.contactPhone)) || null, couponCode: coupon || null, ...(chosen ? { latitude: chosen.latitude, longitude: chosen.longitude } : typed && spot) });
       // The booking already exists, so a failure to save the address must not look like a failed booking.
-      if (home && v.keep && !used) await api.post('/customer/addresses', { label: (other ? v.contactName : label === OWN ? v.own : label).trim().slice(0, 30), locationId: v.locationId!.id, address: v.address.trim(), landmark: v.landmark.trim(), contactName: other ? v.contactName.trim() : null, contactPhone: v.contactPhone, ...spot }).catch(() => {});
-      if (home && v.keep && !other && !used) await api.patch<Me>('/customer/me', { address: v.address.trim(), locationId: v.locationId!.id }).then(setUser).catch(() => {});
+      if (typed) await api.post('/customer/addresses', { label: v.own.trim(), locationId: v.locationId!.id, address: v.address.trim(), landmark: near, contactName: other ? v.contactName.trim() : null, contactPhone: v.contactPhone, ...spot }).catch(() => {});
+      if (typed && !other) await api.patch<Me>('/customer/me', { address: v.address.trim(), locationId: v.locationId!.id }).then(setUser).catch(() => {});
       else if (noPhone) await api.get<Me>('/customer/me').then(setUser).catch(() => {});
       go(`/bookings/${b.id}?${b.advance > 0 ? 'pay=1' : 'new=1'}`, { replace: true });
       if (bag) basket.clear(bag.group);
     } catch (e) { if (e instanceof ApiError && e.fields.couponCode) { setCoupon(''); setCouponError(e.fields.couponCode); } const x = e instanceof ApiError && bag?.items.find((y) => e.fields[`items.${y.id}`]); if (x) throw new ApiError(422, 'invalid', `${x.name}: ${t((e as ApiError).fields[`items.${x.id}`]!)}`); throw e; }
   });
-  const v = form.watch(), { errors } = form.formState;
+  const v = form.watch(), at = chosen?.locationId ?? v.locationId?.id, { errors } = form.formState;
   const ask = wanted ? { items: wanted.map(({ serviceId, quantity }) => ({ serviceId, quantity })) } : { serviceId: s.id, hours: v.hours, quantity: sold ? amount : null };
   const quote = useQuery({ queryKey: ['/customer/quote', ask, coupon], placeholderData: keepPreviousData, queryFn: () => api.post<Quote>('/customer/quote', { ...ask, couponCode: coupon || null }) });
-  const take = (a: Address) => { setUsed(a.id); setPicked(a.contactName ? NAMED : LABELS.includes(a.label) ? a.label : OWN); form.setValue('own', a.label); setSpot(a.latitude != null && a.longitude != null ? { latitude: a.latitude, longitude: a.longitude } : null); form.setValue('locationId', { id: a.locationId, name: a.place }); form.setValue('address', a.address); form.setValue('landmark', a.landmark); form.setValue('contactName', a.contactName ?? ''); form.setValue('contactPhone', a.contactPhone ?? user!.phone ?? ''); form.clearErrors(); };
-  const name = (l: string) => { if (l === label) return; if (l === NAMED) form.setValue('contactPhone', ''); else if (other) form.setValue('contactPhone', user!.phone ?? ''); form.setValue('own', ''); form.setValue('contactName', ''); setPicked(l); setUsed(null); form.clearErrors(['own', 'contactName', 'contactPhone']); };
   const apply = async () => {
     if (!code.trim()) return; setChecking(true); setCouponError('');
     try { await api.post('/customer/quote', { ...ask, couponCode: code.trim() }); setCoupon(code.trim().toUpperCase()); setCode(''); } catch (e) { setCouponError((e as ApiError).fields?.couponCode ?? (e as Error).message); } finally { setChecking(false); }
@@ -118,14 +129,14 @@ function BookForm({ s, bag }: { s: Service; bag?: Bag }) {
       {couponError && <p id="coupon-n" role="alert" className="mt-1.5 text-xs text-danger">{t(couponError)}</p>}</div>
     <dl className="mt-4 space-y-2 border-t pt-4 text-sm">{quote.error ? <p className="text-danger">{t('The price could not be loaded.')} <button type="button" className="font-medium underline" onClick={() => quote.refetch()}>{t('Try again')}</button></p> : !q ? <><Skeleton /><Skeleton className="w-2/3" /></> : q.price == null ? <p>{t('We send you a price after seeing the details.')}</p> : <>
       {bag ? bag.items.map((x) => <div key={x.id} className="flex justify-between gap-4"><dt className="text-muted">{x.name} ({quantity(bag.list.find((w) => w.id === x.id)?.quantity, x.pricing.unit, t)})</dt><dd className="tnum">{inr(q.items?.find((y) => y.serviceId === x.id)?.price)}</dd></div>) : <div className="flex justify-between"><dt className="text-muted">{t('Price')}{hourly && ` (${t('{n} hours', { n: v.hours ?? min })})`}{sold && ` (${quantity(amount, s.pricing.unit, t)})`}</dt><dd className="tnum">{open ? price(s.pricing, t) : inr(q.price)}</dd></div>}
-      {q.discount > 0 && <div className="flex justify-between text-brand"><dt>{q.offer}</dt><dd className="tnum">−{inr(q.discount)}</dd></div>}
+      <Breakdown b={q} offer={q.offer} />
       <div className="flex items-baseline justify-between border-t pt-3 text-base font-semibold"><dt>{t(open ? 'From' : 'Total')}</dt><dd className="tnum">{inr(q.total)}</dd></div></>}</dl>
     {!!q?.advance && <div className="mt-4 rounded-lg border border-sand-line bg-sand p-3.5 text-sm text-gold-ink"><p className="flex justify-between gap-3 font-semibold"><span>{t(goods ? 'Pay now to order' : 'Pay now to book')}</span><span className="tnum">{inr(q.advance)}</span></p><p className="mt-1">{t('It is part of your final bill, not extra.')}{!!q.total && !open && q.total > q.advance && ` ${t(goods ? 'You pay the remaining {amount} when it comes.' : 'After the work you pay {amount}.', { amount: inr(q.total - q.advance) })}`}</p></div>}
     {open && <PriceNote s={s} />}
   </>;
   // Each shop has its own least amount, and may be closed for now.
   // Nobody chooses a time for a delivery. It comes right away, so it can only be ordered while the shop is open and somebody can bring it.
-  const now = useGet<Instant>(goods ? `/public/instant?slugs=${s.slug}${home && v.locationId?.id ? `&locationId=${v.locationId.id}` : ''}` : null, { refetchInterval: 60_000 }).data, wait = goods && now?.open === false && now;
+  const now = useGet<Instant>(goods ? `/public/instant?slugs=${s.slug}${home && at ? `&locationId=${at}` : ''}` : null, { refetchInterval: 60_000 }).data, wait = goods && now?.open === false && now;
   const less = bag?.stall && q?.price != null ? Math.max(0, bag.stall.minOrder - q.price) : 0, shut = bag?.stall?.isOpen === false, more = bag?.stall ? `/stalls/${bag.stall.id}` : '/';
   const send = <Button type="submit" disabled={shut || !!wait || less > 0} form="book" size="lg" className="w-full" loading={pending}>{q?.advance ? t(goods ? 'Pay {amount} and order' : 'Pay {amount} and book', { amount: inr(q.advance) }) : t(goods ? 'Place order' : s.confirmationType === 'instant' ? 'Confirm booking' : 'Send booking request')}</Button>;
   return <div className="wrap pt-8"><Link to={bag ? more : `/services/${s.slug}`} className="text-sm text-muted hover:text-brand">← {s.name}</Link><h1 className="mt-2 text-[28px] font-semibold tracking-tight">{t(bag ? 'Your basket' : goods ? 'Your order' : 'Book a visit')}</h1>{bag?.top}{!shut && wait && <p role="status" className="mt-4 rounded-panel bg-danger-soft p-4 text-sm text-danger"><b className="block font-semibold">{t(wait.why === 'closed' ? 'This shop is closed now' : wait.why === 'area' ? 'This shop does not deliver to you now' : 'Nobody is delivering at this hour')}</b>{wait.opensAt ? t('Opens: {day}, {time}. Your list stays here until then.', { day: wait.opensOn === today() ? t('Today') : weekdayDate(wait.opensOn), time: clock(wait.opensAt) }) : t('Your list stays here. Please try again later.')}</p>}{(shut || less > 0) && <p role="status" className={cn('mt-4 rounded-panel p-4 text-sm', shut ? 'bg-danger-soft text-danger' : 'border border-sand-line bg-sand text-gold-ink')}><b className="block font-semibold">{shut ? t('This shop is closed for now') : t('Add {amount} more to order', { amount: inr(less) })}</b>{shut ? t('Your list stays here. Please order when it opens again.') : t('{name} takes orders from {amount}.', { name: bag!.stall!.name, amount: inr(bag!.stall!.minOrder) })}</p>}
@@ -134,18 +145,23 @@ function BookForm({ s, bag }: { s: Service; bag?: Bag }) {
       {(sold || fields.length > 0) && <div id="ask"><Part title={t(sold ? 'How much do you need?' : 'A few details')}>{sold && <Amount p={s.pricing} value={amount} onChange={setAmount} />}<Questions list={fields} value={said} onChange={setSaid} tried={tried} /></Part></div>}
       {!goods && <Part title={t('When should we come?')} hint={s.durationMinutes && !hourly ? undefined : hourly ? t('Choose how long you need, then a date and time.') : undefined}>
         {hourly && <div className="flex items-center gap-4"><span className="text-sm font-medium">{t('Hours')}</span><Button variant="outline" size="icon" aria-label={t('Fewer hours')} disabled={(v.hours ?? min) <= min} onClick={() => form.setValue('hours', (v.hours ?? min) - 1)}><Minus /></Button><span className="tnum w-6 text-center font-semibold" aria-live="polite">{v.hours}</span><Button variant="outline" size="icon" aria-label={t('More hours')} disabled={(v.hours ?? min) >= 12} onClick={() => form.setValue('hours', (v.hours ?? min) + 1)}><Plus /></Button></div>}
-        <When slug={s.slug} place={home ? v.locationId?.id : undefined} availability={s.availability} rules={s.rules} date={v.scheduledDate} time={v.startTime} dateError={errors.scheduledDate?.message} timeError={v.scheduledDate ? errors.startTime?.message : undefined} onChange={(d, x) => { form.setValue('scheduledDate', d); form.setValue('startTime', x); form.clearErrors(x ? ['scheduledDate', 'startTime'] : 'scheduledDate'); }} />
+        <When slug={s.slug} place={home ? at : undefined} availability={s.availability} rules={s.rules} date={v.scheduledDate} time={v.startTime} dateError={errors.scheduledDate?.message} timeError={v.scheduledDate ? errors.startTime?.message : undefined} onChange={(d, x) => { form.setValue('scheduledDate', d); form.setValue('startTime', x); form.clearErrors(x ? ['scheduledDate', 'startTime'] : 'scheduledDate'); }} />
       </Part>}
       {home && <Part title={t(goods ? 'Where should we bring it?' : 'Where is the work?')}>
-        {book.length > 0 && <div className="flex flex-wrap gap-2">{book.map((a) => <Choice key={a.id} on={used === a.id} onClick={() => take(a)}>{LABELS.includes(a.label) ? t(a.label) : a.label}</Choice>)}</div>}
-        <div className="grid gap-4 sm:grid-cols-2"><Field label={t('Save it as')} required>{(p) => <Select {...p} value={label} onChange={name} options={[...LABELS.filter((l) => l === label || !book.some((x) => x.label === l)), NAMED, OWN].map((l) => ({ value: l, label: t(l) }))} />}</Field>
-          {label === OWN && <FormField name="own" label={t('Name of the address')} required>{(f, a) => <Input {...a} {...f} maxLength={30} placeholder={t('For example, Farm')} />}</FormField>}{other && <FormField name="contactName" label={t('Their name')} required>{(f, a) => <Input {...a} {...f} autoComplete="off" />}</FormField>}
-          <FormField name="contactPhone" label={t(other ? 'Their mobile number' : 'Phone number')} required hint={t(other ? 'The person who comes will meet and call them. You book, pay and see everything here.' : 'The person who comes sees this number and calls it.')}>{(f, a) => <Input {...a} {...f} type="tel" inputMode="tel" autoComplete={other ? 'off' : 'tel'} placeholder="98480 12345" />}</FormField></div>
-        <FormField name="locationId" label={t('Village, town or city')} required>{(f, a) => <Picker {...a} source="place" value={f.value} onChange={f.onChange} placeholder={t('Search by name or PIN code')} />}</FormField>
-        <FormField name="address" label={t('House number and street')} required>{(f, a) => <Input {...a} {...f} autoComplete="street-address" />}</FormField>
-        <FormField name="landmark" label={t('Nearby landmark')} required={asks('landmark')} hint={t('A temple, school or shop that is easy to find.')}>{(f, a) => <Input {...a} {...f} />}</FormField>
-        {'geolocation' in navigator && (spot ? <p className="flex items-center gap-2 text-sm text-brand-deep"><LocateFixed className="size-4 text-brand" />{t('We will call the people nearest to you.')}<button type="button" className="font-medium underline" onClick={() => setSpot(null)}>{t('Remove')}</button></p> : <div><Button variant="soft" loading={finding} onClick={locate}><LocateFixed />{t('I am at this address now')}</Button><p className="mt-1.5 text-xs text-muted">{t('Shares your location once, so the nearest person is called first.')}</p></div>)}
-        <FormField name="keep" label="" className="[&>label]:hidden">{(f, a) => <label className="flex items-center gap-2.5 text-sm"><Checkbox id={a.id} checked={f.value} onChange={f.onChange} />{t('Save this address for next time')}</label>}</FormField>
+        {saves.isPending ? <Skeleton className="h-16" /> : chosen ? <>
+          <div className="space-y-2">{(change ? book : [chosen]).map((a) => { const on = a.id === chosen.id; return <button key={a.id} type="button" aria-pressed={on} onClick={() => { touched.current = true; setUsed(a.id); setChange(!change); }} className={cn('flex w-full items-center gap-3 rounded-panel border p-4 text-left hover:border-brand', on && 'border-brand bg-sand')}><MapPin className="size-5 shrink-0 text-brand" /><span className="min-w-0 flex-1"><span className="block font-semibold">{a.label ? t(a.label) : a.address}</span><span className="block text-sm text-muted">{[a.label && a.address, a.landmark, a.place].filter(Boolean).join(', ')}</span>{a.contactPhone && <span className="tnum block text-sm font-medium">{[a.contactName, phoneText(a.contactPhone)].filter(Boolean).join(' • ')}</span>}</span>{change ? on && <Check className="size-5 text-brand" /> : <span className="shrink-0 text-sm font-medium text-brand">{t('Change')}</span>}</button>; })}</div>
+          {change && <Button variant="soft" onClick={() => { touched.current = true; setAdding(true); setChange(false); form.setValue('address', ''); }}><Plus />{t('Add another address')}</Button>}
+          {needsMark && <FormField name="landmark" label={t('Nearby landmark')} required hint={t('A temple, school or shop that is easy to find.')}>{(f, a) => <Input {...a} {...f} />}</FormField>}
+        </> : <>
+          {book.length > 0 && <Button variant="outline" size="sm" onClick={() => setAdding(false)}>{t('Use a saved address')}</Button>}
+          {'geolocation' in navigator && (spot ? <p role="status" className="flex items-center gap-2 text-sm text-brand-deep"><LocateFixed className="size-4 text-brand" />{t('Exact spot saved')}<button type="button" className="font-medium underline" onClick={() => setSpot(null)}>{t('Remove')}</button></p> : <div><Button variant="soft" loading={finding} onClick={locate}><LocateFixed />{t('Detect my current location')}</Button><p className="mt-1.5 text-xs text-muted">{t('Then the person who comes finds your exact door in Maps. Use it when you are at this address.')}</p></div>)}
+          <FormField name="locationId" label={t('Village, town or city')} required>{(f, a) => <Picker {...a} source="place" value={f.value} onChange={f.onChange} placeholder={t('Search by name or PIN code')} />}</FormField>
+          <FormField name="address" label={t('House number and street')} required>{(f, a) => <Input {...a} {...f} autoComplete="street-address" />}</FormField>
+          <div className="grid gap-4 sm:grid-cols-2"><FormField name="landmark" label={t('Nearby landmark')} required={asks('landmark')} hint={t('A temple, school or shop that is easy to find.')}>{(f, a) => <Input {...a} {...f} />}</FormField><FormField name="own" label={t('Name of the address (optional)')}>{(f, a) => <Input {...a} {...f} maxLength={30} placeholder={t('For example, Farm')} />}</FormField></div>
+          <FormField name="contactPhone" label={t(other ? 'Their mobile number' : 'Phone number')} required hint={t(other ? 'The person who comes will meet and call them. You book, pay and see everything here.' : 'The person who comes sees this number and calls it.')}>{(f, a) => <Input {...a} {...f} type="tel" inputMode="tel" autoComplete={other ? 'off' : 'tel'} placeholder="98480 12345" />}</FormField>
+          <label className="flex items-center gap-2.5 text-sm"><Checkbox checked={other} onChange={(x) => { setOther(x); if (x ? v.contactPhone === (user!.phone ?? '') : !v.contactPhone) form.setValue('contactPhone', x ? '' : user!.phone ?? ''); }} />{t('Someone else is at this address')}</label>
+          {other && <FormField name="contactName" label={t('Their name')} required>{(f, a) => <Input {...a} {...f} autoComplete="off" />}</FormField>}
+        </>}
       </Part>}
       <Part title={t(goods ? 'Anything else?' : 'Tell us about the work')}>
         <FormField name="notes" label={t(goods ? 'Your notes' : 'What needs doing?')} required={asks('problem_description') && !goods} hint={s.bookingRequirements || undefined}>{(f, a) => <Textarea {...a} {...f} rows={4} />}</FormField>

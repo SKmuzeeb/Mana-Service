@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, ScrollView, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { inr } from '../lib/format';
@@ -17,7 +17,7 @@ import { LogoSmall } from '../ui/logo';
 import { Slides } from '../ui/slides';
 import { C, lift, R, row, shadow } from '../ui/theme';
 import { BasketBar, useBaskets } from './basket';
-import { labelOf, lineOf, WhereSheet } from './address';
+import { labelOf, underOf, WhereSheet } from './address';
 import { OPEN, ServiceTile, State, when } from './bits';
 import { Glow, GroupTabs } from './group-tabs';
 import { ComingSoon, usePlace } from './place';
@@ -25,14 +25,15 @@ import { StallCard, useStalls } from './stall';
 
 export const countIn = (all: Category[], c: Category): number => c.serviceCount + all.filter((x) => x.parentId === c.id).reduce((n, x) => n + countIn(all, x), 0);
 export function Home() {
-  const t = useT(), nav = useGo(), i = useSafeAreaInsets(), { width } = useWindowDimensions(), { user } = useSession(), { place, address, soon } = usePlace(), [choose, setChoose] = useState(false), [pulling, setPulling] = useState(false), [picked, setPicked] = useState(kept.group ?? '');
+  const t = useT(), nav = useGo(), i = useSafeAreaInsets(), { width } = useWindowDimensions(), { user } = useSession(), { place, address, soon, lookAround } = usePlace(), [choose, setChoose] = useState(false), [pulling, setPulling] = useState(false), [picked, setPicked] = useState(kept.group ?? '');
+  useEffect(lookAround, [lookAround]);
   const cats = useCategories(place?.id), home = useGet<{ promotions: Promotion[] }>('/public/home'), mine = useEndless<Booking>('/customer/bookings', { status: OPEN, sort: 'soonest' }, { on: !!user, every: 20_000, size: 5 }), notices = useNotices(!!user), story = useStory();
   const here = useEndless<Service>('/public/services', { locationId: place?.id }, { on: !!place, size: 1 }), away = soon ?? (place && here.list && !here.isPlaceholderData && !here.total ? { name: place.name, nearest: null } : null);
   const all = cats.data ?? [], tops = all.filter((c) => !c.parentId), full = tops.filter((c) => countIn(all, c) > 0), groups = full.length ? full : tops, group = groups.find((g) => g.id === picked) ?? groups[0];
   const baskets = useBaskets(), next = user ? mine.list?.[0] : undefined, promos = (home.data?.promotions ?? []).filter((p) => p.type !== 'banner' || p.bannerUrl);
   const slides = <View style={{ paddingHorizontal: 16 }}><Slides items={story} height={Math.round((width - 32) * 0.54)} style={[{ borderRadius: R.l }, lift]} /></View>;
   const pull = () => { setPulling(true); void Promise.all([cats.refetch(), home.refetch(), user ? mine.refetch() : null]).finally(() => setPulling(false)); };
-  const pick = (id: string) => { setPicked(id); kept.group = id; phone.keep('group', id); }, title = address ? labelOf(address, t) : place?.name ?? t('Choose your place'), line = address ? lineOf(address) : t(place ? 'Add your full address' : 'To see what we do near you');
+  const pick = (id: string) => { setPicked(id); kept.group = id; phone.keep('group', id); }, title = address ? labelOf(address, t) : place?.name ?? t('Choose your place'), line = address ? underOf(address) : t(place ? 'Add your full address' : 'To see what we do near you');
   return <View style={{ flex: 1, backgroundColor: C.bg }}><View style={{ backgroundColor: C.navy, paddingTop: i.top + 10 }}>
       <View style={[row, { paddingHorizontal: 16, gap: 12, paddingBottom: 12 }]}><LogoSmall />
         <Pressable accessibilityRole="button" accessibilityLabel={`${t('Your place')}: ${title}, ${line}`} hitSlop={6} onPress={() => setChoose(true)} style={({ pressed }) => ({ flex: 1, opacity: pressed ? 0.7 : 1 })}><View style={[row, { gap: 2 }]}><T s="lead" w="bold" color={C.white} numberOfLines={1} style={{ flexShrink: 1 }}>{title}</T><ChevronDown size={22} color={C.goldBright} /></View><T s="small" color={C.onNavy} numberOfLines={1}>{line}</T></Pressable>

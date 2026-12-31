@@ -1,5 +1,5 @@
 import { ArrowRight, CircleCheck, LocateFixed, LoaderCircle, MapPin } from '@/components/pictures';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import { Picker } from '@/components/pickers';
 import { Button } from '@/components/ui/button';
@@ -30,7 +30,9 @@ export function useDetect() {
   return { busy, detect };
 }
 export function DetectButton({ className, light }: { className?: string; light?: boolean }) {
-  const t = useT(), { busy, detect } = useDetect();
+  const t = useT(), { busy, detect } = useDetect(), { place, soon } = usePlace(), empty = !place && !soon;
+  // Someone who has already allowed it does not have to ask again.
+  useEffect(() => { if (empty) void navigator.permissions?.query({ name: 'geolocation' }).then((p) => { if (p.state === 'granted') detect(); }, () => {}); /* once, when the page opens */ }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return <button type="button" disabled={busy} onClick={detect} className={cn('inline-flex min-h-9 items-center gap-2 text-sm font-medium', light ? 'text-gold hover:text-white' : 'text-brand hover:text-brand-deep', className)}>{busy ? <LoaderCircle className="size-4 animate-spin" /> : <LocateFixed className="size-4" />}{t(busy ? 'Finding you…' : 'Detect my location')}</button>;
 }
 /** For someone in a place where we do not work yet. They can ask us to come. */

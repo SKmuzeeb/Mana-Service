@@ -1149,6 +1149,9 @@ describe('group services', () => {
     // A number alone: their own home, but another phone to call.
     ok(await buyer.post('/customer/addresses', { ...one_, label: 'Work 2', contactPhone: '9800000074' }), 201);
     expect(ok(await buyer.get('/customer/addresses'))[1]).toMatchObject({ label: 'Work 2', contactName: null, contactPhone: '9800000074' });
+    // A name is only for those who want one. The exact spot stays with the address.
+    const plain = ok(await buyer.post('/customer/addresses', { locationId: town.id, address: '7 Milk street', contactPhone: '9800000074', latitude: 16.48, longitude: 79.43 }), 201);
+    expect(ok(await buyer.get('/customer/addresses'))[2]).toMatchObject({ id: plain.id, label: '', latitude: 16.48, longitude: 79.43 }); ok(await buyer.post('/customer/addresses', { locationId: town.id, address: '7 milk street', contactPhone: '9800000074' }), 201); expect(ok(await buyer.get('/customer/addresses'))).toHaveLength(3);
   });
 });
 
@@ -1174,6 +1177,25 @@ describe('ringing jobs', () => {
       people.push({ id: me.id, user: me.userId, app });
       if (i < 4) expect((await app.put('/provider/me/position', { latitude: 16.48 + i / 100, longitude: 79.43 })).status).toBe(204);
     }
+  });
+  it('adds the doorstep cost and GST to a visit, and hides both at 0', async () => {
+    const quote = async () => ok(await guest.post('/customer/quote', { serviceId: work.id })), plain = await quote(), was = ok(await root.get('/admin/settings')), set = (o: object) => root.put('/admin/settings', { ...was, ...o });
+    expect(plain).toMatchObject({ price: 500, total: 500, doorstepFee: 0, gst: 0 });
+    expect((await manager.put('/admin/settings', { ...was, doorstepFee: 50 })).status).toBe(403);
+    expect((await set({ gstPercent: 18, gstin: '' })).body.error.fields).toHaveProperty('gstPercent');
+    try {
+      ok(await set({ doorstepFee: 50, gstPercent: 18, gstin: '36ABCDE1234F1Z5' }));
+      expect(await quote()).toMatchObject({ price: 500, doorstepFee: 50, gstPercent: 18, gst: 99, total: 649 });
+      const id = await book(3, '11:00'), seen = async () => ok(await root.get(`/admin/bookings/${id}`)); await pool.query('UPDATE bookings SET rings = false WHERE id = $1', [id]);
+      // GST is never part of what we keep or what they earn. The person who comes gets the doorstep cost whole.
+      expect(ok(await guest.get(`/customer/bookings/${id}`))).toMatchObject({ price: 500, doorstepFee: 50, gst: 99, total: 649 }); expect((await seen()).providerEarning).toBe(450);
+      ok(await set({})); expect((await seen()).total).toBe(649); // what was agreed stays
+      ok(await root.post(`/admin/bookings/${id}/price`, { price: 1000 })); expect(await seen()).toMatchObject({ doorstepFee: 50, gst: 189, total: 1239, providerEarning: 850 });
+      ok(await set({ doorstepFee: 50, doorstepToProvider: false })); const other = await book(3, '12:00'); await pool.query('UPDATE bookings SET rings = false WHERE id = $1', [other]);
+      expect(ok(await root.get(`/admin/bookings/${other}`))).toMatchObject({ total: 550, gst: 0, providerEarning: 400 });
+      for (const x of [id, other]) await pool.query(`UPDATE bookings SET status = 'cancelled' WHERE id = $1`, [x]);
+    } finally { ok(await set({})); }
+    expect(await quote()).toMatchObject({ total: 500, doorstepFee: 0, gst: 0 });
   });
   it('rings the three nearest first, then the others, never anyone too far away, and gives the job to the first who accepts', async () => {
     const id = await book(0, soon()); pushed.length = 0;

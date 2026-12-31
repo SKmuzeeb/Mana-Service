@@ -4,6 +4,8 @@ export interface Near { place: Ref | null; nearName: string | null; nearest: { i
 export interface Ref { id: string; name: string; hint?: string }
 export interface Slot { weekday: number; startTime: string; endTime: string }
 export interface Pricing { model: string; amount: number | null; maxAmount: number | null; minimumHours: number | null; /** Sold by quantity: the price is for one unit. */ unit?: string | null; step?: number | null; minQuantity?: number | null; maxQuantity?: number | null }
+/** What a customer pays, in parts. */
+export interface Sums { price: number | null; discount: number; /** Coming to the door. */ doorstepFee?: number; gstPercent?: number; gst?: number; total: number | null }
 /** A saved address, of the customer or of someone they book for. */
 export interface Address { id: string; label: string; locationId: string; place: string; address: string; landmark: string; contactName: string | null; contactPhone: string | null; latitude: number | null; longitude: number | null }
 /** What a group asks when someone books. */
@@ -33,7 +35,7 @@ export interface Service extends Card {
 }
 export interface Promotion { id: string; name: string; description: string; type: string; bannerUrl: string | null; /** An advert that opens another website. */ linkUrl: string | null; discountType: string | null; discountValue: number | null; minOrder: number; endsAt: string; allServices: boolean; serviceIds: string[] }
 export interface Booking extends Amount {
-  id: string; code: string; status: string; paymentStatus: string; /** Ordered from a shop: brought right away. Its date and time say when it was placed. */ instant?: boolean; scheduledDate: string; startTime: string; endTime: string; address: string; customerNotes: string; price: number | null; discount: number; total: number | null; cancelReason: string | null; cancellationFee: number; providerName: string | null; rating: number | null; completedAt: string | null;
+  id: string; code: string; status: string; paymentStatus: string; /** Ordered from a shop: brought right away. Its date and time say when it was placed. */ instant?: boolean; scheduledDate: string; startTime: string; endTime: string; address: string; customerNotes: string; price: number | null; discount: number; doorstepFee?: number; gstPercent?: number; gst?: number; total: number | null; cancelReason: string | null; cancellationFee: number; providerName: string | null; rating: number | null; completedAt: string | null;
   advance: number; advanceWaiting: boolean; serviceName: string; place: string | null; service: { slug: string; thumbnailUrl: string | null; icon: string; published: boolean };
 }
 export interface BookingDetail extends Booking {
@@ -46,7 +48,7 @@ export interface Provider {
   services: { id: string; kind: Kind; name: string; status: string; /** False while its group is switched off. */ on?: boolean; group?: string | null }[]; areas: { id: string; name: string; type: string; place: string | null }[]; availability: Slot[]; /** Works on any day, at any hour. */ anyTime: boolean; stats: { total: number; completed: number; cancelled: number; upcoming: number };
 }
 export interface Job extends Amount {
-  id: string; code: string; status: string; paymentStatus: string; /** Ordered from a shop: brought right away. Its date and time say when it was placed. */ instant?: boolean; scheduledDate: string; startTime: string; endTime: string; address: string; customerNotes: string; customerName: string; rating: number | null; completedAt: string | null; price: number | null; discount: number; total: number | null; /** The provider's share of the total. */ providerEarning: number | null; cancelReason: string | null;
+  id: string; code: string; status: string; paymentStatus: string; /** Ordered from a shop: brought right away. Its date and time say when it was placed. */ instant?: boolean; scheduledDate: string; startTime: string; endTime: string; address: string; customerNotes: string; customerName: string; rating: number | null; completedAt: string | null; price: number | null; discount: number; doorstepFee?: number; gstPercent?: number; gst?: number; total: number | null; /** The provider's share of the total. */ providerEarning: number | null; cancelReason: string | null;
   /** The shop it comes from. */ stallName?: string | null; /** Brought by someone on a monthly salary, so it earns nothing by itself. */ salaried?: boolean;
   serviceName: string; place: string | null; service: { icon: string; thumbnailUrl: string | null };
 }

@@ -7,6 +7,7 @@ import { notifyProfile, notifyTeam, tellCustomer, tellShop } from './activity.ts
 import { issueBill } from './bills.ts';
 import { checkAnswers, checkQuantity, isDelivery, type answers } from './groups.ts';
 import { jobNameOf, nameOf } from './i18n.ts';
+import { getSettings } from './settings.ts';
 import { settle } from './wallet.ts';
 
 export const BOOKING_STATUSES = ['requested', 'pending_confirmation', 'confirmed', 'provider_assigned', 'in_progress', 'completed', 'cancelled', 'rejected'] as const;
@@ -105,6 +106,18 @@ function commissionOf(list: OrderLine[]) {
   if (list.length === 1) return { commissionType: list[0]!.s.commission_type, commissionValue: list[0]!.s.commission_value };
   const of = (x: OrderLine) => (x.s.commission_type === 'percent' ? (Number(x.price) * x.s.commission_value) / 100 : Number(x.s.commission_value)), sum = list.reduce((n, x) => n + of(x), 0), all = Number(priceOf(list));
   return list.every((x) => x.s.commission_type === 'percent') ? { commissionType: 'percent', commissionValue: all ? cents((sum / all) * 100) : list[0]!.s.commission_value } : { commissionType: 'flat', commissionValue: cents(sum) };
+}
+
+/** What a visit costs besides the work: coming to the door, and GST. An order from a shop has none of it. */
+export async function extrasFor(s: Row) {
+  if (s.kind === 'goods') return { doorstepFee: 0, doorstepToProvider: true, gstPercent: 0 };
+  const { doorstepFee, doorstepToProvider, gstPercent } = await getSettings();
+  return { doorstepFee: s.service_type === 'home' ? doorstepFee : 0, doorstepToProvider, gstPercent };
+}
+/** The same sum as the database makes for a booking. */
+export function sumUp(price: number | null, discount: number, x: { doorstepFee: number; gstPercent: number }) {
+  const base = price == null ? 0 : Math.max(0, price - discount) + x.doorstepFee, gst = cents((base * x.gstPercent) / 100);
+  return { doorstepFee: x.doorstepFee, gstPercent: x.gstPercent, gst, total: price == null ? null : cents(base + gst) };
 }
 
 /** What must be paid to book: never more than the whole price. */
@@ -221,11 +234,11 @@ export async function createBooking(db: Db, n: NewBooking, actor: Actor) {
   const price = actor.type === 'admin' && n.price != null ? n.price : priceOf(list);
   if (actor.type === 'customer' && price != null && price < (first.s.stall_min ?? 0)) throw invalid('items', `${first.s.stall_name} takes orders from ₹${first.s.stall_min}`);
   const offer = await findDiscount(db, many ? list : [{ serviceId: first.serviceId, price }], c.id, n.couponCode);
-  const advance = n.askAdvance ? advanceFor(s, price == null ? null : price - (offer?.discount ?? 0)) : 0;
+  const extras = await extrasFor(s), advance = n.askAdvance ? advanceFor(s, sumUp(price, offer?.discount ?? 0, extras).total) : 0;
   const status: BookingStatus = actor.type === 'admin' || (s.confirmation_type === 'instant' && !advance) ? 'confirmed' : 'requested';
   const b = await insert('bookings', {
     customerId: c.id, stallId: first.s.stall_id ?? null, serviceId: first.serviceId, more: list.length - 1, source: actor.type === 'admin' ? 'admin' : 'app', instant, scheduledDate: date, startTime: time, endTime: endTime(time, s, n.hours), hours: n.hours ?? null, quantity: many ? null : first.quantity, unit: many || first.quantity == null ? null : first.s.pricing.unit, details: JSON.stringify(many ? [] : first.details), contactName: n.contactPhone ? n.contactName ?? null : null, contactPhone: n.contactPhone ?? null,
-    locationId: n.locationId ?? null, address: n.address ?? '', latitude: n.latitude ?? null, longitude: n.longitude ?? null, customerNotes: n.customerNotes ?? '', price, discount: offer?.discount ?? 0, promotionId: offer?.promotionId ?? null, couponId: offer?.couponId ?? null, status, advance, advanceWaiting: advance > 0, rings: !advance, ...commissionOf(list),
+    locationId: n.locationId ?? null, address: n.address ?? '', latitude: n.latitude ?? null, longitude: n.longitude ?? null, customerNotes: n.customerNotes ?? '', price, discount: offer?.discount ?? 0, promotionId: offer?.promotionId ?? null, couponId: offer?.couponId ?? null, status, ...extras, advance, advanceWaiting: advance > 0, rings: !advance, ...commissionOf(list),
     stallAnswer: first.s.stall_id && (await one(`SELECT 1 FROM stalls x JOIN owners o ON o.id = x.owner_id AND o.user_id IS NOT NULL AND o.status = 'active' WHERE x.id = $1`, [first.s.stall_id], db)) ? 'waiting' : null, // the stall says yes before anyone is sent
   }, db);
   for (const [i, x] of list.entries()) if (x.quantity != null) await insert('booking_items', { bookingId: b.id, position: i + 1, serviceId: x.serviceId, quantity: x.quantity, unit: x.s.pricing.unit, price: many ? x.price : price, details: JSON.stringify(x.details) }, db);
@@ -383,11 +396,11 @@ export async function setPrice(db: Db, id: string, price: number, actor: Actor, 
     const p = await one(`SELECT p.*, coalesce((SELECT sum(n.share) FROM booking_lines n WHERE n.booking_id = $2 AND (p.all_services OR EXISTS (SELECT 1 FROM promotion_services ps WHERE ps.promotion_id = p.id AND ps.service_id = n.service_id))), 0) part FROM promotions p WHERE p.id = $1`, [b.promotion_id, id], db), base = p && cents(price * (b.more > 0 ? Number(p.part) : 1));
     if (p && base! >= p.min_order) discount = amountOff(p, base!);
   }
-  await update('bookings', id, { price, discount }, db);
+  const now = (await update('bookings', id, { price, discount }, db))!;
   await history(db, id, actor, 'price_updated', b.status, b.status, `${b.price == null ? 'Quoted' : `₹${b.price} →`} ₹${price}${note ? `. ${note}` : ''}`);
   await syncPayment(db, id);
   await giveFinishCode(db, id);
-  await notifyProfile('customers', b.customer_id, { type: 'booking', title: `Price for ${b.code}: ₹${price - discount}`, link: id }, db);
+  await notifyProfile('customers', b.customer_id, { type: 'booking', title: `Price for ${b.code}: ₹${now.total}`, link: id }, db);
 }
 async function syncPayment(db: Db, id: string) {
   await db.query(`UPDATE bookings b SET payment_status = CASE WHEN p.net <= 0 AND p.refunds > 0 THEN 'refunded' WHEN p.net <= 0 THEN 'unpaid' WHEN b.total IS NOT NULL AND p.net >= b.total THEN 'paid' ELSE 'partially_paid' END

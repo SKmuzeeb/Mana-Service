@@ -25,7 +25,7 @@ route('get', '/provider/wallet', { tag: p, summary: 'Own balance, earnings, our 
     one('SELECT bank_name, account_last4 FROM provider_payment_details WHERE provider_id = $1', [id]),
     one(`SELECT coalesce(sum(provider_earning), 0) n FROM bookings WHERE provider_id = $1 AND status IN ('provider_assigned','in_progress')`, [id]),
     one(`SELECT coalesce(sum(amount), 0) n FROM withdrawals WHERE provider_id = $1 AND status = 'paid'`, [id])]);
-  const money = (await one(`SELECT coalesce(sum(b.total), 0) billed, coalesce(sum(b.total - b.provider_earning), 0) commission FROM bookings b WHERE b.provider_id = $1 AND b.status = 'completed' AND b.provider_earning IS NOT NULL`, [id]))!;
+  const money = (await one(`SELECT coalesce(sum(b.total - b.gst), 0) billed, coalesce(sum(b.total - b.gst - b.provider_earning), 0) commission FROM bookings b WHERE b.provider_id = $1 AND b.status = 'completed' AND b.provider_earning IS NOT NULL`, [id]))!;
   return { ...now, ...sums, ...money, coming: coming!.n, withdrawn: last!.n, waiting: waiting ?? null, bank: bank ?? null, min_withdrawal: minWithdrawal };
 });
 route('get', '/provider/wallet/entries', { tag: p, summary: 'Every amount in and out of the own wallet, newest first', auth: 'provider', query: listQuery.extend({ lang: z.string().optional() }) }, async ({ user, query: q, req }) => {
@@ -80,7 +80,7 @@ const tag = 'Wallet', view = ['wallet.view', 'wallet.manage'] as const, see = [.
 route('get', '/admin/wallet/summary', { tag, summary: 'What we owe providers, what waits to be sent and what we earned', auth: 'admin', perm: see }, async () => ({
   ...(await one(`SELECT count(*) FILTER (WHERE status = 'requested') waiting, coalesce(sum(amount) FILTER (WHERE status = 'requested'), 0) waiting_amount, coalesce(sum(amount) FILTER (WHERE status = 'paid' AND decided_at >= date_trunc('month', now())), 0) paid_month FROM withdrawals`)),
   ...(await one('SELECT coalesce(sum(n) FILTER (WHERE n > 0), 0) owed, coalesce(-sum(n) FILTER (WHERE n < 0), 0) owed_to_us FROM (SELECT sum(amount) n FROM wallet_entries GROUP BY provider_id) x')),
-  ...(await one(`SELECT coalesce(sum(total - provider_earning), 0) commission_month, coalesce(sum(provider_earning) FILTER (WHERE stall_id IS NULL), 0) shared_month FROM bookings WHERE status = 'completed' AND provider_earning IS NOT NULL AND payment_status = 'paid' AND completed_at >= date_trunc('month', now())`)),
+  ...(await one(`SELECT coalesce(sum(total - gst - provider_earning), 0) commission_month, coalesce(sum(provider_earning) FILTER (WHERE stall_id IS NULL), 0) shared_month FROM bookings WHERE status = 'completed' AND provider_earning IS NOT NULL AND payment_status = 'paid' AND completed_at >= date_trunc('month', now())`)),
 }));
 const wQuery = listQuery.extend({ status: csvList, providerId: uuid.optional() });
 const wFrom = 'FROM withdrawals w LEFT JOIN providers p ON p.id = w.provider_id LEFT JOIN stalls s ON s.id = w.stall_id LEFT JOIN users u ON u.id = w.decided_by';

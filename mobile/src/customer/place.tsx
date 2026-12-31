@@ -3,15 +3,20 @@ import { Animated, Pressable, View } from 'react-native';
 import { api } from '../lib/api';
 import { cleanPhone, need, phoneError, useForm, useGet } from '../lib/hooks';
 import { useT } from '../lib/i18n';
-import { isProvider, kept, phone } from '../lib/phone';
+import { isOwner, isProvider, kept, locate, mayLocate, phone } from '../lib/phone';
 import { useSession } from '../lib/session';
-import type { Address, Ref, Soon } from '../lib/types';
+import type { Address, Near, Ref, Soon } from '../lib/types';
 import { ArrowRight, CircleCheck, MapPin } from '../ui/icons';
 import { Button, Dot, Input, T } from '../ui/kit';
 import { C, lift, R, row } from '../ui/theme';
 
-const Ctx = createContext<{ /** The saved address they chose, if any. Its place is `place`. */ address: Address | null; choose: (a: Address) => void; place: Ref | null; setPlace: (p: Ref | null) => void; /** Set while they are somewhere we do not work yet. */ soon: Soon | null; setSoon: (s: Soon | null) => void }>(null!);
+const Ctx = createContext<{ /** The saved address they chose, if any. Its place is `place`. */ address: Address | null; choose: (a: Address) => void; place: Ref | null; setPlace: (p: Ref | null) => void; /** Set while they are somewhere we do not work yet. */ soon: Soon | null; setSoon: (s: Soon | null) => void; /** Looks where they are and chooses for them, once each time the app starts. */ lookAround: () => void }>(null!);
 const first = (): Ref | null => { try { return JSON.parse(kept.place ?? 'null'); } catch { return null; } };
+/** Metres between two spots. */
+const metres = (a: { latitude: number; longitude: number }, b: { latitude: number; longitude: number }) => { const k = Math.PI / 180, x = (b.longitude - a.longitude) * k * Math.cos(((a.latitude + b.latitude) / 2) * k), y = (b.latitude - a.latitude) * k; return Math.hypot(x, y) * 6_371_000; };
+/** This close to a saved address, they are at it. */
+const AT_IT = 300;
+let looked = false;
 /** The place they want help in. Kept on this phone. */
 export function PlaceProvider({ children }: { children: ReactNode }) {
   const [place, set] = useState(first), [soon, setSoon] = useState<Soon | null>(null);
@@ -23,7 +28,30 @@ export function PlaceProvider({ children }: { children: ReactNode }) {
   }, []);
   // Their own address fits where they are, so it is chosen for them.
   useEffect(() => { if (!list?.length || address || soon) return; const fit = list.filter((a) => !place || a.locationId === place.id), a = fit.find((x) => !x.contactName) ?? (place ? undefined : fit[0]); if (a) tools.choose(a); }, [list, address, place, soon, tools]);
-  return <Ctx value={useMemo(() => ({ address, place, soon, ...tools }), [address, place, soon, tools])}>{children}</Ctx>;
+  // What they chose themselves always stays.
+  const now = useRef({ list, address, place, soon, wait: true, own: false }); now.current = { ...now.current, list, address, place, soon, wait: !!user && !list };
+  const all = useMemo(() => {
+    const own = <A extends unknown[]>(run: (...a: A) => void) => (...a: A) => { now.current.own = true; run(...a); };
+    const lookAround = async () => {
+      if (looked || isProvider || isOwner) return;
+      looked = true;
+      try {
+        const may = await mayLocate(), first = !may && !now.current.place && !now.current.address && !now.current.soon && !kept.askedSpot;
+        if (first) phone.keep('askedSpot', '1'); // Android's question comes by itself only once
+        const spot = may ? await phone.locate() : first ? await locate() : null;
+        for (let n = 0; n < 20 && now.current.wait; n++) await new Promise<void>((r) => { setTimeout(r, 500); });
+        if (!spot || now.current.own) return;
+        const near = (now.current.list ?? []).flatMap((a) => (a.latitude != null && a.longitude != null ? [{ a, m: metres(spot, { latitude: a.latitude, longitude: a.longitude }) }] : [])).sort((x, y) => x.m - y.m)[0];
+        if (near && near.m <= AT_IT) { tools.choose(near.a); return; }
+        if (now.current.place || now.current.address || now.current.soon) return;
+        const r = await api.post<Near>('/public/locations/near', spot);
+        if (now.current.own || now.current.place) return;
+        if (r.place) tools.setPlace(r.place); else tools.setSoon({ name: r.nearName, nearest: r.nearest, ...spot });
+      } catch { /* they can still choose */ }
+    };
+    return { choose: own(tools.choose), setPlace: own(tools.setPlace), setSoon: own(tools.setSoon), lookAround: () => void lookAround() };
+  }, [tools]);
+  return <Ctx value={useMemo(() => ({ address, place, soon, ...all }), [address, place, soon, all])}>{children}</Ctx>;
 }
 export const usePlace = () => use(Ctx);
 

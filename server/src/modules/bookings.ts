@@ -4,7 +4,7 @@ import { insert, one, rows, tx, Where, type Db } from '../db.ts';
 import { forbidden, notFound } from '../errors.ts';
 import { csvList, isoDate, limit, listQuery, optText, orderBy, Page, route, text, time, uuid } from '../http.ts';
 import { audit, notifyProfile } from '../lib/activity.ts';
-import { assignProvider, BOOKING_STATUSES, candidates, createBooking, findDiscount, quote, recordPayment, rescheduleBooking, setBookingStatus, setPrice, TRANSITIONS, type Actor, type BookingStatus } from '../lib/booking.ts';
+import { assignProvider, BOOKING_STATUSES, candidates, createBooking, extrasFor, findDiscount, quote, recordPayment, rescheduleBooking, setBookingStatus, setPrice, sumUp, TRANSITIONS, type Actor, type BookingStatus } from '../lib/booking.ts';
 import { cashfreeOn } from '../lib/cashfree.ts';
 import { onlineLeft, refundOnline } from '../lib/refunds.ts';
 import { ringSoon } from '../lib/offers.ts';
@@ -70,7 +70,8 @@ route('post', '/admin/bookings/quote', { tag, summary: 'Price and discount previ
   const price = b.price ?? quote(await one('SELECT * FROM pricing_configurations WHERE service_id = $1', [b.serviceId], db), b.hours, b.quantity);
   const offer = await findDiscount(db, [{ serviceId: b.serviceId, price }], b.customerId ?? null, b.couponCode);
   res.locals.ok = true;
-  return { price, discount: offer?.discount ?? 0, total: price == null ? null : price - (offer?.discount ?? 0), offer: offer?.name ?? null };
+  const s = await one('SELECT service_type, service_kind(id) kind FROM services WHERE id = $1', [b.serviceId], db);
+  return { price, discount: offer?.discount ?? 0, ...sumUp(price, offer?.discount ?? 0, await extrasFor(s ?? {})), offer: offer?.name ?? null };
 }));
 route('get', '/admin/bookings/:id', { tag, summary: 'Booking with timeline, messages and payments', auth: 'admin', perm: 'bookings.view' }, ({ params }) => bookingDetail(params.id!));
 route('get', '/admin/bookings/:id/candidates', { tag, summary: 'Providers who could take this booking, best match first', auth: 'admin', perm: ['bookings.manage', 'bookings.assign'] }, ({ params }) => tx(async (db) => candidates(db, await bookingDetail(params.id!, db))));
