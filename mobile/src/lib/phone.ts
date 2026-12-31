@@ -37,6 +37,8 @@ export const isOwner = about.app === 'stall';
 export const kept = about.kept;
 /** `https://host`, without the path that the provider website has. */
 export const origin = /^https?:\/\/[^/]+/.exec(about.site)![0];
+/** What we keep about people and why. Google Play asks for this page inside the app. */
+export const privacyPage = `${origin}/privacy`;
 
 /** `ring`: a job came in. `news`: a notification came in. `phone`: permissions or the push address may have changed. */
 export function onPhone(run: (what: 'ring' | 'news' | 'phone') => void) {

@@ -5,7 +5,7 @@ import { api, audience } from '../lib/api';
 import { ago, phoneText } from '../lib/format';
 import { useAction, useConfig, useForm } from '../lib/hooks';
 import { LANGUAGES, useI18n, useT } from '../lib/i18n';
-import { about, isOwner, isProvider } from '../lib/phone';
+import { about, isOwner, isProvider, privacyPage } from '../lib/phone';
 import { useSession } from '../lib/session';
 import type { Notice as Note } from '../lib/types';
 import { Mail, Bell, ChevronRight, CircleAlert, CircleCheck, Globe, Lock, LogOut, Payments, Phone, Star, type Icon } from '../ui/icons';
@@ -46,6 +46,6 @@ export function Common({ signedIn = true, children }: { signedIn?: boolean; chil
   const { t, lang } = useI18n(), nav = useGo(), s = useSession(), c = useConfig(), [language, setLanguage] = useState(false), [leave, setLeave] = useState(false), [busy, setBusy] = useState(false);
   return <>{signedIn && !!s.user && !s.user.email && <Notice tone="amber" title={t('Add your email')}>{t('If you forget your password, we send the code there. Add it under “Your details”.')}</Notice>}<Card style={{ padding: 0, overflow: 'hidden' }}>{children}{signedIn && <Item icon={Bell} first={!children} onPress={() => nav.navigate('Notices')}>{t('Notifications')}</Item>}<Item icon={Globe} first={!signedIn} value={LANGUAGES.find((l) => l.code === lang)?.native} onPress={() => setLanguage(true)}>{t('Language')}</Item>{signedIn && <Item icon={Lock} onPress={() => nav.navigate('Password')}>{t('Password')}</Item>}{c?.supportPhone && <Item icon={Phone} mono value={phoneText(c.supportPhone)} onPress={() => void Linking.openURL(`tel:${c.supportPhone}`)}>{t('Call our office')}</Item>}</Card>
     {signedIn && <Button kind="bad" icon={LogOut} style={{ borderRadius: R.l }} onPress={() => setLeave(true)}>{t('Sign out')}</Button>}
-    <View style={{ gap: 6 }}>{signedIn && <Button kind="plain" small onPress={() => nav.navigate('DeleteAccount')}>{t('Delete account')}</Button>}<T s="small" center color={C.faint}>{APP} {[about.version, about.stage].filter(Boolean).join(' · ')}</T></View><LanguageSheet open={language} onClose={() => setLanguage(false)} />
+    <View style={{ gap: 6 }}>{signedIn && <Button kind="plain" small onPress={() => nav.navigate('DeleteAccount')}>{t('Delete account')}</Button>}<Button kind="plain" small onPress={() => void Linking.openURL(privacyPage)}>{t('Privacy')}</Button><T s="small" center color={C.faint}>{APP} {[about.version, about.stage].filter(Boolean).join(' · ')}</T></View><LanguageSheet open={language} onClose={() => setLanguage(false)} />
     <Confirm art={LogOut} open={leave} onClose={() => setLeave(false)} title={t('Sign out?')} body={t(isOwner ? 'This phone will no longer ring for new orders.' : isProvider ? 'This phone will no longer ring for new jobs.' : 'You will not get news about your bookings on this phone.')} yes={t('Sign out')} no={t('Stay')} danger busy={busy} onYes={() => { setBusy(true); void s.signOut().finally(() => { setBusy(false); setLeave(false); }); }} /></>;
 }

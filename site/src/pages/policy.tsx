@@ -23,7 +23,9 @@ const TEXT: Record<string, Record<Name, Text>> = {
       ['What we keep', 'Your name, email, phone number, address, and the bookings, messages and reviews you make.'],
       ['Why', 'To arrange your visits, answer you and keep a record of payments. We do not sell your details.'],
       ['Who sees it', 'The person who does your job sees your name, address and phone number only while the job is open. Cashfree receives your name, phone number and the amount when you pay online.'],
-      ['Where you are', 'Only if you tap "Detect my location", your position is sent to us once to find your place. We do not keep it. If you then ask us to come to a new area, we keep the place, its position and the phone number you give, so that we can tell you when we start there.'],
+      ['Location', 'If you allow it, the app uses your location while it is open to find your place. When you add your exact spot to a saved address or a booking, we keep it with that address and booking, so that the person who comes can find you. We do not take your location when the app is closed. You can also choose your place yourself without allowing location.'],
+      ['If you work with us', 'We keep the work you do, your areas, hours and earnings, proof of identity if our office asks for it, and the bank account or UPI ID we pay you on. Identity and account numbers are stored encrypted. If you share your location, we keep your last position while the app is open, so that the nearest jobs reach you first. Customers see your name, photo and rating, and your phone number during the job.'],
+      ['Your phone and safety', 'We keep a code for your phone so that we can send you notifications, which travel through Google. To keep sign-in safe, we keep your IP address and type of phone. If something in the app breaks, a report comes to us. If you sign in with Google, Google gives us your name and email. Everything is sent over a secure connection.'],
       ['Your choice', 'You can change your details in your account. You can also delete your account there. We may have to keep payment records as the law requires.'] ] },
   },
   te: {
@@ -44,7 +46,9 @@ const TEXT: Record<string, Record<Name, Text>> = {
       ['మేము ఉంచుకునేవి', 'మీ పేరు, ఈమెయిల్, ఫోన్ నంబర్, అడ్రస్, మీ బుకింగ్‌లు, మెసేజ్‌లు, రివ్యూలు.'],
       ['ఎందుకు', 'మీ పనులకు మనుషులను పంపడానికి, మీకు జవాబు ఇవ్వడానికి, పేమెంట్ల రికార్డు ఉంచడానికి. మీ వివరాలు మేము అమ్మము.'],
       ['ఎవరు చూస్తారు', 'మీ పని చేసే వ్యక్తికి, ఆ పని పూర్తయ్యే వరకే మీ పేరు, అడ్రస్, ఫోన్ నంబర్ కనిపిస్తాయి. ఆన్‌లైన్‌లో పే చేస్తే మీ పేరు, ఫోన్ నంబర్, ఎంత డబ్బు అనేది Cashfreeకు వెళ్తాయి.'],
-      ['మీరు ఉన్న చోటు', 'మీరు "నా లొకేషన్ కనుక్కోండి" నొక్కితేనే, మీ ఊరు తెలుసుకోవడానికి మీ లొకేషన్ ఒక్కసారి మాకు వస్తుంది. దాన్ని మేము ఉంచుకోము. కొత్త ఏరియాకు రమ్మని మీరు అడిగితే, అక్కడ మొదలుపెట్టినప్పుడు చెప్పడానికి ఆ ఊరు, దాని లొకేషన్, మీరు ఇచ్చిన ఫోన్ నంబర్ ఉంచుకుంటాం.'],
+      ['లొకేషన్', 'మీరు పర్మిషన్ ఇస్తే, యాప్ ఓపెన్‌గా ఉన్నప్పుడు మీ ఊరు తెలుసుకోవడానికి లొకేషన్ వాడతాం. అడ్రస్ సేవ్ చేసేటప్పుడు లేదా బుక్ చేసేటప్పుడు మీరు ఉన్న చోటు జోడిస్తే, పని చేసే వ్యక్తి మీ దగ్గరికి రావడానికి దాన్ని ఆ అడ్రస్‌తో, బుకింగ్‌తో ఉంచుకుంటాం. యాప్ క్లోజ్ చేసి ఉంటే లొకేషన్ తీసుకోము. పర్మిషన్ ఇవ్వకుండా మీ ఊరిని మీరే ఎంచుకోవచ్చు.'],
+      ['మాతో పని చేసేవారికి', 'మీరు చేసే పని, ఏరియా, టైమ్, సంపాదన, ఐడీ ప్రూఫ్ (ఆఫీస్ అడిగితే), డబ్బు పంపడానికి బ్యాంక్ అకౌంట్ లేదా UPI ID ఉంచుకుంటాం. ఐడీ, అకౌంట్ నంబర్లను ఎన్‌క్రిప్ట్ చేసి ఉంచుతాం. మీరు లొకేషన్ షేర్ చేస్తే, దగ్గరి పని ముందు మీకు రావడానికి యాప్ ఓపెన్‌గా ఉన్నప్పుడు మీరు చివరిగా ఉన్న చోటు ఉంచుకుంటాం. కస్టమర్లకు మీ పేరు, ఫోటో, రేటింగ్, పని జరిగేటప్పుడు ఫోన్ నంబర్ కనిపిస్తాయి.'],
+      ['ఫోన్, సేఫ్టీ', 'నోటిఫికేషన్లు పంపడానికి మీ ఫోన్‌కు ఒక కోడ్ ఉంచుకుంటాం. అవి Google సర్వీస్ ద్వారా వస్తాయి. సైన్ ఇన్ సేఫ్‌గా ఉండడానికి IP అడ్రస్, ఫోన్ రకం ఉంచుకుంటాం. యాప్‌లో ప్రాబ్లమ్ వస్తే దాని రిపోర్ట్ మాకు వస్తుంది. Googleతో సైన్ ఇన్ చేస్తే, మీ పేరు, ఈమెయిల్ Google మాకు ఇస్తుంది. వివరాలన్నీ సేఫ్ కనెక్షన్ ద్వారానే వెళ్తాయి.'],
       ['మీ ఇష్టం', 'మీ అకౌంట్‌లో వివరాలు మార్చుకోవచ్చు. అక్కడే అకౌంట్ డిలీట్ కూడా చేయవచ్చు. చట్టం ప్రకారం పేమెంట్ రికార్డులు ఉంచాల్సి రావచ్చు.'] ] },
   },
   hi: {
@@ -65,7 +69,9 @@ const TEXT: Record<string, Record<Name, Text>> = {
       ['हम क्या रखते हैं', 'आपका नाम, ईमेल, फ़ोन नंबर, पता, और आपकी बुकिंग, मैसेज और रिव्यू।'],
       ['क्यों', 'आपका काम तय करने, आपको जवाब देने और पेमेंट का रिकॉर्ड रखने के लिए। हम आपकी जानकारी नहीं बेचते।'],
       ['कौन देखता है', 'काम करने वाले व्यक्ति को आपका नाम, पता और फ़ोन नंबर केवल काम चलने तक दिखता है। ऑनलाइन पेमेंट पर आपका नाम, फ़ोन नंबर और रकम Cashfree को जाती है।'],
-      ['आप कहाँ हैं', 'केवल "मेरी जगह पता करें" दबाने पर, आपकी जगह ढूँढने के लिए आपकी लोकेशन एक बार हमें मिलती है। हम उसे नहीं रखते। अगर आप हमें नए इलाके में आने को कहते हैं, तो वहाँ शुरू होने पर बताने के लिए हम वह जगह, उसकी लोकेशन और आपका दिया फ़ोन नंबर रखते हैं।'],
+      ['लोकेशन', 'अगर आप इजाज़त देते हैं, तो ऐप खुला रहने पर आपकी जगह ढूँढने के लिए लोकेशन का इस्तेमाल होता है। पता सेव करते समय या बुकिंग करते समय आप सही जगह जोड़ते हैं, तो काम करने वाला आप तक पहुँच सके इसलिए हम उसे उस पते और बुकिंग के साथ रखते हैं। ऐप बंद होने पर हम लोकेशन नहीं लेते। आप बिना इजाज़त दिए भी अपनी जगह खुद चुन सकते हैं।'],
+      ['हमारे साथ काम करने वालों के लिए', 'हम आपका काम, इलाका, समय, कमाई, पहचान का सबूत (अगर ऑफ़िस माँगे) और पैसे भेजने के लिए बैंक खाता या UPI ID रखते हैं। पहचान और खाते के नंबर एन्क्रिप्ट करके रखे जाते हैं। आप लोकेशन शेयर करें, तो ऐप खुला रहने पर हम आपकी आखिरी जगह रखते हैं, ताकि पास का काम पहले आपको मिले। ग्राहक आपका नाम, फ़ोटो, रेटिंग और काम के दौरान फ़ोन नंबर देखते हैं।'],
+      ['फ़ोन और सुरक्षा', 'नोटिफिकेशन भेजने के लिए हम आपके फ़ोन का एक कोड रखते हैं, जो Google की सेवा से जाता है। साइन इन सुरक्षित रखने के लिए IP एड्रेस और फ़ोन का प्रकार, और ऐप में गड़बड़ी होने पर उसकी रिपोर्ट रखते हैं। Google से साइन इन करने पर Google हमें आपका नाम और ईमेल देता है। सारी जानकारी सुरक्षित कनेक्शन से भेजी जाती है।'],
       ['आपकी पसंद', 'आप अपने खाते में जानकारी बदल सकते हैं। वहीं आप अपना खाता हटा भी सकते हैं। कानून के अनुसार पेमेंट के रिकॉर्ड रखने पड़ सकते हैं।'] ] },
   },
 };
