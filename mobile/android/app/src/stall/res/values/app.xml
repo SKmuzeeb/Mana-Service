@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">StallResto</string>
-    <color name="icon_background">#00607A</color>
+    <color name="icon_background">#BFDECB</color>
     <string name="channel_news">News about your orders</string>
     <string name="channel_jobs">New orders that ring</string>
     <string name="new_job">New order</string>

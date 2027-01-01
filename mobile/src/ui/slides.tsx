@@ -8,8 +8,8 @@ import { C } from './theme';
 
 export interface Slide { src: ImageSourcePropType; title: string; text: string }
 const STAY = 4200, FADE = 900;
-/** From clear to dark blue, so that words on a photo can always be read. */
-export const Shade = ({ from = 0, to = 1, start = 0.25 }: { from?: number; to?: number; start?: number }) => <Svg style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} width="100%" height="100%" viewBox="0 0 1 1" preserveAspectRatio="none"><Defs><LinearGradient id="shade" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={C.navy} stopOpacity={from} /><Stop offset={start} stopColor={C.navy} stopOpacity={from} /><Stop offset="1" stopColor={C.navy} stopOpacity={to} /></LinearGradient></Defs><Rect width="1" height="1" fill="url(#shade)" /></Svg>;
+/** From clear to deep green, so that words on a photo can always be read. */
+export const Shade = ({ from = 0, to = 1, start = 0.25 }: { from?: number; to?: number; start?: number }) => <Svg style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} width="100%" height="100%" viewBox="0 0 1 1" preserveAspectRatio="none"><Defs><LinearGradient id="shade" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={C.deepEnd} stopOpacity={from} /><Stop offset={start} stopColor={C.deepEnd} stopOpacity={from} /><Stop offset="1" stopColor={C.deepEnd} stopOpacity={to} /></LinearGradient></Defs><Rect width="1" height="1" fill="url(#shade)" /></Svg>;
 
 function Picture({ src, on, still, flip }: { src: ImageSourcePropType; on: boolean; still: boolean; flip: boolean }) {
   const show = useRef(new Animated.Value(on ? 1 : 0)).current, move = useRef(new Animated.Value(0)).current;
@@ -40,11 +40,11 @@ export function Slides({ items, height, style, big, pad = 16, bottom = 16, child
   useEffect(() => { if (!seen || still) return; const h = setTimeout(() => setN((x) => (x + 1) % many), STAY); return () => clearTimeout(h); }, [n, seen, still, many]);
   // Only a sideways drag is taken, so the page below still scrolls.
   const drag = useMemo(() => PanResponder.create({ onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dx) > 14 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5, onPanResponderRelease: (_e, g) => { if (Math.abs(g.dx) > 36) setN((x) => (x + (g.dx < 0 ? 1 : many - 1)) % many); } }), [many]);
-  return <View {...drag.panHandlers} style={[{ height, overflow: 'hidden', backgroundColor: C.navy }, style]}>
+  return <View {...drag.panHandlers} style={[{ height, overflow: 'hidden', backgroundColor: C.sage }, style]}>
     {items.map((x, i) => <Picture key={i} src={x.src} on={i === n} still={still} flip={i % 2 === 1} />)}
     <Shade start={big ? 0.38 : 0.2} to={big ? 1 : 0.94} />{children}
     <View style={{ position: 'absolute', left: pad, right: pad, bottom, gap: big ? 16 : 10 }}>
-      <Rise id={n} still={still}><View accessible accessibilityLiveRegion="none"><T s={big ? 'huge' : 'title'} w="bold" color={C.white} accessibilityRole="header">{one.title}</T><T s={big ? 'lead' : 'small'} color={C.onNavy} style={{ marginTop: big ? 6 : 2 }}>{one.text}</T></View></Rise>
+      <Rise id={n} still={still}><View accessible accessibilityLiveRegion="none"><T s={big ? 'huge' : 'title'} w="bold" color={C.white} accessibilityRole="header">{one.title}</T><T s={big ? 'lead' : 'small'} color={C.onDeep} style={{ marginTop: big ? 6 : 2 }}>{one.text}</T></View></Rise>
       <View style={{ flexDirection: 'row', gap: 6 }}>{items.map((_, i) => <Bar key={i} state={i < n ? 'past' : i === n ? 'now' : 'next'} still={still} />)}</View>
     </View>
   </View>;

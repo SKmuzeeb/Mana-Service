@@ -1,14 +1,14 @@
 import type { TextStyle, ViewStyle } from 'react-native';
 
-/** Calm peacock blue, silk ivory and mango, from the Shaan design system. */
+/** Calm sage green for what can be tapped, a soft sage wash behind the pages, and mango for the one button that matters. `deepTop` and `deepEnd` are the two ends of the coloured boxes. */
 export const C = {
-  navy: '#00607A', slate: '#0A7089', gold: '#FFD08A', goldBright: '#FF9F1C', goldInk: '#3B2100', bronze: '#9A5208', sand: '#FFEDCF', sandLight: '#FFF6E8', tint: '#E3F1F5', tintInk: '#004B60', bg: '#F8F6F2', field: '#FAF8F5', low: '#F6F3EF', mid: '#F0EDE9', white: '#FFFFFF', ink: '#1C1C1A', soft: '#494845', faint: '#6A6863', line: '#DDD8CE', strong: '#C9C3B7',
-  onNavy: '#DDEDF2', glass: 'rgba(252,249,245,0.12)', glassLine: 'rgba(252,249,245,0.16)', bad: '#B4271F', badInk: '#910809', badSoft: '#FFECE9', badLine: '#EFC2BD', star: '#8A5100',
+  sage: '#2F7A5A', deepTop: '#36845F', deepEnd: '#1F5A42', slate: '#24634A', wash: '#D7EBDF', mango: '#FF9F1C', mangoInk: '#2A1A00', gold: '#FFD08A', goldBright: '#FF9F1C', goldInk: '#3B2100', bronze: '#9A5208', sand: '#FFEDCF', sandLight: '#FFF8EA', tint: '#E0F0E6', tintInk: '#1B4D38', bg: '#F1F7F3', field: '#F7FAF8', low: '#EDF3EF', mid: '#E4ECE7', white: '#FFFFFF', ink: '#1E2522', soft: '#4F5A54', faint: '#64706A', line: '#DFE8E2', strong: '#BCCAC1',
+  onDeep: '#DCEEE4', glass: 'rgba(252,249,245,0.13)', glassLine: 'rgba(252,249,245,0.18)', bad: '#B4271F', badInk: '#910809', badSoft: '#FFECE9', badLine: '#EFC2BD', star: '#D27A00',
 };
 /** Every box has soft corners: 8 for time slots, 12 for fields and small boxes, 16 for buttons, 20 for cards, 24 for headers. */
 export const R = { xs: 8, s: 12, m: 16, l: 20, xl: 24, pill: 99 };
-export const shadow: ViewStyle = { boxShadow: '0px 2px 8px rgba(6, 50, 64, 0.06)' };
-export const lift: ViewStyle = { boxShadow: '0px 8px 24px rgba(6, 50, 64, 0.16)' };
+export const shadow: ViewStyle = { boxShadow: '0px 1px 2px rgba(20, 60, 42, 0.04), 0px 4px 16px rgba(20, 60, 42, 0.07)' };
+export const lift: ViewStyle = { boxShadow: '0px 8px 24px rgba(20, 60, 42, 0.16)' };
 export const row: ViewStyle = { flexDirection: 'row', alignItems: 'center' };
 export type Weight = 'regular' | 'medium' | 'semi' | 'bold';
 const WEIGHT: Record<Weight, string> = { regular: 'Regular', medium: 'Medium', semi: 'SemiBold', bold: 'Bold' };

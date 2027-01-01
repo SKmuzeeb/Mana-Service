@@ -11,6 +11,11 @@ export function useGet<X>(path: string, params: Record<string, unknown> = {}, o:
   const { lang } = useI18n(), p = path + qs({ ...params, lang });
   return useQuery({ queryKey: [path, p], queryFn: () => api.get<X>(p), refetchInterval: o.every, enabled: o.on ?? true, staleTime: o.fresh });
 }
+/** Starts to fetch a page while the finger is still down, so that it opens with its content. */
+export function usePrepare() {
+  const { lang } = useI18n(), cache = useQueryClient();
+  return (path: string) => { const p = path + qs({ lang }); void cache.prefetchQuery({ queryKey: [path, p], queryFn: () => api.get(p), staleTime: 10_000 }); };
+}
 /** A list that brings the next part when the end comes near. */
 export function useEndless<X extends { id: string }>(path: string, params: Record<string, unknown> = {}, o: { every?: number; on?: boolean; size?: number } = {}) {
   const { lang } = useI18n(), size = o.size ?? 20, p = path + qs({ ...params, lang, pageSize: size });

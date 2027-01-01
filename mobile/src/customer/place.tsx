@@ -1,5 +1,5 @@
 import { createContext, use, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Animated, Pressable, View } from 'react-native';
+import { Animated, View } from 'react-native';
 import { api } from '../lib/api';
 import { cleanPhone, need, phoneError, useForm, useGet } from '../lib/hooks';
 import { useT } from '../lib/i18n';
@@ -9,6 +9,7 @@ import type { Address, Near, Ref, Soon } from '../lib/types';
 import { ArrowRight, CircleCheck, MapPin } from '../ui/icons';
 import { Button, Dot, Input, T } from '../ui/kit';
 import { C, lift, R, row } from '../ui/theme';
+import { Tap } from '../ui/motion';
 
 const Ctx = createContext<{ /** The saved address they chose, if any. Its place is `place`. */ address: Address | null; choose: (a: Address) => void; place: Ref | null; setPlace: (p: Ref | null) => void; /** Set while they are somewhere we do not work yet. */ soon: Soon | null; setSoon: (s: Soon | null) => void; /** Looks where they are and chooses for them, once each time the app starts. */ lookAround: () => void }>(null!);
 const first = (): Ref | null => { try { return JSON.parse(kept.place ?? 'null'); } catch { return null; } };
@@ -65,10 +66,10 @@ function Pin() {
 export function ComingSoon({ soon }: { soon: Soon }) {
   const t = useT(), { setPlace } = usePlace(), { user } = useSession(), [sent, setSent] = useState<string | null>(null);
   const f = useForm({ place: soon.name ?? '', phone: user?.phone ?? '' }, (v) => ({ place: need(v.place, 'Enter the name of your place'), phone: v.phone.trim() ? phoneError(v.phone) : undefined }), async (v) => { await api.post('/public/area-requests', { place: v.place.trim(), phone: cleanPhone(v.phone), latitude: soon.latitude, longitude: soon.longitude }); setSent(v.place.trim()); });
-  return <View style={{ gap: 12 }}><View style={[{ backgroundColor: C.navy, borderRadius: R.xl, padding: 24, gap: 6, overflow: 'hidden' }, lift]}>
+  return <View style={{ gap: 12 }}><View style={[{ backgroundColor: C.sage, borderRadius: R.xl, padding: 24, gap: 6, overflow: 'hidden' }, lift]}>
       {[220, 340].map((n) => <View key={n} style={{ position: 'absolute', right: -n / 3, top: -n / 2.6, width: n, height: n, borderRadius: n / 2, borderWidth: 1, borderColor: `rgba(230,189,118,${n === 220 ? 0.35 : 0.18})` }} />)}
-      <Pin /><T w="semi" color={C.gold} style={{ marginTop: 10 }}>{soon.name ?? t('Your area')}</T><T s="huge" w="bold" color={C.white} accessibilityRole="header">{t('We are coming soon!')}</T><T color={C.onNavy}>{t('Shaan is not in your area yet, but we are on our way. Tell us where you live, and we will come to the most wanted places first.')}</T>
-      {soon.nearest && <Pressable accessibilityRole="button" hitSlop={8} onPress={() => setPlace({ id: soon.nearest!.id, name: soon.nearest!.name })} style={[row, { gap: 8, marginTop: 10 }]}><T w="semi" color={C.goldBright} style={{ flexShrink: 1 }}>{t('We already work in {place}, {n} km from you. See services', { place: soon.nearest.name, n: soon.nearest.km })}</T><ArrowRight size={18} color={C.goldBright} /></Pressable>}</View>
+      <Pin /><T w="semi" color={C.gold} style={{ marginTop: 10 }}>{soon.name ?? t('Your area')}</T><T s="huge" w="bold" color={C.white} accessibilityRole="header">{t('We are coming soon!')}</T><T color={C.onDeep}>{t('Shaan is not in your area yet, but we are on our way. Tell us where you live, and we will come to the most wanted places first.')}</T>
+      {soon.nearest && <Tap accessibilityRole="button" hitSlop={8} onPress={() => setPlace({ id: soon.nearest!.id, name: soon.nearest!.name })} style={[row, { gap: 8, marginTop: 10 }]}><T w="semi" color={C.goldBright} style={{ flexShrink: 1 }}>{t('We already work in {place}, {n} km from you. See services', { place: soon.nearest.name, n: soon.nearest.km })}</T><ArrowRight size={18} color={C.goldBright} /></Tap>}</View>
     <View style={[{ backgroundColor: C.white, borderRadius: R.xl, padding: 20, gap: 14, borderWidth: 1, borderColor: C.line }]}>{sent ? <View accessibilityLiveRegion="polite" style={{ alignItems: 'center', gap: 8, paddingVertical: 8 }}><Dot icon={CircleCheck} size={60} tone="amber" /><T s="title" w="bold" center>{t('Thank you. You are on our list.')}</T><T center color={C.soft}>{t(f.v.phone ? 'We will tell you when we start in {place}.' : 'We count every request for {place}.', { place: sent })}</T></View>
       : <><T s="title" w="bold">{t('Bring Shaan to my area')}</T><Input name="Village, town or city" need maxLength={120} value={f.v.place} onChangeText={f.put('place')} error={f.errors.place} /><Input name="Mobile number (optional)" hint="Only to tell you when we start there." before="+91" keyboardType="phone-pad" maxLength={16} value={f.v.phone} onChangeText={f.put('phone')} error={f.errors.phone} /><Button kind="gold" busy={f.busy} onPress={() => void f.submit()}>{t('Tell me when you come')}</Button></>}</View></View>;
 }

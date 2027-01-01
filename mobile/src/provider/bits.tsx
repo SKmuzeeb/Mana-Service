@@ -2,16 +2,17 @@ import { useEffect, useRef, useState } from 'react';
 import { AppState, View } from 'react-native';
 import { api } from '../lib/api';
 import { clock, dayName, inr, qty } from '../lib/format';
-import { useAction, useGet } from '../lib/hooks';
+import { useAction, useGet, usePrepare } from '../lib/hooks';
 import { spoken, useI18n, useT } from '../lib/i18n';
 import { askNotifications, kept, locate, mayLocate, phone, spotNow, usePhoneState } from '../lib/phone';
 import { useSession } from '../lib/session';
 import type { Job, Offer, Provider } from '../lib/types';
 import { useGo } from '../shared/nav';
-import { BellRing, Check, CircleAlert, Clock, IndianRupee, LocateFixed, MapPin, Smartphone, Store, X, type Icon } from '../ui/icons';
-import { Button, Card, Dot, H, Mark, Notice, Photo, T, type MarkTone } from '../ui/kit';
+import { BellRing, Check, ChevronRight, CircleAlert, Clock, IndianRupee, LocateFixed, MapPin, Smartphone, Store, X, type Icon } from '../ui/icons';
+import { Avatar, Button, Card, Dot, H, Mark, Notice, Photo, T, type MarkTone } from '../ui/kit';
 import { C, R, row } from '../ui/theme';
 import { toast } from '../ui/toast';
+import { Warm, WarmCard } from '../ui/warm';
 
 /** The profile with services, areas and hours. The saved sign-in fills the page until it comes. */
 export function useProvider() { const { user } = useSession(), q = useGet<Provider>('/provider/me', {}, { every: 60_000, on: !!user }); return { me: q.data, ...q }; }
@@ -35,11 +36,12 @@ export function OffNotice({ me }: { me: Provider }) {
   const t = useT(), off = offGroups(me);
   return off.length ? <Notice tone="amber" icon={CircleAlert} title={t('{name} is switched off for now', { name: off.map(([g]) => g).join(', ') })}>{t('You will not get new jobs for it. Jobs you already have stay yours. We tell you when it is on again.')}</Notice> : null;
 }
-export function JobCard({ j }: { j: Job }) {
-  const t = useT(), nav = useGo(), where = [j.address, j.place].filter(Boolean).join(', '), on = j.status === 'in_progress';
-  return <Card label={`${j.serviceName}, ${dayName(j.scheduledDate, t)}, ${clock(j.startTime)}`} onPress={() => nav.navigate('Job', { id: j.id })} style={[row, { gap: 16 }, on && { borderLeftWidth: 4, borderLeftColor: C.bronze }]}>
-    <Photo src={j.service.thumbnailUrl} icon={j.service.icon} style={{ width: 80, height: 88 }} />
-    <View style={{ flex: 1, gap: 4 }}><View style={[row, { justifyContent: 'space-between', flexWrap: 'wrap', gap: 4 }]}><JobStatus value={j.status} delivery={j.delivery} />{j.price != null && <T s="small" w="bold" color={C.navy}>{j.providerEarning != null ? t('You earn {amount}', { amount: inr(j.providerEarning) }) : j.salaried && j.paymentStatus === 'paid' ? t('Paid') : inr(j.total)}</T>}</View><T s="lead" w="semi" numberOfLines={2}>{[j.serviceName, qty(j.quantity, j.unit, t)].filter(Boolean).join(' • ')}</T>{!!j.stallName && <View style={[row, { gap: 5 }]}><Store size={16} color={C.soft} /><T s="small" w="semi" color={C.soft} numberOfLines={1} style={{ flex: 1 }}>{j.stallName}</T></View>}<View style={[row, { gap: 5 }]}><Clock size={16} color={C.bronze} /><T s="small" w="semi" color={C.bronze}>{`${j.instant ? `${t('Ordered at')} ` : ''}${dayName(j.scheduledDate, t)}, ${clock(j.startTime)}`}</T></View><T s="small" color={C.soft} numberOfLines={2}>{[j.customerName, where].filter(Boolean).join(' • ')}</T></View>
+export function JobCard({ j, big }: { j: Job; /** The next one, and the ones they are working on, are large. */ big?: boolean }) {
+  const t = useT(), nav = useGo(), ready = usePrepare(), where = [j.address, j.place].filter(Boolean).join(', '), money = j.price == null ? undefined : j.providerEarning != null ? t('You earn {amount}', { amount: inr(j.providerEarning) }) : j.salaried && j.paymentStatus === 'paid' ? t('Paid') : inr(j.total), name = [j.serviceName, qty(j.quantity, j.unit, t)].filter(Boolean).join(' • '), time = `${j.instant ? `${t('Ordered at')} ` : ''}${dayName(j.scheduledDate, t)}, ${clock(j.startTime)}`, open = { label: `${j.serviceName}, ${dayName(j.scheduledDate, t)}, ${clock(j.startTime)}`, onPressIn: () => ready(`/provider/bookings/${j.id}`), onPress: () => nav.navigate('Job', { id: j.id }) };
+  const shop = !!j.stallName && <View style={[row, { gap: 6 }]}><Store size={17} color={C.sage} /><T s="small" w="semi" numberOfLines={1} style={{ flex: 1 }}>{j.stallName}</T></View>;
+  if (big) return <WarmCard {...open} top={<Warm high={172} src={j.service.thumbnailUrl} icon={j.service.icon} tags={<JobStatus value={j.status} delivery={j.delivery} />} price={money} over={time} title={name} />}>{shop}<View style={[row, { gap: 12 }]}><Avatar name={j.customerName} size={40} /><View style={{ flex: 1 }}><T w="bold">{j.customerName}</T><T s="small" color={C.soft} numberOfLines={2}>{where}</T></View><ChevronRight size={22} color={C.sage} /></View></WarmCard>;
+  return <Card {...open} style={[row, { gap: 14, padding: 12 }]}><Photo src={j.service.thumbnailUrl} icon={j.service.icon} style={{ width: 92, height: 100 }} />
+    <View style={{ flex: 1, gap: 4 }}><View style={[row, { justifyContent: 'space-between', flexWrap: 'wrap', gap: 4 }]}><JobStatus value={j.status} delivery={j.delivery} />{!!money && <T s="small" w="bold" color={C.sage}>{money}</T>}</View><T s="lead" w="bold" numberOfLines={2}>{name}</T>{shop}<View style={[row, { gap: 5 }]}><Clock size={16} color={C.bronze} /><T s="small" w="semi" color={C.bronze}>{time}</T></View><T s="small" color={C.soft} numberOfLines={2}>{[j.customerName, where].filter(Boolean).join(' • ')}</T></View>
   </Card>;
 }
 
@@ -60,7 +62,7 @@ export function OfferCard({ o }: { o: Offer }) {
   const t = useT(), nav = useGo(), over = () => phone.stopRinging(o.id);
   const say = useAction(async (yes: boolean) => api.post<{ bookingId: string | null }>(`/provider/offers/${o.id}/${yes ? 'accept' : 'decline'}`, yes ? await spotNow() : {}), { done: (r, yes) => { over(); if (yes && r.bookingId) { toast('The job is yours. The customer has been told.'); nav.navigate('Job', { id: r.bookingId }); } }, failed: (e) => { if (e.status >= 400 && e.status < 500) over(); } });
   const Row = ({ icon: I, children }: { icon: Icon; children: string }) => <View style={[row, { gap: 10 }]}><I size={18} color={C.gold} /><T color={C.white} style={{ flex: 1 }}>{children}</T></View>;
-  return <View accessibilityLiveRegion="assertive" style={{ backgroundColor: C.slate, borderRadius: R.l, padding: 16, gap: 10 }}><View style={[row, { gap: 10 }]}><BellRing size={20} color={C.gold} /><T s="small" w="semi" color={C.gold}>{spoken(t, 'provider', o.delivery)('New job near you')}</T></View><T s="title" w="bold" color={C.white}>{[o.serviceName, qty(o.quantity, o.unit, t)].filter(Boolean).join(' • ')}</T>{!!o.items && o.items.length > 1 && <T s="small" color={C.onNavy}>{o.items.map((x) => `${x.name} ${qty(x.quantity, x.unit, t)}`).join(', ')}</T>}<Row icon={Clock}>{o.instant ? t('Bring it now') : `${dayName(o.scheduledDate, t)}, ${clock(o.startTime)}`}</Row>{!!o.stallName && <Row icon={Store}>{t('Collect from {name}', { name: o.stallName })}</Row>}{(!!o.place || o.distanceKm != null) && <Row icon={MapPin}>{[o.place, o.distanceKm != null && t('{n} km from you', { n: o.distanceKm })].filter(Boolean).join(' · ')}</Row>}{!o.delivery && <Row icon={IndianRupee}>{o.providerEarning == null ? t('Price is set after seeing the work') : t('You earn {amount}', { amount: inr(o.providerEarning) })}</Row>}{o.clash && <Row icon={CircleAlert}>{t('You already have another job at this time.')}</Row>}
+  return <View accessibilityLiveRegion="assertive" style={{ backgroundColor: C.slate, borderRadius: R.l, padding: 16, gap: 10 }}><View style={[row, { gap: 10 }]}><BellRing size={20} color={C.gold} /><T s="small" w="semi" color={C.gold}>{spoken(t, 'provider', o.delivery)('New job near you')}</T></View><T s="title" w="bold" color={C.white}>{[o.serviceName, qty(o.quantity, o.unit, t)].filter(Boolean).join(' • ')}</T>{!!o.items && o.items.length > 1 && <T s="small" color={C.onDeep}>{o.items.map((x) => `${x.name} ${qty(x.quantity, x.unit, t)}`).join(', ')}</T>}<Row icon={Clock}>{o.instant ? t('Bring it now') : `${dayName(o.scheduledDate, t)}, ${clock(o.startTime)}`}</Row>{!!o.stallName && <Row icon={Store}>{t('Collect from {name}', { name: o.stallName })}</Row>}{(!!o.place || o.distanceKm != null) && <Row icon={MapPin}>{[o.place, o.distanceKm != null && t('{n} km from you', { n: o.distanceKm })].filter(Boolean).join(' · ')}</Row>}{!o.delivery && <Row icon={IndianRupee}>{o.providerEarning == null ? t('Price is set after seeing the work') : t('You earn {amount}', { amount: inr(o.providerEarning) })}</Row>}{o.clash && <Row icon={CircleAlert}>{t('You already have another job at this time.')}</Row>}
     <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}><Button icon={X} disabled={say.isPending} busy={say.isPending && !say.variables} style={{ flex: 1, backgroundColor: 'rgba(255,255,255,0.14)' }} onPress={() => say.mutate(false)}>{t('Decline')}</Button><Button kind="gold" icon={Check} disabled={say.isPending} busy={say.isPending && say.variables} style={{ flex: 1.3 }} onPress={() => say.mutate(true)}>{t('Accept')}</Button></View></View>;
 }
 

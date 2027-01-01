@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Image, Pressable, Switch, View } from 'react-native';
+import { Image, Switch, View } from 'react-native';
 import { api, ApiError, pic, upload } from '../lib/api';
 import { ago, inr, qty } from '../lib/format';
 import { useAction, useGet } from '../lib/hooks';
@@ -12,6 +12,7 @@ import { Food, Camera, BellRing, Check, CircleAlert, Clock, Plus, Smartphone, St
 import { Button, Card, Confirm, Dot, H, Mark, Notice, Photo, T, type MarkTone } from '../ui/kit';
 import { C, R, row } from '../ui/theme';
 import { toast } from '../ui/toast';
+import { Tap } from '../ui/motion';
 
 /** The owner with their stall, or without one until they add it. */
 export function useOwn() { const { user } = useSession(), q = useGet<Own>('/owner/me', {}, { every: 30_000, on: !!user }); return { me: q.data, stall: q.data?.stall, ...q }; }
@@ -25,12 +26,12 @@ export function orderStep(o: StallOrder): [MarkTone, string] {
   return o.readyAt ? ['green', 'Ready'] : ['blue', 'Prepare it'];
 }
 /** What to pack: the photo, how many and the name. */
-export const Things = ({ o, light }: { o: StallOrder; light?: boolean }) => { const t = useT(); return <View style={{ gap: 10 }}>{o.items.map((x) => <View key={x.serviceId} style={[row, { gap: 12 }]}><Photo src={x.thumbnailUrl} icon={x.icon} style={{ width: 56, height: 56, borderRadius: R.m }} /><View style={{ flex: 1, gap: 1 }}><T w="semi" color={light ? C.white : C.ink}>{x.name}</T>{x.details.map((d) => <T key={d.label} s="small" color={light ? C.onNavy : C.soft}>{`${d.label}: ${d.value}`}</T>)}</View><T s="lead" w="bold" color={light ? C.gold : C.bronze}>{x.unit === 'piece' || x.unit === 'plate' ? `${x.quantity} ×` : qty(x.quantity, x.unit, t)}</T></View>)}</View>; };
+export const Things = ({ o, light }: { o: StallOrder; light?: boolean }) => { const t = useT(); return <View style={{ gap: 10 }}>{o.items.map((x) => <View key={x.serviceId} style={[row, { gap: 12 }]}><Photo src={x.thumbnailUrl} icon={x.icon} style={{ width: 56, height: 56, borderRadius: R.m }} /><View style={{ flex: 1, gap: 1 }}><T w="semi" color={light ? C.white : C.ink}>{x.name}</T>{x.details.map((d) => <T key={d.label} s="small" color={light ? C.onDeep : C.soft}>{`${d.label}: ${d.value}`}</T>)}</View><T s="lead" w="bold" color={light ? C.gold : C.bronze}>{x.unit === 'piece' || x.unit === 'plate' ? `${x.quantity} ×` : qty(x.quantity, x.unit, t)}</T></View>)}</View>; };
 
 export function OrderCard({ o }: { o: StallOrder }) {
   const t = useT(), nav = useGo(), [tone, text] = orderStep(o), open = !['completed', 'cancelled', 'rejected'].includes(o.status);
   return <Card label={o.code} onPress={() => nav.navigate('Order', { id: o.id })} style={{ gap: 12 }}>
-    <View style={[row, { justifyContent: 'space-between', gap: 8 }]}><Mark tone={tone}>{t(text)}</Mark><T s="lead" w="bold" color={C.navy}>{inr(o.price)}</T></View>
+    <View style={[row, { justifyContent: 'space-between', gap: 8 }]}><Mark tone={tone}>{t(text)}</Mark><T s="lead" w="bold" color={C.sage}>{inr(o.price)}</T></View>
     <Things o={o} />
     {open && o.stallAnswer !== 'waiting' && <Rider o={o} />}
     <T s="small" color={C.soft}>{[o.code, o.customerName, ago(o.completedAt ?? o.createdAt, t)].filter(Boolean).join(' • ')}</T>
@@ -63,13 +64,13 @@ export function Answer({ o }: { o: StallOrder }) {
 }
 export function NewOrder({ o }: { o: StallOrder }) {
   const t = useT();
-  return <View accessibilityLiveRegion="assertive" style={{ backgroundColor: C.slate, borderRadius: R.l, padding: 16, gap: 14 }}><View style={[row, { gap: 10 }]}><BellRing size={20} color={C.gold} /><T w="semi" color={C.gold} style={{ flex: 1 }}>{t('New order')}</T><T s="title" w="bold" color={C.white}>{inr(o.price)}</T></View><Things o={o} light />{!!o.customerNotes && <T color={C.white}>{`“${o.customerNotes}”`}</T>}<T s="small" color={C.onNavy}>{[o.code, o.customerName, ago(o.createdAt, t)].filter(Boolean).join(' • ')}</T><Answer o={o} /></View>;
+  return <View accessibilityLiveRegion="assertive" style={{ backgroundColor: C.slate, borderRadius: R.l, padding: 16, gap: 14 }}><View style={[row, { gap: 10 }]}><BellRing size={20} color={C.gold} /><T w="semi" color={C.gold} style={{ flex: 1 }}>{t('New order')}</T><T s="title" w="bold" color={C.white}>{inr(o.price)}</T></View><Things o={o} light />{!!o.customerNotes && <T color={C.white}>{`“${o.customerNotes}”`}</T>}<T s="small" color={C.onDeep}>{[o.code, o.customerName, ago(o.createdAt, t)].filter(Boolean).join(' • ')}</T><Answer o={o} /></View>;
 }
 
 /** Open or closed, with one touch. */
 export function OpenSwitch({ x }: { x: OwnStall }) {
   const t = useT(), save = useAction((isOpen: boolean) => api.patch('/owner/stall/open', { isOpen }), { success: (_r, on) => (on ? 'You are open. Customers can order now.' : 'You are closed. No orders come.') }), on = save.isPending ? !!save.variables : x.isOpen;
-  return <View style={[row, { gap: 14, backgroundColor: on ? C.gold : C.glass, borderWidth: 1, borderColor: on ? C.gold : C.glassLine, borderRadius: R.l, paddingHorizontal: 16, paddingVertical: 12 }]}><View style={{ flex: 1 }}><T s="lead" w="semi" color={on ? C.goldInk : C.white}>{t(on ? 'You are open' : 'You are closed')}</T><T s="small" color={on ? C.goldInk : C.onNavy}>{t(on ? 'This phone rings when an order comes.' : 'Turn this on to get orders again.')}</T></View><Switch accessibilityLabel={t('Taking orders')} value={on} disabled={save.isPending} onValueChange={(v) => save.mutate(v)} trackColor={{ true: C.navy, false: '#5B6780' }} thumbColor={C.white} style={{ transform: [{ scale: 1.15 }] }} /></View>;
+  return <View style={[row, { gap: 14, backgroundColor: on ? C.gold : C.glass, borderWidth: 1, borderColor: on ? C.gold : C.glassLine, borderRadius: R.l, paddingHorizontal: 16, paddingVertical: 12 }]}><View style={{ flex: 1 }}><T s="lead" w="semi" color={on ? C.goldInk : C.white}>{t(on ? 'You are open' : 'You are closed')}</T><T s="small" color={on ? C.goldInk : C.onDeep}>{t(on ? 'This phone rings when an order comes.' : 'Turn this on to get orders again.')}</T></View><Switch accessibilityLabel={t('Taking orders')} value={on} disabled={save.isPending} onValueChange={(v) => save.mutate(v)} trackColor={{ true: C.sage, false: '#7C8C84' }} thumbColor={C.white} style={{ transform: [{ scale: 1.15 }] }} /></View>;
 }
 /** What still keeps customers away. */
 export function StallNotice({ x }: { x: OwnStall }) {
@@ -100,7 +101,7 @@ export function PhotoPick({ value, onChange, high = 170 }: { value: string | nul
     setBusy(true);
     try { onChange((await upload(file)).url); } catch (e) { toast((e as ApiError).message, 'bad'); } finally { setBusy(false); }
   };
-  return <View style={{ gap: 8 }}><Pressable accessibilityRole="button" accessibilityLabel={t(value ? 'Change photo' : 'Add photo')} disabled={busy} onPress={() => void pick()} style={{ height: high, borderRadius: R.m, overflow: 'hidden', backgroundColor: C.sandLight, borderWidth: value ? 0 : 1.5, borderStyle: 'dashed', borderColor: '#D9C3A8', alignItems: 'center', justifyContent: 'center', gap: 8, opacity: busy ? 0.6 : 1 }}>{value ? <Image source={{ uri: pic(value)! }} resizeMode="cover" style={{ width: '100%', height: '100%' }} /> : <><Dot icon={Camera} size={56} tone="amber" /><T w="semi" color={C.goldInk}>{t(busy ? 'Sending the photo…' : 'Add photo')}</T></>}</Pressable>
+  return <View style={{ gap: 8 }}><Tap accessibilityRole="button" accessibilityLabel={t(value ? 'Change photo' : 'Add photo')} disabled={busy} onPress={() => void pick()} style={{ height: high, borderRadius: R.m, overflow: 'hidden', backgroundColor: C.sandLight, borderWidth: value ? 0 : 1.5, borderStyle: 'dashed', borderColor: '#D9C3A8', alignItems: 'center', justifyContent: 'center', gap: 8, opacity: busy ? 0.6 : 1 }}>{value ? <Image source={{ uri: pic(value)! }} resizeMode="cover" style={{ width: '100%', height: '100%' }} /> : <><Dot icon={Camera} size={56} tone="amber" /><T w="semi" color={C.goldInk}>{t(busy ? 'Sending the photo…' : 'Add photo')}</T></>}</Tap>
     {!!value && <View style={{ flexDirection: 'row', gap: 8 }}><Button small kind="soft" busy={busy} style={{ flex: 1 }} onPress={() => void pick()}>{t('Change photo')}</Button><Button small kind="plain" disabled={busy} onPress={() => onChange(null)}>{t('Remove')}</Button></View>}</View>;
 }
 export const ItemPhoto = ({ src, size = 64 }: { src: string | null; size?: number }) => src ? <Photo src={src} style={{ width: size, height: size }} /> : <View style={{ width: size, height: size, borderRadius: R.m, backgroundColor: C.sand, alignItems: 'center', justifyContent: 'center' }}><Utensils size={size * 0.42} color={C.goldInk} /></View>;

@@ -1,3 +1,4 @@
+import type { WorkPhoto } from '@/components/work-photos';
 import type { Item } from '@/components/items';
 import type { Pricing, Slot } from '@/lib/types';
 
@@ -31,6 +32,7 @@ export interface Booking {
 }
 export interface Ticket { id: string; kind: string; subject: string; description: string; status: string; resolution: string | null; createdAt: string; bookingId: string | null; bookingCode: string | null; serviceName: string | null }
 export interface BookingDetail extends Booking {
+  photos?: WorkPhoto[]; /** Until then the work can be done again for free. */ redoUntil?: string | null; redoAsked?: boolean;
   items?: Item[]; quantity?: number | null; unit?: string | null; details?: { label: string; value: string }[]; contactName: string | null; contactPhone: string | null;
   /** Rupees that can be paid online now. 0 when nothing is due or online payment is off. */ payNow: number; /** Rupees paid so far. */ paid: number; /** The shop answers first. Then a delivery person is called. */ stallAnswer?: 'waiting' | 'accepted' | 'declined' | null; /** Phones of nearby providers are ringing. */ calling: boolean;
   provider: { name: string; photoUrl: string | null; ratingAvg: number; ratingCount: number; phone: string | null } | null; /** Given to the professional at the door, so that the work can start. */ startCode: string | null; /** Comes once the work has started and everything is paid. */ finishCode: string | null; /** Once the job is finished and paid. */ bill: { number: string; token: string } | null; /** False when the office sent the professional. */ needsCodes: boolean; onWayAt: string | null; reviewed: boolean; canCancel: boolean; cancelFee: number; canReschedule: boolean;

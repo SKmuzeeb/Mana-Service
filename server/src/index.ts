@@ -32,6 +32,8 @@ for (let i = 0; ; i++) {
 const applied = await migrate();
 if (applied.length) logger.info({ applied }, 'Migrations applied');
 await pool.query(`DELETE FROM sessions WHERE expires_at < now() - interval '7 days'`);
+// Photos of the work are of people's homes, so they are kept for 90 days only.
+await pool.query(`WITH old AS (DELETE FROM booking_photos WHERE created_at < now() - interval '90 days' RETURNING url) DELETE FROM files f USING old WHERE f.name = substr(old.url, 10)`);
 await pool.query(`DELETE FROM problems WHERE last_at < now() - interval '90 days'`);
 await loadTeam();
 await issueMissing();

@@ -3,7 +3,7 @@ import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import type { AuthUser } from '../auth.ts';
 import { config } from '../config.ts';
-import { insert, one, rows, tx, update, Where } from '../db.ts';
+import { insert, one, rows, tx, update, Where, type Row } from '../db.ts';
 import { conflict, forbidden, invalid, notFound } from '../errors.ts';
 import { chooseKind, oneKind } from '../lib/kinds.ts';
 import { csvList, isoDate, limit, listQuery, optEmail, optText, Page, phone, route, text, time, uuid } from '../http.ts';
@@ -20,6 +20,8 @@ import { jobName, placeOf, requestLanguage, tr } from '../lib/i18n.ts';
 import { bankBody, CAN_WORK, identityBody, providerDetail, saveBank, saveIdentity, setAreas, setAvailability } from './providers.ts';
 import { payOnline } from './payments.ts';
 import { ISSUE_KINDS, JOB_ISSUE_KINDS } from './customers.ts';
+import { getSettings } from '../lib/settings.ts';
+import { savePhoto } from '../lib/upload.ts';
 import { mailUrgent } from '../lib/urgent.ts';
 import { slots } from './services.ts';
 
@@ -31,7 +33,7 @@ const card = (lang: string, type: 'customer' | 'provider') => `b.id, b.code, b.s
 /** Customers see which stall it comes from. Whoever brings it also learns where to collect it. */
 const stallIn = (type: string) => `(SELECT jsonb_build_object('id', x.id, 'name', x.name, 'photo_url', x.photo_url${type === 'provider' ? `, 'phone', x.phone, 'address', x.address, 'place', ${placeOf('x.location_id')}` : ''}) FROM stalls x WHERE x.id = b.stall_id${type === 'provider' ? " AND b.status IN ('provider_assigned','in_progress')" : ''})`;
 const timeline = `(SELECT coalesce(jsonb_agg(jsonb_build_object('event', h.event, 'from', h.from_status, 'to', h.to_status, 'at', h.created_at) ORDER BY h.id), '[]') FROM booking_status_history h WHERE h.booking_id = b.id AND h.event NOT IN ('on_the_way', 'stall_accepted')) history,
-  (SELECT coalesce(jsonb_agg(jsonb_build_object('id', m.id, 'sender_type', m.sender_type, 'sender_name', m.sender_name, 'body', m.body, 'created_at', m.created_at) ORDER BY m.created_at), '[]') FROM booking_messages m WHERE m.booking_id = b.id AND NOT m.is_internal) messages`;
+  (SELECT coalesce(jsonb_agg(jsonb_build_object('id', m.id, 'sender_type', m.sender_type, 'sender_name', m.sender_name, 'body', m.body, 'created_at', m.created_at) ORDER BY m.created_at), '[]') FROM booking_messages m WHERE m.booking_id = b.id AND NOT m.is_internal) messages, (SELECT coalesce(jsonb_agg(jsonb_build_object('id', f.id, 'stage', f.stage, 'url', f.url) ORDER BY f.created_at), '[]') FROM booking_photos f WHERE f.booking_id = b.id) photos`;
 
 const closing = rateLimit({ windowMs: 15 * 60_000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false, skip: () => config.isTest, message: { error: { code: 'rate_limited', message: 'Too many attempts. Please try again in a few minutes.' } } });
 
@@ -49,14 +51,14 @@ for (const type of ['customer', 'provider'] as const) {
     return new Page(data, q, total!.n);
   });
   // The other party's phone number appears only while the job is open.
-  const other = type === 'customer' ? `(SELECT jsonb_build_object('name', p.full_name, 'photo_url', p.photo_url, 'rating_avg', p.rating_avg, 'rating_count', p.rating_count, 'phone', CASE WHEN b.status IN ('provider_assigned','in_progress') THEN p.phone END) FROM providers p WHERE p.id = b.provider_id) provider, EXISTS (SELECT 1 FROM reviews r WHERE r.booking_id = b.id) reviewed, (EXISTS (SELECT 1 FROM job_offers o WHERE o.booking_id = b.id AND o.status = 'ringing') OR b.provider_id IS NULL AND b.rings AND b.office_told_at IS NULL AND b.status IN ('requested','pending_confirmation','confirmed') AND ${LOOKS_UNTIL} > localtimestamp) calling, b.reschedule_count, b.stall_answer, b.start_code, b.needs_codes, b.contact_name, b.contact_phone, b.on_way_at, b.finish_code, (SELECT jsonb_build_object('number', l.number, 'token', l.token) FROM bills l WHERE l.booking_id = b.id) bill,
+  const other = type === 'customer' ? `(SELECT jsonb_build_object('name', p.full_name, 'photo_url', p.photo_url, 'rating_avg', p.rating_avg, 'rating_count', p.rating_count, 'phone', CASE WHEN b.status IN ('provider_assigned','in_progress') THEN p.phone END) FROM providers p WHERE p.id = b.provider_id) provider, EXISTS (SELECT 1 FROM reviews r WHERE r.booking_id = b.id) reviewed, (EXISTS (SELECT 1 FROM job_offers o WHERE o.booking_id = b.id AND o.status = 'ringing') OR b.provider_id IS NULL AND b.rings AND b.office_told_at IS NULL AND b.status IN ('requested','pending_confirmation','confirmed') AND ${LOOKS_UNTIL} > localtimestamp) calling, b.reschedule_count, b.stall_answer, b.start_code, b.needs_codes, b.contact_name, b.contact_phone, b.on_way_at, b.finish_code, b.completed_at finished_at, EXISTS (SELECT 1 FROM customer_issues i WHERE i.booking_id = b.id AND i.redo) redo_asked, (SELECT jsonb_build_object('number', l.number, 'token', l.token) FROM bills l WHERE l.booking_id = b.id) bill,
     (SELECT jsonb_build_object('rating', r.rating, 'comment', r.comment, 'admin_response', r.admin_response) FROM reviews r WHERE r.booking_id = b.id) review, (SELECT coalesce(jsonb_agg(jsonb_build_object('id', i.id, 'kind', i.kind, 'subject', i.subject, 'status', i.status, 'resolution', i.resolution) ORDER BY i.created_at), '[]') FROM customer_issues i WHERE i.booking_id = b.id AND i.raised_by = 'customer') issues`
     : `(SELECT jsonb_build_object('name', coalesce(b.contact_name, c.full_name), 'phone', CASE WHEN b.status IN ('provider_assigned','in_progress') THEN coalesce(b.contact_phone, c.phone) END, 'booked_by', CASE WHEN b.contact_name IS NOT NULL THEN c.full_name END) FROM customers c WHERE c.id = b.customer_id) customer, CASE WHEN b.status IN ('provider_assigned','in_progress') THEN b.latitude END latitude, CASE WHEN b.status IN ('provider_assigned','in_progress') THEN b.longitude END longitude, b.on_way_at, b.ready_at, ${canLeave} can_leave, b.needs_codes finish_needs_code, CASE WHEN b.needs_codes THEN b.finish_code IS NOT NULL ELSE b.status = 'in_progress' AND b.total IS NOT NULL AND b.total <= (SELECT coalesce(sum(CASE kind WHEN 'payment' THEN amount ELSE -amount END), 0) FROM payments WHERE booking_id = b.id) END finish_ready, b.start_code IS NOT NULL start_needs_code, (SELECT jsonb_build_object('rating', r.rating, 'comment', r.comment) FROM reviews r WHERE r.booking_id = b.id AND r.status <> 'hidden') review, (SELECT coalesce(jsonb_agg(jsonb_build_object('id', i.id, 'kind', i.kind, 'subject', i.subject, 'status', i.status, 'resolution', i.resolution) ORDER BY i.created_at), '[]') FROM customer_issues i WHERE i.booking_id = b.id AND i.raised_by = 'provider' AND i.provider_id = b.provider_id) issues`;
   route('get', `/${type}/bookings/:id`, { tag, summary: 'One of their own bookings', auth: type }, async ({ user, params, req }) => {
     const b = await one(`SELECT ${card('$3', type)}, ${type === 'customer' ? detailsIn('b.details', '$3') : `CASE WHEN b.status IN ('provider_assigned','in_progress') THEN ${detailsIn('b.details', '$3')} ELSE '[]' END`} details, ${itemsIn('$3', type === 'customer' ? 'true' : `b.status IN ('provider_assigned','in_progress')`)} items, ${other}, ${stallIn(type)} stall, ${timeline} FROM bookings b WHERE b.id = $1 AND b.${own} = $2`, [params.id, user!.profileId, await requestLanguage(req)]);
     if (!b) throw notFound('Booking');
     b.paid = await tx((db) => paidSoFar(db, b.id));
-    return type === 'customer' ? { ...b, pay_now: (await payOnline()) ? await tx((db) => amountDue(db, b)) : 0, ...customerOptions(b, together(await servicesOf(b.id))) } : b;
+    return type === 'customer' ? { ...b, pay_now: (await payOnline()) ? await tx((db) => amountDue(db, b)) : 0, ...customerOptions(b, together(await servicesOf(b.id))), redo_until: await redoUntil(b) } : b;
   });
   route('post', `/${type}/bookings/:id/messages`, { tag, summary: 'Send a message on a booking', auth: type, body: z.object({ body: text(2000, 'Message') }) }, async ({ user, params, body: b }) => {
     const x = await one(`SELECT code, status, customer_id, provider_id FROM bookings WHERE id = $1 AND ${own} = $2`, [params.id, user!.profileId]);
@@ -139,6 +141,22 @@ route('post', '/customer/issues', { tag: c, summary: 'Report a problem', auth: '
   return { id: i.id, status: i.status };
 });
 
+/** Until when the work can be done again for free. Nothing for deliveries, for unfinished or unpriced work, or when the office switched it off. */
+async function redoUntil(b: Row) {
+  const { redoDays } = await getSettings();
+  if (!redoDays || b.status !== 'completed' || b.delivery || !b.price || !b.finished_at || b.redo_asked) return null;
+  const end = new Date(new Date(b.finished_at).getTime() + redoDays * 86_400_000);
+  return end > new Date() ? end.toISOString() : null;
+}
+route('post', '/customer/bookings/:id/redo', { tag: c, summary: 'Ask for the work to be done again for free, once, within the days that the office promises', auth: 'customer', body: z.object({ reason: text(1000, 'What was not good') }) }, async ({ user, params, body: b }) => {
+  const x = await one(`SELECT b.id, b.code, b.status, b.price, b.provider_id, b.completed_at finished_at, ${DELIVERY} delivery, EXISTS (SELECT 1 FROM customer_issues i WHERE i.booking_id = b.id AND i.redo) redo_asked FROM bookings b WHERE b.id = $1 AND b.customer_id = $2`, [params.id, user.profileId]);
+  if (!x) throw notFound('Booking');
+  if (x.redo_asked) throw conflict('You have already asked for this. Our office will call you.');
+  if (!(await redoUntil(x))) throw conflict('The time for a free redo is over. You can still report a problem.');
+  const i = await insert('customer_issues', { customerId: user.profileId, bookingId: x.id, providerId: x.provider_id, kind: 'quality', subject: 'Free redo asked', description: b.reason, redo: true });
+  await notifyTeam('tickets.manage', { type: 'issue', title: `Free redo asked for ${x.code}`, body: b.reason.slice(0, 140), link: `/tickets?ticket=${i.id}` });
+  return { id: i.id, status: i.status };
+});
 route('get', '/customer/issues', { tag: c, summary: 'Own tickets and our answers', auth: 'customer' }, async ({ user, req }) => rows(`SELECT i.id, i.kind, i.subject, i.description, i.status, i.resolution, i.resolved_at, i.created_at, i.booking_id, b.code booking_code, ${jobName('$2')} service_name FROM customer_issues i LEFT JOIN bookings b ON b.id = i.booking_id WHERE i.customer_id = $1 AND i.raised_by = 'customer' ORDER BY i.status = 'resolved', i.created_at DESC LIMIT 100`, [user.profileId, await requestLanguage(req)]));
 
 /* ---------- provider app ---------- */
@@ -226,6 +244,21 @@ route('delete', '/provider/services/:serviceId', { tag: p, summary: 'Stop offeri
 route('post', '/provider/bookings/:id/start', { tag: p, summary: 'Start work with the code that the customer got when the job was accepted', auth: 'provider', body: z.object({ code: z.string().trim().max(10).default('') }) }, async ({ user, params, body: b }) => { await job(user, params.id!); await checkStartCode(params.id!, b.code); await tx((db) => setBookingStatus(db, params.id!, 'in_progress', actor(user))); ringSoon(); });
 route('post', '/provider/bookings/:id/on-way', { tag: p, summary: 'Tell the customer that they have left for the job', auth: 'provider' }, async ({ user, params }) => { await job(user, params.id!); await onTheWay(params.id!, user.profileId!, actor(user)); });
 route('post', '/provider/bookings/:id/complete', { tag: p, summary: 'Finish work with the code that the customer got after paying', auth: 'provider', body: z.object({ code: z.string().trim().max(10).default('') }) }, async ({ user, params, body: b }) => { await job(user, params.id!); await checkFinishCode(params.id!, b.code); await tx((db) => setBookingStatus(db, params.id!, 'completed', actor(user))); ringSoon(); });
+const PHOTOS_EACH = 3;
+route('post', '/provider/bookings/:id/photos', { tag: p, summary: 'Add a photo of the work, before or after (multipart field `file`, best no larger than 1080 pixels). Up to 3 of each.', auth: 'provider', query: z.object({ stage: z.enum(['before', 'after']) }) }, async ({ user, params, query: { stage }, req, res }) => {
+  await job(user, params.id!);
+  const x = (await one('SELECT status, (SELECT count(*)::int FROM booking_photos f WHERE f.booking_id = b.id AND f.stage = $2) n FROM bookings b WHERE b.id = $1', [params.id, stage]))!;
+  if (!(stage === 'before' ? ['provider_assigned', 'in_progress'] : ['in_progress']).includes(x.status)) throw conflict('Photos can be added only while the job is open.');
+  if (x.n >= PHOTOS_EACH) throw conflict('You can add up to 3 photos. Remove one first.');
+  const { url } = await savePhoto(req, res), f = await insert('booking_photos', { bookingId: params.id, stage, url });
+  return { id: f.id, stage, url };
+});
+route('delete', '/provider/bookings/:id/photos/:photo', { tag: p, summary: 'Remove a photo of the work while the job is open', auth: 'provider' }, async ({ user, params }) => {
+  await job(user, params.id!);
+  const [f] = await rows(`DELETE FROM booking_photos f USING bookings b WHERE f.id = $1 AND f.booking_id = $2 AND b.id = f.booking_id AND b.status IN ('provider_assigned','in_progress') RETURNING f.url`, [params.photo, params.id]);
+  if (!f) throw notFound('Photo');
+  await rows('DELETE FROM files WHERE name = $1', [f.url.slice('/uploads/'.length)]);
+});
 route('post', '/provider/bookings/:id/decline', { tag: p, summary: 'Hand a job back before starting it', auth: 'provider', body: z.object({ reason: text(500, 'Reason') }) }, async ({ user, params, body: b }) => {
   await job(user, params.id!);
   await tx(async (db) => {

@@ -1,7 +1,6 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import type { Request, Response } from 'express';
 import { rateLimit } from 'express-rate-limit';
-import multer from 'multer';
 import { z } from 'zod';
 import { endSession, loadUser, refreshSession, startSession, type AuthUser, type Site } from '../auth.ts';
 import { config } from '../config.ts';
@@ -13,9 +12,8 @@ import { hashPassword, verifyPassword } from '../lib/crypto.ts';
 import { accountOf, checkCode, consumeCode, emailTaken, phoneTaken, sendCode } from '../lib/codes.ts';
 import { challenge, credential, makePass, proof, verifyGoogle, whoIs, type GoogleUser } from '../lib/google.ts';
 import { acceptInvite, inviteKnown, openInvite, renewInvite } from '../lib/invites.ts';
-import { cleanPhoto } from '../lib/photo.ts';
 import { getSettings } from '../lib/settings.ts';
-import { saveFile } from '../lib/storage.ts';
+import { savePhoto } from '../lib/upload.ts';
 
 const strict = rateLimit({ windowMs: 15 * 60_000, limit: 30, standardHeaders: 'draft-8', legacyHeaders: false, skipSuccessfulRequests: true, skip: () => config.isTest,
   message: { error: { code: 'rate_limited', message: 'Too many attempts. Please try again in a few minutes.' } } });
@@ -259,18 +257,7 @@ route('delete', '/admin/me/sessions/:id', { tag: 'Account', summary: 'Sign out a
 });
 
 /* ---------- uploads ---------- */
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 4 * 1024 * 1024, files: 1 } }).single('file');
 for (const type of ['admin', 'owner'] as const) route('post', `/${type}/uploads`, { tag: 'Uploads', summary: 'Upload an image (multipart field `file`: JPEG, PNG or WebP up to 4 MB, best no larger than 1280 pixels)', auth: type }, async ({ req, res, user }) => {
-  // Parsed only after authentication, so anonymous callers cannot make the server buffer files.
-  await new Promise<void>((ok, fail) => upload(req, res, (e: unknown) => (e ? fail(e) : ok())));
   if (type === 'admin' && ![...user.permissions].some((p) => p.endsWith('.manage'))) throw forbidden();
-  if (!req.file) throw badRequest('Choose an image to upload');
-  let photo: ReturnType<typeof cleanPhoto>;
-  try { photo = cleanPhoto(req.file.buffer); } catch {
-    throw badRequest('That file is not a JPEG, PNG or WebP image');
-  }
-  // A picture without a background is shown without a frame. Its name says so.
-  const id = randomUUID(), name = `${photo.clear ? `cccccccc${id.slice(8)}` : id}.${photo.ext}`;
-  await saveFile(name, photo.type, photo.data);
-  return { url: `/uploads/${name}` };
+  return savePhoto(req, res);
 });

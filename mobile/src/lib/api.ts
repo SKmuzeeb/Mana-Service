@@ -74,7 +74,8 @@ export const api = {
   patch: async <T = any>(p: string, b?: unknown) => (await send('PATCH', p, b ?? {})).data as T,
 };
 /** Sends a photo of the phone and gives its address on our server. */
-export const upload = (uri: string) => { const f = new FormData(); f.append('file', { uri, name: 'photo.jpg', type: 'image/jpeg' } as unknown as Blob); return api.post<{ url: string }>(`/${audience}/uploads`, f); };
+export const sendFile = (path: string, uri: string) => { const f = new FormData(); f.append('file', { uri, name: 'photo.jpg', type: 'image/jpeg' } as unknown as Blob); return api.post<{ url: string }>(path, f); };
+export const upload = (uri: string) => sendFile(`/${audience}/uploads`, uri);
 export const qs = (o: Record<string, unknown>) => {
   const s = Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`).join('&');
   return s ? `?${s}` : '';

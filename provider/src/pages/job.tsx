@@ -13,6 +13,7 @@ import { clock, dateTime, inr, phoneText, today, weekdayDate } from '@/lib/utils
 import { Messages } from '@/public/messages';
 import { useTitle } from '@/public/shell';
 import { Items } from '@/components/items';
+import { WorkPhotos } from '@/components/work-photos';
 import { orderMessage } from '@/lib/shop';
 import { quantity } from '@/lib/units';
 import { AccountNotice, JobStatus } from '~/components/job-bits';
@@ -55,6 +56,7 @@ export default function JobPage() {
         {j.customerNotes && <div className="mt-5 border-t pt-5"><p className="text-xs text-muted">{t('What the customer told us')}</p><p className="mt-1 whitespace-pre-line text-sm [overflow-wrap:anywhere]">{j.customerNotes}</p></div>}
         {j.cancelReason && <div className="mt-5 border-t pt-5"><p className="text-xs text-muted">{t('Why it was cancelled')}</p><p className="mt-1 text-sm">{j.cancelReason}</p></div>}
         {!open && <p className="mt-5 border-t pt-5 text-sm text-muted">{t('The address and phone number are hidden once a job is over.')}</p>}</section>
+      {!!j.photos?.length && <section className="rounded-panel border p-5"><WorkPhotos title list={j.photos} /></section>}
       {j.review && <section className="rounded-panel border p-5"><h2 className="text-lg font-semibold">{t('The customer rated you')}</h2><div className="mt-2"><Stars value={j.review.rating} /></div>{j.review.comment && <p className="mt-2 text-sm">{j.review.comment}</p>}</section>}
       <Messages id={j.id} list={j.messages} closed={['completed', 'cancelled', 'rejected'].includes(j.status)} />
     </div>

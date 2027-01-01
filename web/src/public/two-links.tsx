@@ -16,7 +16,7 @@ export function TwoLinks() {
   return <section className="wrap pt-16" aria-labelledby="links"><h2 id="links" className="text-[22px] font-semibold">{t('Scan to open Shaan')}</h2><p className="mt-1 text-sm text-muted">{t('Point your phone camera at a code, or share it with someone.')}</p>
     <ul className="mt-5 grid gap-4 md:grid-cols-2">{LINKS.map(([k, title, text, action]) => { const to = k === 'provider' ? `${sites[k]}/` : sites[k];
       return <li key={k} className="flex flex-col gap-5 rounded-panel bg-brand-soft p-5 sm:flex-row sm:items-center sm:p-6">
-        <div className="shrink-0 self-start rounded-[12px] bg-white p-3"><QRCodeSVG value={to} size={132} level="M" fgColor="#00607A" title={`${t(title)}: ${to}`} /></div>
+        <div className="shrink-0 self-start rounded-[12px] bg-white p-3"><QRCodeSVG value={to} size={132} level="M" fgColor="#2F7A5A" title={`${t(title)}: ${to}`} /></div>
         <div className="min-w-0"><h3 className="text-lg font-semibold text-brand-deep">{t(title)}</h3><p className="mt-1 text-sm text-ink-soft">{t(text)}</p><p className="mt-2 break-all text-xs text-ink-soft">{to.replace(/^https?:\/\//, '').replace(/\/$/, '')}</p>
           <Button asChild variant="outline" className="mt-4"><a href={k === 'customer' ? `${to}/services` : to}>{t(action)}<ArrowRight /></a></Button></div></li>; })}</ul></section>;
 }

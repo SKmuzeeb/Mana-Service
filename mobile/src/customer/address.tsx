@@ -1,7 +1,7 @@
 import type { RouteProp } from '@react-navigation/native';
 import { useRoute } from '@react-navigation/native';
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { api } from '../lib/api';
 import { phoneText } from '../lib/format';
 import { cleanPhone, need, phoneError, useAction, useForm, useGet } from '../lib/hooks';
@@ -16,6 +16,7 @@ import { PlacePick, PlaceSheet } from '../ui/place';
 import { C, R, row } from '../ui/theme';
 import { toast } from '../ui/toast';
 import { usePlace } from './place';
+import { Tap } from '../ui/motion';
 
 const iconOf = (a: Address): Icon => (a.contactName ? User : /^home/i.test(a.label) ? House : /^(work|office)/i.test(a.label) ? Briefcase : MapPin);
 /** In one line: the street, then the place. */
@@ -28,14 +29,14 @@ export const underOf = (a: Address) => (a.label ? lineOf(a) : [a.landmark, a.pla
 
 export function AddressRow({ a, on, onPress, right }: { a: Address; on?: boolean; onPress: () => void; right?: React.ReactNode }) {
   const t = useT();
-  return <Pressable accessibilityRole="button" accessibilityState={{ selected: !!on }} accessibilityLabel={`${labelOf(a, t)}, ${underOf(a)}`} onPress={onPress} style={({ pressed }) => [row, { gap: 12, backgroundColor: on ? C.sandLight : C.white, borderWidth: on ? 1.5 : 1, borderColor: on ? C.navy : C.line, borderRadius: R.l, padding: 14, opacity: pressed ? 0.8 : 1 }]}><Dot icon={iconOf(a)} tone="amber" /><View style={{ flex: 1, gap: 2 }}><T s="lead" w="semi" color={C.navy} numberOfLines={2}>{labelOf(a, t)}</T><T s="small" color={C.soft} numberOfLines={2}>{underOf(a)}</T>{!!a.contactPhone && <T s="small" w="semi" color={C.bronze} numberOfLines={1}>{[a.contactName !== a.label && a.contactName, phoneText(a.contactPhone)].filter(Boolean).join(' • ')}</T>}</View>{right ?? (on && <Check size={22} color={C.navy} />)}</Pressable>;
+  return <Tap accessibilityRole="button" accessibilityState={{ selected: !!on }} accessibilityLabel={`${labelOf(a, t)}, ${underOf(a)}`} onPress={onPress} style={[row, { gap: 12, backgroundColor: on ? C.sandLight : C.white, borderWidth: on ? 1.5 : 1, borderColor: on ? C.sage : C.line, borderRadius: R.l, padding: 14 }]}><Dot icon={iconOf(a)} tone="amber" /><View style={{ flex: 1, gap: 2 }}><T s="lead" w="semi" color={C.sage} numberOfLines={2}>{labelOf(a, t)}</T><T s="small" color={C.soft} numberOfLines={2}>{underOf(a)}</T>{!!a.contactPhone && <T s="small" w="semi" color={C.bronze} numberOfLines={1}>{[a.contactName !== a.label && a.contactName, phoneText(a.contactPhone)].filter(Boolean).join(' • ')}</T>}</View>{right ?? (on && <Check size={22} color={C.sage} />)}</Tap>;
 }
 /** Where should we come: this place, a saved address, a new one, or another town to look around. */
 export function WhereSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const t = useT(), nav = useGo(), { user } = useSession(), { place, address, setPlace, setSoon, choose } = usePlace(), q = useAddresses();
   return <PlaceSheet open={open} onClose={onClose} value={address ? null : place} onPick={setPlace} onAway={setSoon} title={t('Where should we come?')} top={<View style={{ gap: 10 }}>
     {!!q.data?.length && <><T s="small" w="semi" color={C.soft}>{t('Saved addresses')}</T>{q.data.map((a) => <AddressRow key={a.id} a={a} on={a.id === address?.id} onPress={() => { choose(a); onClose(); }} />)}</>}
-    <Pressable accessibilityRole="button" onPress={() => { onClose(); nav.navigate(user ? 'Address' : 'SignIn', undefined as never); }} style={({ pressed }) => [row, { gap: 12, minHeight: 60, borderWidth: 1.5, borderStyle: 'dashed', borderColor: C.bronze, borderRadius: R.l, paddingHorizontal: 14, paddingVertical: 10, opacity: pressed ? 0.7 : 1 }]}><View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: C.gold, alignItems: 'center', justifyContent: 'center' }}><Plus size={22} color={C.goldInk} /></View><View style={{ flex: 1 }}><T s="lead" w="semi" color={C.navy}>{t('Add address')}</T><T s="small" color={C.soft}>{t('Yours, or of someone you book for')}</T></View></Pressable></View>} />;
+    <Tap accessibilityRole="button" onPress={() => { onClose(); nav.navigate(user ? 'Address' : 'SignIn', undefined as never); }} style={[row, { gap: 12, minHeight: 60, borderWidth: 1.5, borderStyle: 'dashed', borderColor: C.bronze, borderRadius: R.l, paddingHorizontal: 14, paddingVertical: 10 }]}><View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: C.gold, alignItems: 'center', justifyContent: 'center' }}><Plus size={22} color={C.goldInk} /></View><View style={{ flex: 1 }}><T s="lead" w="semi" color={C.sage}>{t('Add address')}</T><T s="small" color={C.soft}>{t('Yours, or of someone you book for')}</T></View></Tap></View>} />;
 }
 /** All their addresses, to choose the one for this booking. */
 export function AddressSheet({ open, onClose, value }: { open: boolean; onClose: () => void; value?: string }) {
@@ -79,7 +80,7 @@ function AddressForm({ old }: { old?: Address }) {
 /** All saved addresses, from the account page. */
 export function Addresses() {
   const t = useT(), nav = useGo(), q = useAddresses(), [gone, setGone] = useState<Address | null>(null), remove = useAction((id: string) => api.del(`/customer/addresses/${id}`), { success: 'Address removed', done: () => setGone(null) });
-  return <Screen head={<Head over={t('Account')} title={t('Saved addresses')} />} refresh={q.refetch} gap={10} footer={<Button icon={Plus} onPress={() => nav.navigate('Address')}>{t('Add address')}</Button>}>
+  return <Screen head={<Head title={t('Saved addresses')} />} refresh={q.refetch} gap={10} footer={<Button icon={Plus} onPress={() => nav.navigate('Address')}>{t('Add address')}</Button>}>
     {q.error && !q.data ? <Failed error={q.error} retry={q.refetch} /> : !q.data ? <Loading rows={3} height={84} /> : !q.data.length ? <Empty icon={MapPin} title={t('No saved addresses')}>{t('Save your home, your work, or the home of someone you book for.')}</Empty> : q.data.map((a) => <AddressRow key={a.id} a={a} onPress={() => nav.navigate('Address', { id: a.id })} right={<IconButton icon={Trash} size={40} color={C.bad} label={`${t('Remove')}: ${labelOf(a, t)}`} onPress={() => setGone(a)} />} />)}
     <Confirm art={MapPin} open={!!gone} onClose={() => setGone(null)} title={t('Remove this address?')} body={gone ? lineOf(gone) : ''} yes={t('Remove')} no={t('Keep it')} danger busy={remove.isPending} onYes={() => remove.mutate(gone!.id)} /></Screen>;
 }

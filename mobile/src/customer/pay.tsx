@@ -1,7 +1,7 @@
 import type { RouteProp } from '@react-navigation/native';
 import { useRoute } from '@react-navigation/native';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Pressable, View } from 'react-native';
+import { AppState, View } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
@@ -17,6 +17,7 @@ import { CircleAlert, CircleCheck, Lock, Payments, Qr, Wallet, type Icon } from 
 import { Button, Card, edge, Empty, Head, Input, Loading, Pill, Screen, T } from '../ui/kit';
 import { C, R, row } from '../ui/theme';
 import { toast } from '../ui/toast';
+import { Tap } from '../ui/motion';
 
 type Order = { sessionId: string; mode: string; amount: number };
 const WAYS: [Icon, string][] = [[Wallet, 'PhonePe'], [Payments, 'GPay'], [Qr, 'Paytm']];
@@ -66,11 +67,11 @@ export function PayPage() {
         onMessage={(e) => { try { void ended(JSON.parse(e.nativeEvent.data)); } catch { /* not ours */ } }} onError={() => { setOrder(null); setProblem('The payment window did not open. Check your internet connection and try again.'); }} onRenderProcessGone={() => { setOrder(null); setProblem('You can try again or go back to your booking.'); }} />
   </View>;
   return <Screen head={head}>{!booking && !problem ? <Loading rows={1} height={300} /> : <>
-    {booking && due > 0 && <Card style={{ padding: 22, gap: 16, marginTop: 8 }}><View style={[row, { justifyContent: 'space-between', gap: 12, borderBottomWidth: 1, borderColor: C.line, paddingBottom: 10 }]}><View style={{ flex: 1 }}><T s="tiny" w="semi" color={C.soft}>{t(booking.advanceWaiting ? 'Shaan advance' : 'Shaan bill')}</T><T s="lead" w="semi">{booking.serviceName}</T></View><View style={[row, { gap: 4 }]}><Lock size={16} color={C.navy} /><T s="tiny" w="semi" color={C.navy}>{t('Safe & encrypted')}</T></View></View>
+    {booking && due > 0 && <Card style={{ padding: 22, gap: 16, marginTop: 8 }}><View style={[row, { justifyContent: 'space-between', gap: 12, borderBottomWidth: 1, borderColor: C.line, paddingBottom: 10 }]}><View style={{ flex: 1 }}><T s="tiny" w="semi" color={C.soft}>{t(booking.advanceWaiting ? 'Shaan advance' : 'Shaan bill')}</T><T s="lead" w="semi">{booking.serviceName}</T></View><View style={[row, { gap: 4 }]}><Lock size={16} color={C.sage} /><T s="tiny" w="semi" color={C.sage}>{t('Safe & encrypted')}</T></View></View>
       {noPhone && <Input name="Mobile number" need hint="Needed for the payment. The person who comes can also call you." placeholder="98480 12345" before="+91" keyboardType="phone-pad" autoComplete="tel" maxLength={14} value={number} onChangeText={(x) => { setNumber(x); setWrong(''); }} error={wrong || undefined} />}
-      <View style={{ gap: 6 }}><T s="small" w="semi">{t('Pay using any UPI app, card or bank')}</T><View style={{ flexDirection: 'row', gap: 8 }}>{WAYS.map(([I, name]) => <Pressable key={name} accessibilityRole="button" disabled={busy || wait} onPress={() => void start()} android_ripple={{ color: C.low }} style={[edge, { flex: 1, minHeight: 66, borderRadius: R.s, alignItems: 'center', justifyContent: 'center', gap: 4, overflow: 'hidden' }]}><I size={22} color={C.navy} /><T s="tiny" w="semi">{name}</T></Pressable>)}</View></View>
+      <View style={{ gap: 6 }}><T s="small" w="semi">{t('Pay using any UPI app, card or bank')}</T><View style={{ flexDirection: 'row', gap: 8 }}>{WAYS.map(([I, name]) => <Tap key={name} accessibilityRole="button" disabled={busy || wait} onPress={() => void start()} android_ripple={{ color: C.low }} style={[edge, { flex: 1, minHeight: 66, borderRadius: R.s, alignItems: 'center', justifyContent: 'center', gap: 4, overflow: 'hidden' }]}><I size={22} color={C.sage} /><T s="tiny" w="semi">{name}</T></Tap>)}</View></View>
       <T s="small" color={C.soft}>{t('Choose how to pay on the next step. Your UPI app opens, then you return here. Our server confirms the payment and opens your booking automatically.')}</T>
-      <Button next busy={busy || wait} onPress={() => void start()}>{t('Confirm {amount} payment', { amount: inr(due) })}</Button></Card>}
+      <Button kind="book" next busy={busy || wait} onPress={() => void start()}>{t('Confirm {amount} payment', { amount: inr(due) })}</Button></Card>}
     {wait && <T center color={C.soft}>{t('Checking with the bank…')}</T>}
     {!!problem && <View accessibilityLiveRegion="polite" style={{ backgroundColor: C.badSoft, borderWidth: 1, borderColor: C.badLine, borderRadius: R.l, padding: 16, gap: 12 }}><View style={{ flexDirection: 'row', gap: 8 }}><CircleAlert size={22} color={C.bad} /><View style={{ flex: 1, gap: 2 }}><T s="lead" w="semi" color={C.badInk}>{t('Payment not finished')}</T><T s="small" color={C.badInk}>{t(problem)}</T></View></View><View style={{ flexDirection: 'row', gap: 8 }}><Button small style={{ flex: 1 }} busy={busy} onPress={() => void start()}>{t('Try again')}</Button><Button small kind="line" style={{ flex: 1 }} onPress={() => nav.goBack()}>{t('Back to my booking')}</Button></View></View>}
     {booking && due <= 0 && <Empty icon={CircleCheck} title={t('Nothing is due on this booking')} action={t('Back to my booking')} onPress={() => nav.goBack()} />}

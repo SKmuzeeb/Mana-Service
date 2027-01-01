@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { FlatList, LayoutAnimation, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
+import { FlatList, LayoutAnimation, ScrollView, useWindowDimensions, View } from 'react-native';
 import { api } from '../lib/api';
 import { useAction, useCategories, useEndless, useGet } from '../lib/hooks';
 import { useT } from '../lib/i18n';
@@ -10,15 +10,16 @@ import { C, R, row, shadow } from '../ui/theme';
 import { toast } from '../ui/toast';
 import { AskAdmin, KindPick } from '../shared/kind';
 import { offGroups, useProvider } from './bits';
+import { Tap } from '../ui/motion';
 
 interface Group { id: string; name: string; icon: string; photo: string | null; all: Service[]; list: Service[] }
 /** A picture of the work, its name, and in words whether they do it. */
 const Offer = memo(function Offer({ s, on, state, press, wide }: { s: Service; on: boolean; state?: string; press: (id: string) => void; wide: number }) {
   const t = useT(), waiting = on && state === 'pending', refused = on && state === 'rejected';
-  return <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={s.name} onPress={() => press(s.id)} style={(p) => [{ width: wide, backgroundColor: C.white, borderRadius: R.m, borderWidth: 1.5, borderColor: on ? C.navy : C.line, overflow: 'hidden' }, p.pressed && { opacity: 0.8 }]}>
-    <View><Photo src={s.thumbnailUrl} icon={s.categoryIcon} round={0} style={{ width: '100%', height: 92 }} />{on && <View style={{ position: 'absolute', top: 8, right: 8, width: 28, height: 28, borderRadius: 14, backgroundColor: C.goldBright, alignItems: 'center', justifyContent: 'center' }}><Check size={19} color={C.navy} /></View>}</View>
+  return <Tap accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={s.name} onPress={() => press(s.id)} style={[{ width: wide, backgroundColor: C.white, borderRadius: R.m, borderWidth: 1.5, borderColor: on ? C.sage : C.line, overflow: 'hidden' }]}>
+    <View><Photo src={s.thumbnailUrl} icon={s.categoryIcon} round={0} style={{ width: '100%', height: 92 }} />{on && <View style={{ position: 'absolute', top: 8, right: 8, width: 28, height: 28, borderRadius: 14, backgroundColor: C.goldBright, alignItems: 'center', justifyContent: 'center' }}><Check size={19} color={C.sage} /></View>}</View>
     <View style={{ flex: 1, padding: 10, gap: 8 }}><T s="small" w="semi" numberOfLines={2} style={{ flex: 1 }}>{s.name}</T>
-      <View style={[row, { justifyContent: 'center', gap: 5, minHeight: 34, borderRadius: R.s, paddingHorizontal: 6, backgroundColor: refused ? C.badSoft : waiting ? '#FDEFDA' : on ? '#E4F3E6' : '#E6EEFB' }]}>{waiting ? <Clock size={15} color="#D9820F" /> : on ? <Check size={15} color={refused ? C.bad : '#1F8A3B'} /> : <Plus size={15} color="#2468D2" />}<T s="tiny" w="semi" center numberOfLines={1} color={markInk(refused ? 'red' : waiting ? 'orange' : on ? 'green' : 'blue')} style={{ flexShrink: 1 }}>{t(refused ? 'Not approved' : waiting ? 'Pending' : on ? 'You do this' : 'Add this')}</T></View></View></Pressable>;
+      <View style={[row, { justifyContent: 'center', gap: 5, minHeight: 34, borderRadius: R.s, paddingHorizontal: 6, backgroundColor: refused ? C.badSoft : waiting ? '#FDEFDA' : on ? '#E4F3E6' : '#E6EEFB' }]}>{waiting ? <Clock size={15} color="#D9820F" /> : on ? <Check size={15} color={refused ? C.bad : '#1F8A3B'} /> : <Plus size={15} color="#2468D2" />}<T s="tiny" w="semi" center numberOfLines={1} color={markInk(refused ? 'red' : waiting ? 'orange' : on ? 'green' : 'blue')} style={{ flexShrink: 1 }}>{t(refused ? 'Not approved' : waiting ? 'Pending' : on ? 'You do this' : 'Add this')}</T></View></View></Tap>;
 });
 
 /** Service work or deliveries. Both tabs stay in sight, and once the work is fixed the other one says whom to ask. */
@@ -27,7 +28,7 @@ export function MyServices() {
   const choose = useAction((k: Kind) => api.put('/provider/me/kind', { kind: k }), { success: 'Changes saved', done: () => { void refetch().then(() => { setSwap(false); setSeen(null); }); } });
   const tabs = kind && <View style={{ paddingHorizontal: 16, paddingTop: 12 }}><Segments value={tab} onChange={setSeen} items={[{ value: 'visit', label: t('Service work') }, { value: 'goods', label: t('Deliveries') }]} /></View>;
   if (me && kind === 'visit' && tab === 'visit') return <Offers tabs={tabs} />;
-  return <View style={{ flex: 1, backgroundColor: C.bg }}><Head back={false} over={t('Your profile')} title={t('My work')} />{tabs}
+  return <View style={{ flex: 1, backgroundColor: C.bg }}><Head back={false} title={t('My work')} />{tabs}
     {!me ? error ? <Failed error={error} retry={refetch} /> : <View style={{ padding: 16 }}><Loading rows={3} /></View> : <ScrollView contentContainerStyle={{ padding: 16, gap: 16 }} showsVerticalScrollIndicator={false}>
       {!kind ? <Card style={{ gap: 16 }}><KindPick value={first} onChange={setFirst} /><Button disabled={!first} busy={choose.isPending} onPress={() => choose.mutate(first!)}>{t('Continue')}</Button></Card>
         : tab !== kind ? fixed ? <AskAdmin kind={kind} /> : <Card style={{ alignItems: 'center', gap: 12, paddingVertical: 28 }}><Dot icon={tab === 'goods' ? Truck : Wrench} size={68} tone="amber" /><T s="title" w="bold" center>{t(tab === 'goods' ? 'Change to deliveries?' : 'Change to service work?')}</T><T color={C.soft} center>{t('You can still change this, because you are not approved yet. Later only our Admin can.')}</T><Button style={{ alignSelf: 'stretch' }} onPress={() => setSwap(true)}>{t('Yes, change')}</Button></Card>
@@ -59,15 +60,15 @@ function Offers({ tabs }: { tabs: ReactNode }) {
   const card = ({ item: g, index }: { item: Group; index: number }) => {
     const on = !!find || open === g.id, chosen = g.all.filter((s) => now.includes(s.id)), state = (s: Service) => mine.find((m) => m.id === s.id)?.status, waiting = chosen.some((s) => state(s) === 'pending'), added = !chosen.some((s) => state(s) === 'approved');
     return <View style={[{ backgroundColor: C.white, borderRadius: R.l, overflow: 'hidden' }, edge, shadow, on && { borderColor: C.gold }]}>
-      <Pressable accessibilityRole="button" accessibilityLabel={g.name} accessibilityState={{ expanded: on }} disabled={!!find} onPress={() => toggle(g.id, index)} android_ripple={{ color: 'rgba(0,72,92,0.06)' }} style={[row, { gap: 12, padding: 12, paddingRight: 10 }]}>
+      <Tap accessibilityRole="button" accessibilityLabel={g.name} accessibilityState={{ expanded: on }} disabled={!!find} onPress={() => toggle(g.id, index)} android_ripple={{ color: 'rgba(20,60,42,0.06)' }} style={[row, { gap: 12, padding: 12, paddingRight: 10 }]}>
         <Photo src={covers.get(g.id) ?? g.photo} icon={g.icon} round={R.m} style={{ width: Math.min(92, Math.round(width * 0.2)), height: 70 }} />
         {/* The name has the whole width to itself, on one line at every phone size, so its label goes under it. */}
-        <View style={{ flex: 1, gap: 7 }}><T s="lead" w="bold" color={C.navy} {...(width < 350 && g.name.length > 22 ? { numberOfLines: 2 } : { fit: true })}>{g.name}</T>
+        <View style={{ flex: 1, gap: 7 }}><T s="lead" w="bold" color={C.sage} {...(width < 350 && g.name.length > 22 ? { numberOfLines: 2 } : { fit: true })}>{g.name}</T>
         <Mark tone={!chosen.length ? 'blue' : waiting ? 'orange' : added ? 'blue' : 'green'}>{t(!chosen.length ? 'Select' : waiting ? 'Pending' : added ? 'New' : 'Approved')}</Mark></View>
-        {!find && <View style={{ transform: [{ rotate: on ? '90deg' : '0deg' }] }}><ChevronRight size={22} color={C.navy} /></View>}</Pressable>
-      {on && <View style={{ backgroundColor: C.sandLight, borderTopWidth: 1, borderColor: C.line, padding: 12, gap: 10 }}><View style={{ gap: 7 }}><View style={[row, { justifyContent: 'space-between', flexWrap: 'wrap', columnGap: 10 }]}><T s="small" w="semi" color={C.navy}>{t('Tap the work you do')}</T><T s="small" w="bold" color={C.navy}>{t('{n} of {all} chosen', { n: chosen.length, all: g.all.length })}</T></View><View style={{ height: 6, borderRadius: 3, backgroundColor: C.white, overflow: 'hidden' }}><View style={{ width: `${Math.round((chosen.length / g.all.length) * 100)}%`, height: 6, borderRadius: 3, backgroundColor: '#1F8A3B' }} /></View></View><FlatList horizontal data={g.list} keyExtractor={(s) => s.id} extraData={[now, mine]} renderItem={({ item }) => <Offer s={item} on={now.includes(item.id)} state={state(item)} press={press} wide={tile(g.list.length)} />} showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" decelerationRate="fast" snapToAlignment="start" snapToInterval={g.list.length > 2 ? tile(g.list.length) + 10 : undefined} style={{ marginHorizontal: -12 }} contentContainerStyle={{ gap: 10, paddingHorizontal: 12 }} /></View>}</View>;
+        {!find && <View style={{ transform: [{ rotate: on ? '90deg' : '0deg' }] }}><ChevronRight size={22} color={C.sage} /></View>}</Tap>
+      {on && <View style={{ backgroundColor: C.sandLight, borderTopWidth: 1, borderColor: C.line, padding: 12, gap: 10 }}><View style={{ gap: 7 }}><View style={[row, { justifyContent: 'space-between', flexWrap: 'wrap', columnGap: 10 }]}><T s="small" w="semi" color={C.sage}>{t('Tap the work you do')}</T><T s="small" w="bold" color={C.sage}>{t('{n} of {all} chosen', { n: chosen.length, all: g.all.length })}</T></View><View style={{ height: 6, borderRadius: 3, backgroundColor: C.white, overflow: 'hidden' }}><View style={{ width: `${Math.round((chosen.length / g.all.length) * 100)}%`, height: 6, borderRadius: 3, backgroundColor: '#1F8A3B' }} /></View></View><FlatList horizontal data={g.list} keyExtractor={(s) => s.id} extraData={[now, mine]} renderItem={({ item }) => <Offer s={item} on={now.includes(item.id)} state={state(item)} press={press} wide={tile(g.list.length)} />} showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" decelerationRate="fast" snapToAlignment="start" snapToInterval={g.list.length > 2 ? tile(g.list.length) + 10 : undefined} style={{ marginHorizontal: -12 }} contentContainerStyle={{ gap: 10, paddingHorizontal: 12 }} /></View>}</View>;
   };
-  return <View style={{ flex: 1, backgroundColor: C.bg }}><Head back={false} title={t('Services you offer')} right={me ? <Pill>{t('{n} chosen', { n: now.length })}</Pill> : undefined}><Input plain round icon={Search} placeholder={t('Search services')} value={term} onChangeText={setTerm} /></Head>
+  return <View style={{ flex: 1, backgroundColor: C.bg }}><Head flat back={false} title={t('Services you offer')} right={me ? <Pill>{t('{n} chosen', { n: now.length })}</Pill> : undefined}><Input round icon={Search} placeholder={t('Search services')} value={term} onChangeText={setTerm} /></Head>
     {tabs}
     {bad && (!me || !q.list) ? <Failed error={bad} retry={() => Promise.all([refetch(), q.refetch()])} /> : !me || !q.list ? <View style={{ padding: 16 }}><Loading rows={5} height={108} /></View>
       : <FlatList ref={list} onScrollToIndexFailed={() => {}} data={groups} keyExtractor={(g) => g.id} extraData={[now, mine, open]} renderItem={card} keyboardShouldPersistTaps="handled" initialNumToRender={6} showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 16, gap: 12, flexGrow: 1 }}

@@ -589,12 +589,28 @@ describe('booking lifecycle across both apps', () => {
     const x = ok(await stranger.post('/customer/bookings', book({ scheduledDate: day(9) })), 201), at = `/provider/bookings/${x.id}`, own = async () => ok(await stranger.get(`/customer/bookings/${x.id}`));
     ok(await manager.post(`/admin/bookings/${x.id}/status`, { status: 'confirmed' })); ok(await manager.post(`/admin/bookings/${x.id}/assign`, { providerId })); // managers send people too, but do not cancel or set prices
     expect((await manager.post(`/admin/bookings/${x.id}/status`, { status: 'cancelled', note: 'x' })).status).toBe(403); expect((await manager.post(`/admin/bookings/${x.id}/price`, { price: 1 })).status).toBe(403);
+    const shot = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'), snap = (stage: string, who = provider) => http().post(`/api/v1${at}/photos?stage=${stage}`).set('Authorization', `Bearer ${who.token}`).attach('file', shot, 'a.png');
+    const before = ok(await snap('before'), 201); expect((await snap('after')).status).toBe(409); // the work has not begun
+    expect((await snap('before', stranger)).status).toBe(403); expect((await http().get(before.url)).status).toBe(200);
     expect((await provider.post(`${at}/start`)).status).toBe(204);
+    for (let n = 0; n < 3; n++) ok(await snap('after'), 201);
+    expect((await snap('after')).body.error.message).toMatch(/up to 3/);
+    expect((await own()).photos.map((f: any) => f.stage)).toEqual(['before', 'after', 'after', 'after']); expect(ok(await root.get(`/admin/bookings/${x.id}`)).photos).toHaveLength(4);
+    expect((await provider.del(`${at}/photos/${before.id}`)).status).toBe(204); expect((await http().get(before.url)).status).toBe(404);
+    expect((await own()).redoUntil).toBeNull(); expect((await stranger.post(`/customer/bookings/${x.id}/redo`, { reason: 'Early' })).status).toBe(409);
     expect(ok(await provider.get(at))).toMatchObject({ finishReady: false, finishNeedsCode: false }); expect((await provider.post(`${at}/complete`)).body.error.message).toMatch(/has not paid yet/);
     ok(await root.post(`/admin/bookings/${x.id}/payments`, { kind: 'payment', method: 'cash', amount: 500 }), 201);
     expect(await own()).toMatchObject({ startCode: null, finishCode: null, needsCodes: false }); expect(ok(await provider.get(at)).finishReady).toBe(true);
     expect(JSON.stringify(ok(await stranger.get('/customer/notifications')).filter((n: any) => n.link === x.id))).not.toMatch(/code is|get a code/);
     expect((await provider.post(`${at}/complete`)).status).toBe(204); expect((await own()).status).toBe('completed');
+    // Work that was not good is done again for free, asked once and in time.
+    expect((await snap('after')).status).toBe(409); expect(Date.parse((await own()).redoUntil)).toBeGreaterThan(Date.now() + 6 * 86_400_000);
+    expect((await customer.post(`/customer/bookings/${x.id}/redo`, { reason: 'Not mine' })).status).toBe(404);
+    await pool.query(`UPDATE bookings SET completed_at = completed_at - interval '8 days' WHERE id = $1`, [x.id]); expect((await stranger.post(`/customer/bookings/${x.id}/redo`, { reason: 'Late' })).status).toBe(409);
+    await pool.query(`UPDATE bookings SET completed_at = completed_at + interval '8 days' WHERE id = $1`, [x.id]);
+    const asked = ok(await stranger.post(`/customer/bookings/${x.id}/redo`, { reason: 'The tap leaks again' }), 201); expect((await stranger.post(`/customer/bookings/${x.id}/redo`, { reason: 'Again' })).status).toBe(409);
+    expect(await own()).toMatchObject({ redoUntil: null, redoAsked: true, issues: [{ subject: 'Free redo asked', status: 'open' }] });
+    await pool.query('DELETE FROM customer_issues WHERE id = $1', [asked.id]);
     // Out of the way of the counts below.
     await pool.query('DELETE FROM wallet_entries WHERE booking_id = $1', [x.id]); await pool.query('DELETE FROM bills WHERE booking_id = $1', [x.id]); await pool.query('DELETE FROM payments WHERE booking_id = $1', [x.id]); await pool.query('DELETE FROM bookings WHERE id = $1', [x.id]);
   });

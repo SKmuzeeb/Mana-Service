@@ -12,7 +12,7 @@ import { toast } from '../ui/toast';
 export function DeleteAccount() {
   const t = useT(), s = useSession(), me = useQuery({ queryKey: ['/me'], queryFn: () => api.get<{ hasPassword?: boolean }>(`/${audience}/me`) }), has = me.data?.hasPassword !== false;
   const f = useForm({ password: '' }, (v) => ({ password: has && !v.password ? 'Enter your password' : undefined }), async (v) => { await api.post(`/${audience}/me/delete`, v); toast('Your account is deleted'); await s.signOut(); });
-  return <Screen head={<Head over={t('Account')} title={t('Delete account')} />}><Card style={{ gap: 16 }}>
+  return <Screen head={<Head title={t('Delete account')} />}><Card style={{ gap: 16 }}>
     <Notice tone="red" title={t('This cannot be undone')}>{t(isOwner ? 'Your name, phone number and email are removed, and your shop closes. Past orders stay in our books.' : isProvider ? 'Your name, phone number, email, bank and identity details are removed. Finished jobs stay in our books without your name.' : 'Your name, phone number, email and addresses are removed. Past bookings stay in our books without your name.')}</Notice>
     {has && <Input name="Password" secret autoCapitalize="none" autoComplete="current-password" value={f.v.password} onChangeText={f.put('password')} error={f.errors.password} />}
     {!!f.error && <Notice tone="red">{t(f.error)}</Notice>}

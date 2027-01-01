@@ -1,4 +1,4 @@
-import { ChevronRight, CalendarClock, Check, Clock, MapPin, Phone, RotateCcw, SearchX, Store, Zap } from '@/components/pictures';
+import { ChevronRight, CalendarClock, Check, Clock, MapPin, Phone, RotateCcw, SearchX, ShieldCheck, Store, Zap } from '@/components/pictures';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Thumb } from '@/components/icons';
@@ -7,8 +7,9 @@ import { Button } from '@/components/ui/button';
 import { DetailSkeleton, Empty, ErrorState, Rating } from '@/components/ui/display';
 import { ApiError } from '@/lib/api';
 import { useGet } from '@/lib/hooks';
+import { goldButton } from '@/public/brand';
 import { useI18n } from '@/lib/i18n';
-import { clock, price } from '@/lib/utils';
+import { clock, cn, price } from '@/lib/utils';
 import { duration, useConfig, useTitle, useWhere } from '~/lib/site';
 import { VisitFirst } from '~/components/mix';
 import { Step } from '~/components/basket';
@@ -30,7 +31,7 @@ export default function ServicePage() {
     !r.cancellationAllowed ? t('To cancel, please contact us.') : r.cancellationFeePercent > 0 ? t('Cancel free up to {h} hours before a confirmed visit. After that the fee is {p}% of the price.', { h: r.cancellationWindowHours, p: r.cancellationFeePercent }) : t('Cancel free at any time before work starts.'),
     s.confirmationType === 'instant' ? t('Confirmed as soon as you book.') : t('We confirm each booking ourselves, then assign someone.'),
   ];
-  const book = inBasket(s) ? <Step s={s} wide /> : s.onlineBooking ? <Button size="lg" className="w-full" onClick={() => (Object.keys(filled).length ? setHold(true) : go(`/book/${s.slug}`))}>{t(s.kind === 'goods' ? 'Order now' : 'Book this service')}</Button>
+  const book = inBasket(s) ? <Step s={s} wide /> : s.onlineBooking ? <Button size="lg" className={cn(goldButton, 'w-full')} onClick={() => (Object.keys(filled).length ? setHold(true) : go(`/book/${s.slug}`))}>{t(s.kind === 'goods' ? 'Order now' : 'Book this service')}</Button>
     : c?.supportPhone ? <Button asChild size="lg" className="w-full"><a href={`tel:${c.supportPhone}`}><Phone />{t('Call to book')}</a></Button> : <p className="text-sm text-muted">{t('This service cannot be booked online yet.')}</p>;
   return <div className="wrap pt-6">{hold && <VisitFirst onClose={() => setHold(false)} onBook={() => go(`/book/${s.slug}`)} />}
     <nav aria-label={t('You are here')} className="text-xs text-muted"><Link to="/services" className="hover:text-brand">{t('Services')}</Link> / <Link to={`/services?categoryId=${s.categoryId}`} className="hover:text-brand">{s.categoryName}</Link></nav>
@@ -42,6 +43,7 @@ export default function ServicePage() {
         {s.stallId && <Link to={`/stalls/${s.stallId}`} className="mt-6 flex items-center gap-3 rounded-panel border p-4 hover:border-brand/50"><Store className="size-6 text-bronze" /><span className="min-w-0 flex-1"><span className="block text-xs text-muted">{t('Sold by')}</span><b className="font-semibold">{s.stallName}</b></span><ChevronRight className="size-5 text-muted" /></Link>}
         <p className="mt-6 max-w-[65ch] whitespace-pre-line text-base leading-relaxed">{s.description || s.shortDescription}</p>
         {!!s.inclusions?.length && <section className="mt-9"><h2 className="text-lg font-semibold">{t("What's included")}</h2><ul className="mt-3 grid gap-2.5 sm:grid-cols-2">{s.inclusions.map((x) => <li key={x} className="flex gap-2.5 text-sm"><Check className="mt-0.5 size-4 shrink-0 text-brand" />{x}</li>)}</ul></section>}
+        {s.kind !== 'goods' && !!c?.redoDays && <section className="mt-9 flex items-center gap-4 rounded-panel bg-brand-soft p-5 text-brand-deep"><ShieldCheck className="size-8 shrink-0 text-brand" /><div><h2 className="text-base font-semibold">{t('Free redo for {n} days', { n: c.redoDays })}</h2><p className="mt-0.5 text-sm">{t('If the work is not good, tell us within {n} days. We come back and do it again for free.', { n: c.redoDays })}</p></div></section>}
         {s.bookingRequirements && <section className="mt-9"><h2 className="text-lg font-semibold">{t(s.kind === 'goods' ? 'Good to know' : 'Before the visit')}</h2><p className="mt-2 max-w-[65ch] text-sm">{s.bookingRequirements}</p></section>}
         <section className="mt-9"><h2 className="text-lg font-semibold">{t('Hours')}</h2><dl className="mt-3 max-w-sm text-sm">{days.map(({ d, text }) => <div key={d} className="flex justify-between border-b py-2 last:border-0"><dt>{t(DAYS[d]!)}</dt><dd className="tnum text-muted">{text}</dd></div>)}</dl></section>
         <section id="reviews" className="mt-9"><h2 className="text-lg font-semibold">{t('Reviews')}</h2>{!s.reviews.length ? <p className="mt-2 text-sm text-muted">{t('Nobody has reviewed this service yet.')}</p> : <div className="mt-3"><ReviewCard title={<Rating value={s.ratingAvg} count={s.ratingCount} />} list={s.reviews} count={s.ratingCount} path={`/public/services/${slug}/reviews?lang=${lang}`} by={c?.businessName} /></div>}</section>

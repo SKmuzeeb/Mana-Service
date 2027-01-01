@@ -32,7 +32,7 @@ final class PayBridge {
         w.addJavascriptInterface(new PayBridge(a), "Android");
         return true;
     }
-    private static WebView find(View v) {
+    static WebView find(View v) {
         if (v instanceof WebView) return (WebView) v;
         if (v instanceof ViewGroup) for (int n = ((ViewGroup) v).getChildCount() - 1; n >= 0; n--) { WebView w = find(((ViewGroup) v).getChildAt(n)); if (w != null) return w; }
         return null;

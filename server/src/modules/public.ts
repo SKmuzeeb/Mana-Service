@@ -23,8 +23,8 @@ const from = `FROM services s JOIN live ON live.id = s.category_id JOIN service_
 const published = `s.status = 'published' AND s.deleted_at IS NULL`;
 
 route('get', '/public/config', { tag, summary: 'Business details and languages for app start-up' }, async () => {
-  const { businessName, tagline, supportPhone, supportEmail, acceptNewProviders, address } = await getSettings();
-  return { businessName, tagline, supportPhone, supportEmail, address, acceptNewProviders, sites: await siteUrls(), googleClientId: config.GOOGLE_CLIENT_ID, resetCodes: resetWay(), languages: await rows('SELECT code, name, native_name, is_default FROM languages WHERE is_active ORDER BY sort_order') };
+  const { businessName, tagline, supportPhone, supportEmail, acceptNewProviders, address, redoDays } = await getSettings();
+  return { businessName, tagline, supportPhone, supportEmail, address, acceptNewProviders, redoDays, sites: await siteUrls(), googleClientId: config.GOOGLE_CLIENT_ID, resetCodes: resetWay(), languages: await rows('SELECT code, name, native_name, is_default FROM languages WHERE is_active ORDER BY sort_order') };
 });
 route('get', '/public/i18n/:language', { tag, summary: 'Interface text for one language, keyed by English source' }, async ({ params, res }) => {
   const list = await rows('SELECT key, value FROM ui_translations WHERE language = $1', [params.language]);

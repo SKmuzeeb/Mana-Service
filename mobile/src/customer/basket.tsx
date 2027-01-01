@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { api } from '../lib/api';
 import { inr, qty } from '../lib/format';
 import { useI18n, useT } from '../lib/i18n';
@@ -12,6 +12,7 @@ import { ArrowRight, Basket, Minus, Plus, Trash } from '../ui/icons';
 import { T } from '../ui/kit';
 import { C, lift, R, row } from '../ui/theme';
 import { toast } from '../ui/toast';
+import { Tap } from '../ui/motion';
 
 /** One thing they want. The price is only for the bar; the real one always comes from the server. */
 export interface Want { id: string; slug: string; quantity: number; amount: number; answers: Record<string, string> }
@@ -56,18 +57,18 @@ export function Step({ s, wide }: { s: Service; wide?: boolean }) {
   const filled = useBaskets(), g = bagOf(s), [ask, setAsk] = useState(false), t = useT(), mine = filled[g]?.list.find((x) => x.id === s.id), p = s.pricing, step = p.step ?? 1, min = p.minQuantity ?? step, max = p.maxQuantity ?? 100, high = wide ? 50 : 36;
   const set = (n: number) => { const q = near(n); if (q < min) basket.drop(g, [s.id]); else basket.put(g, { id: s.id, slug: s.slug, quantity: Math.min(q, max), amount: p.amount ?? 0, answers: mine?.answers ?? {} }, s.stallName ?? s.categoryName); };
   if (s.inStock === false && !mine) return <View style={[row, { height: high, borderRadius: R.m, justifyContent: 'center', backgroundColor: C.mid }]}><T s={wide ? 'lead' : 'small'} w="semi" color={C.soft}>{t('Out of stock')}</T></View>;
-  if (!mine) return <><Pressable accessibilityRole="button" accessibilityLabel={`${t('Add')}: ${s.name}`} hitSlop={4} onPress={() => (!filled[g] && Object.keys(filled).length === 1 ? setAsk(true) : set(min))} style={({ pressed }) => [row, { height: high, borderRadius: R.m, justifyContent: 'center', gap: 6, backgroundColor: wide ? C.navy : C.sand, borderWidth: 1, borderColor: wide ? C.navy : '#F2DFBF', opacity: pressed ? 0.7 : 1 }]}><Plus size={wide ? 22 : 18} color={wide ? C.white : C.goldInk} /><T s={wide ? 'lead' : 'small'} w="semi" color={wide ? C.white : C.goldInk}>{t(wide ? 'Add to basket' : 'Add')}</T></Pressable>{ask && <TwoOrders name={s.stallName ?? s.categoryName} group={g} onClose={() => setAsk(false)} onAdd={() => set(min)} />}</>;
-  const side = (I: typeof Plus, name: string, on: () => void, off = false) => <Pressable accessibilityRole="button" accessibilityLabel={`${name}: ${s.name}`} disabled={off} hitSlop={4} onPress={on} style={({ pressed }) => ({ width: high, height: high, alignItems: 'center', justifyContent: 'center', opacity: off ? 0.35 : pressed ? 0.6 : 1 })}><I size={wide ? 22 : 18} color={C.white} /></Pressable>;
-  return <View style={[row, { height: high, borderRadius: R.m, backgroundColor: C.navy }]}>{side(near(mine.quantity - step) < min ? Trash : Minus, t('Less'), () => set(mine.quantity - step))}<T s={wide ? 'lead' : 'small'} w="bold" color={C.white} center fit accessibilityLiveRegion="polite" style={{ flex: 1 }}>{qty(mine.quantity, p.unit, t)}</T>{side(Plus, t('More'), () => set(mine.quantity + step), near(mine.quantity + step) > max)}</View>;
+  if (!mine) return <><Tap accessibilityRole="button" accessibilityLabel={`${t('Add')}: ${s.name}`} hitSlop={4} onPress={() => (!filled[g] && Object.keys(filled).length === 1 ? setAsk(true) : set(min))} style={[row, { height: high, borderRadius: R.m, justifyContent: 'center', gap: 6, backgroundColor: wide ? C.sage : C.sand, borderWidth: 1, borderColor: wide ? C.sage : '#F2DFBF' }]}><Plus size={wide ? 22 : 18} color={wide ? C.white : C.goldInk} /><T s={wide ? 'lead' : 'small'} w="semi" color={wide ? C.white : C.goldInk}>{t(wide ? 'Add to basket' : 'Add')}</T></Tap>{ask && <TwoOrders name={s.stallName ?? s.categoryName} group={g} onClose={() => setAsk(false)} onAdd={() => set(min)} />}</>;
+  const side = (I: typeof Plus, name: string, on: () => void, off = false) => <Tap accessibilityRole="button" accessibilityLabel={`${name}: ${s.name}`} disabled={off} hitSlop={4} onPress={on} depth={0.8} style={{ width: high, height: high, alignItems: 'center', justifyContent: 'center', opacity: off ? 0.35 : 1 }}><I size={wide ? 22 : 18} color={C.white} /></Tap>;
+  return <View style={[row, { height: high, borderRadius: R.m, backgroundColor: C.sage }]}>{side(near(mine.quantity - step) < min ? Trash : Minus, t('Less'), () => set(mine.quantity - step))}<T s={wide ? 'lead' : 'small'} w="bold" color={C.white} center fit accessibilityLiveRegion="polite" style={{ flex: 1 }}>{qty(mine.quantity, p.unit, t)}</T>{side(Plus, t('More'), () => set(mine.quantity + step), near(mine.quantity + step) > max)}</View>;
 }
 /** Always at hand while something is in a basket. */
 export function BasketBar({ group, bottom = 0 }: { group?: string; bottom?: number }) {
   const t = useT(), nav = useGo(), b = useBaskets(), g = pickBasket(b, group), list = g ? b[g]!.list : [];
   if (!g) return null;
-  return <View pointerEvents="box-none" style={{ position: 'absolute', left: 16, right: 16, bottom: bottom + 12 }}><Pressable accessibilityRole="button" onPress={() => nav.navigate('Basket', { group: g })} style={({ pressed }) => [row, lift, { minHeight: 58, borderRadius: R.l, backgroundColor: C.navy, paddingHorizontal: 12, gap: 12, opacity: pressed ? 0.9 : 1, borderWidth: 1, borderColor: 'rgba(230,189,118,0.45)' }]}>
+  return <View pointerEvents="box-none" style={{ position: 'absolute', left: 16, right: 16, bottom: bottom + 12 }}><Tap accessibilityRole="button" onPress={() => nav.navigate('Basket', { group: g })} style={[row, lift, { minHeight: 58, borderRadius: R.l, backgroundColor: C.sage, paddingHorizontal: 12, gap: 12, borderWidth: 1, borderColor: 'rgba(230,189,118,0.45)' }]}>
     <View style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: C.gold, alignItems: 'center', justifyContent: 'center' }}><Basket size={22} color={C.goldInk} /></View>
-    <View style={{ flex: 1 }}><T w="bold" color={C.white} numberOfLines={1}>{inr(Math.round(list.reduce((n, x) => n + x.amount * x.quantity, 0) * 100) / 100)}</T><T s="small" color={C.onNavy} numberOfLines={1}>{[t(list.length === 1 ? '{n} item' : '{n} items', { n: list.length }), b[g]!.name, Object.keys(b).length > 1 && t('{n} orders', { n: Object.keys(b).length })].filter(Boolean).join(' • ')}</T></View>
-    <T w="semi" color={C.goldBright}>{t('See basket')}</T><ArrowRight size={20} color={C.goldBright} /></Pressable></View>;
+    <View style={{ flex: 1 }}><T w="bold" color={C.white} numberOfLines={1}>{inr(Math.round(list.reduce((n, x) => n + x.amount * x.quantity, 0) * 100) / 100)}</T><T s="small" color={C.onDeep} numberOfLines={1}>{[t(list.length === 1 ? '{n} item' : '{n} items', { n: list.length }), b[g]!.name, Object.keys(b).length > 1 && t('{n} orders', { n: Object.keys(b).length })].filter(Boolean).join(' • ')}</T></View>
+    <T w="semi" color={C.goldBright}>{t('See basket')}</T><ArrowRight size={20} color={C.goldBright} /></Tap></View>;
 }
 /** Things that are no longer sold, or are sold out, leave the basket. While the whole shop is closed they stay. */
 export function useTidy(group: string, list: Want[], data: InBasket | undefined, ready: boolean) {

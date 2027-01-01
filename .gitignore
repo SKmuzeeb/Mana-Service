@@ -10,6 +10,7 @@ server/uploads/
 # Android
 server/apps/
 mobile/android/.gradle/
+mobile/android/.kotlin/
 mobile/android/**/build/
 mobile/android/**/.cxx/
 mobile/android/local.properties

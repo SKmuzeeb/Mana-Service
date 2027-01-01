@@ -16,6 +16,12 @@ interface Phone {
   stopRinging: (id: string | null) => void;
   /** A small copy of a photo they choose. Null when they chose none, 'bad' when it cannot be used. */
   pickPhoto: () => Promise<string | null>;
+  /** The same with the camera, smaller, for photos of the work. */
+  takePhoto: () => Promise<string | null>;
+  /** A small copy from the gallery, as small as one from the camera. */
+  pickSmall: () => Promise<string | null>;
+  /** A light touch that the finger feels, if the phone has it switched on. */
+  tick: () => void;
   locate: () => Promise<{ latitude: number; longitude: number } | null>;
   /** Fetches the new version and opens Android's install screen. Tells `update` how many percent are there. */
   update: (build: number, bytes: number) => Promise<boolean>;
@@ -23,7 +29,7 @@ interface Phone {
   playUpdate: (start: boolean) => Promise<boolean>;
   openPayApp: (url: string) => Promise<boolean>;
   /** Lets the payment page see and open the UPI apps on this phone. Call it before the page loads. */
-  payBridge: () => Promise<boolean>;
+  payBridge: () => Promise<boolean>; /** Android's own window for printing and for saving as a PDF, for the page that is on the screen. */ print: (name: string) => void;
   /** Google's token, 'cancelled', null when this phone cannot show the sheet, or `!` and why Google refused. */
   googleSheet: (clientId: string) => Promise<string | null>;
   googleSignIn: () => Promise<boolean>;

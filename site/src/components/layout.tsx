@@ -15,14 +15,14 @@ import { BasketBar } from './basket';
 import { useAuth } from '~/lib/auth';
 import { useConfig } from '~/lib/site';
 
-const top = ({ isActive }: { isActive: boolean }) => cn('whitespace-nowrap rounded-control px-3 py-2 text-sm font-medium transition-colors', isActive ? 'bg-hover text-gold' : 'text-white hover:bg-hover');
+const top = ({ isActive }: { isActive: boolean }) => cn('whitespace-nowrap rounded-control px-3 py-2 text-sm font-medium transition-colors', isActive ? 'bg-white text-brand' : 'text-ink hover:bg-white/70');
 
 function Header() {
   const { t, lang } = useI18n(), { user, ready, signOut } = useAuth(), go = useNavigate(), at = useLocation();
   const next = ['/sign-in', '/sign-up', '/reset-password'].includes(at.pathname) ? at.search : `?next=${encodeURIComponent(at.pathname + at.search)}`;
-  return <header className="sticky top-0 z-40 on-navy bg-brand">
+  return <header className="sticky top-0 z-40 bg-[#d7ebdf]/95 backdrop-blur">
     <div className="wrap flex h-16 items-center gap-2">
-      <Link to="/" className="mr-4 shrink-0 max-sm:mr-1"><Brand note="Home concierge" /></Link>
+      <Link to="/" className="mr-4 shrink-0 max-sm:mr-1"><Brand dark note="Home concierge" /></Link>
       <nav aria-label={t('Main')} className="hidden items-center md:flex"><NavLink to="/services" className={top}>{t('Services')}</NavLink>{user && <NavLink to="/bookings" className={top}>{t('My bookings')}</NavLink>}{[['/#about', 'About us'], ['/#how', 'How it works'], ['/contact', 'Contact']].filter(([to]) => lang === 'en' || to !== '/#how').map(([to, l]) => <Link key={to} to={to!} className={cn(top({ isActive: false }), 'hidden lg:block')}>{t(l!)}</Link>)}</nav>
       <div className="ml-auto flex items-center gap-1"><LanguageMenu />
         {!ready ? <Skeleton className="size-9 rounded-full" /> : user ? <><Notifications to="/bookings" empty="Updates about your bookings will appear here." />

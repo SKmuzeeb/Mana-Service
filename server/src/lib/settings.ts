@@ -19,6 +19,8 @@ export const settingsSchema = z.object({
   /** Whole days that earned money stays before it can be taken out. With 1, what came in up to last midnight can go today. */
   providerWaitDays: waitDays,
   ownerWaitDays: waitDays,
+  /** Work that was not good is done again for free within these days. 0 switches the promise off. */
+  redoDays: z.number('Enter a number of days').int('Enter whole days').min(0, 'Enter 0 or more').max(60, 'Enter 60 or less').default(7),
   /** Rupees added to every visit for coming to the door. With 0 nobody sees it. Orders from shops never have it. */
   doorstepFee: z.number('Enter an amount').min(0, 'Enter 0 or more').max(10_000, 'Enter 10,000 or less').default(0),
   /** Who gets the doorstep cost: the person who comes, or Shaan. */
@@ -31,7 +33,7 @@ export const settingsSchema = z.object({
 export type Settings = z.infer<typeof settingsSchema>;
 export const defaultSettings: Settings = {
   businessName: 'Shaan', tagline: 'Local Services. Made Easy.', supportPhone: '', supportEmail: '', address: '', customerStoreUrl: '', providerStoreUrl: '',
-  paymentsEnabled: true, acceptNewProviders: true, requireIdentityForApproval: false, minWithdrawal: 100, providerWaitDays: 1, ownerWaitDays: 1, doorstepFee: 0, doorstepToProvider: true, gstPercent: 0, gstin: '',
+  paymentsEnabled: true, acceptNewProviders: true, requireIdentityForApproval: false, minWithdrawal: 100, providerWaitDays: 1, ownerWaitDays: 1, redoDays: 7, doorstepFee: 0, doorstepToProvider: true, gstPercent: 0, gstin: '',
 };
 export async function getSettings(): Promise<Settings> {
   const stored = await rows('SELECT key, value FROM settings');
