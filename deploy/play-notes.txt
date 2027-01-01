@@ -1,0 +1,6 @@
+A calm new look for the whole app, with a new logo.
+- Coming and past bookings are on one page
+- Bills and other pages open inside the app
+- Providers can add photos of their work
+- If a job is not done well, ask for a free redo
+- Many small fixes

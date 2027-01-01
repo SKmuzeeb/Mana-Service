@@ -25,6 +25,7 @@
     "apps": "npm run build && node mobile/build-apps.ts",
     "apps:upload": "node deploy/apps.ts",
     "apps:store": "node mobile/build-apps.ts --store",
+    "apps:testers": "node deploy/play.ts",
     "typecheck": "npm run typecheck -w server && npm run typecheck -w web && npm run typecheck -w site && npm run typecheck -w provider",
     "test": "npm run test -w server",
     "catalogue": "node server/scripts/catalogue.ts",
