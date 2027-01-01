@@ -774,6 +774,14 @@ describe('Google sign-in', () => {
       jwt.sign({ sub: 'x', email: mail, email_verified: true }, other.privateKey, { algorithm: 'RS256', keyid: 'test', audience: 'test-client', issuer: 'https://accounts.google.com' }),
       jwt.sign({ sub: 'x', email: mail, email_verified: true }, 'secret', { keyid: 'test', audience: 'test-client', issuer: 'https://accounts.google.com' })]) expect((await post('google', { credential })).status).toBe(401);
   });
+  it('signs a customer in with Google for an assistant', async () => {
+    const back = 'https://claude.ai/api/mcp/auth_callback', { client_id } = (await http().post('/mcp/register').send({ client_name: 'Claude', redirect_uris: [back] })).body;
+    const ask = { response_type: 'code', client_id, redirect_uri: back, code_challenge: 'c'.repeat(43), code_challenge_method: 'S256' };
+    expect((await http().get('/mcp/authorize').query(ask)).text).toContain('accounts.google.com/gsi/client');
+    const send = (credential: string) => http().post('/mcp/authorize').type('form').send({ ...ask, credential });
+    expect((await send('not-real-'.repeat(20))).status).toBeGreaterThanOrEqual(400);
+    const r = await send(token('talk1', 'talker-google@gmail.test')); expect(r.status).toBe(303); expect(r.headers.location).toContain('https://claude.ai/api/mcp/auth_callback?code=');
+  });
   it('gives a new customer an account at once, without a phone number', async () => {
     const proof = { credential: token('c1', 'asha@gmail.test') };
     const first = client(ok(await post('site/google', { proof, language: 'te' })).accessToken), again = client(ok(await post('site/google', { proof })).accessToken);

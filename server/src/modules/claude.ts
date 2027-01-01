@@ -1,6 +1,6 @@
 // Lets a customer use Shaan by talking to Claude or another assistant that speaks MCP. The assistant gets a link, `/mcp`, and sends the person here to sign in.
 // Every tool is one of our own endpoints, called as that customer, so the rules, prices and limits are the same as in the app.
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import express, { Router, type Request, type Response } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
@@ -60,24 +60,26 @@ function asked(q: Request, r: Response, from: any) {
   if (wrong) { page(q, r.status(400), '', `<p class="bad">${wrong}</p>`); return null; }
   return { client: client!, uri };
 }
-function page(q: Request, r: Response, to: string, inside: string) {
+function page(q: Request, r: Response, to: string, inside: string, script = '') {
+  const nonce = randomBytes(16).toString('base64'), google = script ? 'https://accounts.google.com/gsi/' : '';
   // The browser also checks where a form leads after we answer it, so the way back has to be named.
-  r.set({ 'Content-Security-Policy': `default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self' ${to}; frame-ancestors 'none'; base-uri 'none'`, 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex', 'Referrer-Policy': 'no-referrer' }).type('html').send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Connect Shaan</title><style>
+  r.set({ 'Content-Security-Policy': `default-src 'none'; style-src 'unsafe-inline' ${google && `${google}style`}; img-src 'self' data:; ${google && `script-src 'nonce-${nonce}' ${google}client; connect-src ${google}; frame-src ${google};`} form-action 'self' ${to}; frame-ancestors 'none'; base-uri 'none'`, 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex', 'Referrer-Policy': 'strict-origin-when-cross-origin' }).type('html').send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Connect Shaan</title><style>
 *{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px;background:#f3f6f7;color:#15272d;font:16px/1.5 system-ui,sans-serif}main{width:100%;max-width:400px;background:#fff;border-radius:20px;padding:28px;box-shadow:0 8px 30px #00607a1a}
 h1{font-size:22px;margin:0 0 6px}p{margin:0 0 16px;color:#4b6067}ul{margin:0 0 18px;padding-left:20px;color:#4b6067}label{display:block;font-weight:600;margin:14px 0 6px}input{width:100%;font:inherit;padding:12px;border:1px solid #b9c8cd;border-radius:12px}input:focus{outline:2px solid #00607a;border-color:#00607a}
-button{width:100%;margin-top:20px;padding:13px;border:0;border-radius:12px;background:#00607a;color:#fff;font:600 16px system-ui;cursor:pointer}.bad{background:#fdecea;color:#9b1c13;padding:10px 12px;border-radius:12px}small{display:block;margin-top:16px;color:#4b6067}a{color:#00607a}</style></head><body><main>${inside}</main></body></html>`);
+button{width:100%;margin-top:20px;padding:13px;border:0;border-radius:12px;background:#00607a;color:#fff;font:600 16px system-ui;cursor:pointer}.bad{background:#fdecea;color:#9b1c13;padding:10px 12px;border-radius:12px}small{display:block;margin-top:16px;color:#4b6067}a{color:#00607a}#g{display:flex;justify-content:center;min-height:44px}.or{display:flex;align-items:center;gap:12px;margin:18px 0 0;font-size:14px}.or:before,.or:after{content:'';flex:1;height:1px;background:#d5dfe2}</style></head><body><main>${inside}</main>${script && `<script nonce="${nonce}">${script}</script><script nonce="${nonce}" src="https://accounts.google.com/gsi/client" async></script>`}</body></html>`);
 }
 function signIn(q: Request, r: Response, x: { client: Client; uri: string }, from: any, error = '') {
-  const to = new URL(x.uri);
+  const to = new URL(x.uri), id = config.GOOGLE_CLIENT_ID, hidden = ASKED.map((k) => `<input type="hidden" name="${k}" value="${esc(from[k])}">`).join('');
   page(q, r, to.origin, `<h1>Connect Shaan</h1><p><b>${esc(x.client.name)}</b> (${esc(to.hostname)}) wants to use your Shaan account. It will be able to:</p><ul><li>see your bookings and saved addresses</li><li>book and cancel for you, when you tell it to</li></ul>${error && `<p class="bad" role="alert">${esc(error)}</p>`}
-<form method="post" action="/mcp/authorize">${ASKED.map((k) => `<input type="hidden" name="${k}" value="${esc(from[k])}">`).join('')}<label for="l">Email or phone number</label><input id="l" name="login" autocomplete="username" required value="${esc(from.login)}"><label for="p">Password</label><input id="p" name="password" type="password" autocomplete="current-password" required><button>Sign in and allow</button></form>
-<small>Your assistant never sees your password, and it cannot pay for you. No account or no password yet? <a href="${esc(config.SITE_URL || '')}/" target="_blank" rel="noopener">Open Shaan</a> first.</small>`);
+${id && `<form id="f" method="post" action="/mcp/authorize">${hidden}<input type="hidden" name="credential"><div id="g"></div></form><p class="or">or</p>`}<form method="post" action="/mcp/authorize">${hidden}<label for="l">Email or phone number</label><input id="l" name="login" autocomplete="username" required value="${esc(from.login)}"><label for="p">Password</label><input id="p" name="password" type="password" autocomplete="current-password" required><button>Sign in and allow</button></form>
+<small>Your assistant never sees your password, and it cannot pay for you. No account or no password yet? <a href="${esc(config.SITE_URL || '')}/" target="_blank" rel="noopener">Open Shaan</a> first.</small>`, id && `window.onGoogleLibraryLoad=function(){var i=google.accounts.id,f=document.getElementById('f');i.initialize({client_id:${JSON.stringify(id)},auto_select:false,callback:function(r){f.credential.value=r.credential;f.submit()}});i.renderButton(document.getElementById('g'),{theme:'outline',size:'large',shape:'pill',text:'continue_with',width:Math.min(344,f.clientWidth)})}`);
 }
 claude.get('/mcp/authorize', (q, r) => { const x = asked(q, r, q.query); if (x) signIn(q, r, x, q.query); });
 claude.post('/mcp/authorize', async (q, r) => {
   const x = asked(q, r, q.body ?? {});
   if (!x) return;
-  const made = await call(q, 'POST', '/auth/mobile/login', undefined, { type: 'customer', login: String(q.body.login ?? ''), password: String(q.body.password ?? '') });
+  const made = q.body.credential ? await call(q, 'POST', '/auth/mobile/google', undefined, { type: 'customer', proof: { credential: String(q.body.credential) } })
+    : await call(q, 'POST', '/auth/mobile/login', undefined, { type: 'customer', login: String(q.body.login ?? ''), password: String(q.body.password ?? '') });
   if (made.status >= 300) { const e = made.body.error; return signIn(q, r.status(made.status), x, q.body, Object.values(e?.fields ?? {})[0] as string ?? e?.message ?? 'Please try again.'); }
   const to = new URL(x.uri);
   to.searchParams.set('code', seal('code', 60, { refresh: made.body.data.refreshToken, challenge: q.body.code_challenge, uri: x.uri, client: q.body.client_id }));
