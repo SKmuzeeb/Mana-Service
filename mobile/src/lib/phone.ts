@@ -1,6 +1,6 @@
 // What the Android side offers: storage, alerts, the job alarm, location and other apps. See PhoneModule.java.
 import { AppState, DeviceEventEmitter, NativeModules, PermissionsAndroid, type Permission } from 'react-native';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useState } from 'react';
 
 export interface PhoneState { token: string | null; notifications: boolean; fullScreen: boolean }
 export interface RingingJob { id: string; key: string; service: string; when: string; place: string; price: string; distance: string; /** Of what was ordered. */ photo: string }
@@ -21,17 +21,6 @@ interface Phone {
   update: (build: number, bytes: number) => Promise<boolean>;
   /** For copies from Google Play: whether Play has a newer version, and with `start` its own update screen. */
   playUpdate: (start: boolean) => Promise<boolean>;
-  /** The phone's own free speech recognition and voice. Only the customer app uses them. */
-  canListen: () => Promise<boolean>;
-  listen: (lang: string) => void;
-  /** Listens without silencing what is being said, so that people can interrupt. */
-  listenOver: (lang: string) => void;
-  /** Listens quietly for "Hey Shaan". */
-  waitForName: (lang: string) => void;
-  stopListening: () => void;
-  /** A `spoken` event comes when it has finished. */
-  say: (text: string, lang: string) => void;
-  hush: () => void;
   openPayApp: (url: string) => Promise<boolean>;
   /** Lets the payment page see and open the UPI apps on this phone. Call it before the page loads. */
   payBridge: () => Promise<boolean>;
@@ -87,15 +76,3 @@ export async function locate() {
   }
   return phone.locate();
 }
-export interface Voice { kind: 'heard' | 'final' | 'level' | 'error' | 'spoken' | 'tongue'; text: string; level: number }
-export function onVoice(run: (v: Voice) => void) { const s = DeviceEventEmitter.addListener('voice', run); return () => s.remove(); }
-/** Asks for the microphone. 'never' means only the settings page can turn it on. */
-export async function askMicrophone(): Promise<'yes' | 'no' | 'never'> {
-  const r = await inTurn(() => PermissionsAndroid.request('android.permission.RECORD_AUDIO')).catch(() => 'denied');
-  return r === 'granted' ? 'yes' : r === 'never_ask_again' ? 'never' : 'no';
-}
-export const mayListen = () => PermissionsAndroid.check('android.permission.RECORD_AUDIO');
-/** Whether the app waits for "Hey Shaan": '1' on, '0' off, nothing until they chose. */
-const waiters = new Set<() => void>();
-export const setWake = (on: boolean) => { kept.wake = on ? '1' : '0'; phone.keep('wake', kept.wake); waiters.forEach((f) => f()); };
-export const useWake = () => useSyncExternalStore((f) => { waiters.add(f); return () => waiters.delete(f); }, () => kept.wake ?? '');

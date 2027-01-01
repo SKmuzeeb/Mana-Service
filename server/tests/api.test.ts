@@ -7,7 +7,6 @@ import sharp from 'sharp';
 import { config } from '../src/config.ts';
 import { one, pool, rows } from '../src/db.ts';
 import { keys } from '../src/lib/google.ts';
-import { brains } from '../src/modules/assistant.ts';
 import { ringJobs } from '../src/lib/offers.ts';
 import { pushed } from '../src/lib/push.ts';
 import { checkRefunds } from '../src/lib/refunds.ts';
@@ -784,18 +783,6 @@ describe('Google sign-in', () => {
     for (const credential of [token('x', mail, {}, { audience: 'another' }), token('x', mail, {}, { issuer: 'https://evil.test' }), token('x', mail, {}, { expiresIn: '-1h' }), token('x', mail, { email_verified: false }),
       jwt.sign({ sub: 'x', email: mail, email_verified: true }, other.privateKey, { algorithm: 'RS256', keyid: 'test', audience: 'test-client', issuer: 'https://accounts.google.com' }),
       jwt.sign({ sub: 'x', email: mail, email_verified: true }, 'secret', { keyid: 'test', audience: 'test-client', issuer: 'https://accounts.google.com' })]) expect((await post('google', { credential })).status).toBe(401);
-  });
-  it('asks a free AI what a customer meant, and goes on without it', async () => {
-    const real = globalThis.fetch, ask = { said: 'நாளை சோபா', lang: 'ta' }; let n = 0, answer: unknown = '', status = 200;
-    brains.splice(0, brains.length, { name: 'One', url: 'https://one.test', key: 'k', model: 'm' });
-    globalThis.fetch = (async (u: any, o: any) => { if (!String(u).startsWith('https://one.test')) return real(u, o); n++; return new Response(JSON.stringify({ choices: [{ message: { content: answer } }] }), { status }); }) as typeof fetch;
-    try {
-      answer = '{"wish":"book","words":["sofa"],"day":"2027-01-02","time":"25:00","stars":9,"extra":1}';
-      expect(ok(await http().post('/api/v1/public/assistant').send(ask))).toEqual({ wish: 'book', words: ['sofa'], day: '2027-01-02', time: '', quantity: null, answer: null, stars: null, message: '', place: '', language: null, other: false, reply: '' });
-      answer = 'not json'; expect((await http().post('/api/v1/public/assistant').send(ask)).status).toBe(503);
-      answer = 'எந்த நாள்?'; n = 0; for (const _ of [1, 2]) expect(ok(await http().post('/api/v1/public/assistant/say').send({ text: 'Which day?', lang: 'ta' })).text).toBe('எந்த நாள்?'); expect(n).toBe(1);
-      status = 429; n = 0; expect((await http().post('/api/v1/public/assistant').send(ask)).status).toBe(503); expect((await http().post('/api/v1/public/assistant').send(ask)).status).toBe(503); expect(n).toBe(1); // it rests
-    } finally { globalThis.fetch = real; brains.length = 0; }
   });
   it('signs a customer in with Google for an assistant', async () => {
     const back = 'https://claude.ai/api/mcp/auth_callback', { client_id } = (await http().post('/mcp/register').send({ client_name: 'Claude', redirect_uris: [back] })).body;

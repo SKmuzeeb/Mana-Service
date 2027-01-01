@@ -60,7 +60,7 @@ public class PhoneModule extends ReactContextBaseJavaModule {
 
     PhoneModule(ReactApplicationContext c) { super(c); this.c = c; live = this; }
     @Override public String getName() { return "Phone"; }
-    @Override public void invalidate() { if (live == this) live = null; main.post(() -> { Ears.stop(); Ears.loud(c, 0); }); super.invalidate(); }
+    @Override public void invalidate() { if (live == this) live = null; super.invalidate(); }
     static boolean isId(String s) { return s != null && s.matches("[0-9a-fA-F-]{36}"); }
 
     /** Tells the screens that something changed. Nothing happens while they are not running. */
@@ -131,29 +131,6 @@ public class PhoneModule extends ReactContextBaseJavaModule {
             done.resolve(p);
         }));
     }
-
-    /* ---------- the voice button ---------- */
-    @ReactMethod public void canListen(Promise done) { done.resolve(Ears.can(c)); }
-    /** The screens have asked for the microphone before this. What is heard comes as `voice` events. */
-    @ReactMethod public void listen(String lang) { hear(lang, false, false); }
-    /** Listens while it speaks. */
-    @ReactMethod public void listenOver(String lang) { hear(lang, false, true); }
-    /** Waits for "Hey Shaan" while the app is open. Each try is short, and the screens ask again. */
-    @ReactMethod public void waitForName(String lang) { hear(lang, true, false); }
-    private void hear(String lang, boolean waiting, boolean over) {
-        main.post(() -> {
-            if (waiting && Ears.busy(c)) { voice("error", "busy", 0); return; }
-            try { Ears.listen(c, lang, waiting, over, this::voice); } catch (RuntimeException e) { Ears.stop(); voice("error", "other", 0); }
-        });
-    }
-    private void voice(String kind, String text, double level) {
-        if (live != this || !c.hasActiveReactInstance()) return;
-        WritableMap e = Arguments.createMap(); e.putString("kind", kind); e.putString("text", text); e.putDouble("level", level);
-        try { c.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter.class).emit("voice", e); } catch (RuntimeException ignored) { } // closing down
-    }
-    @ReactMethod public void stopListening() { main.post(() -> { Ears.stop(); Ears.loud(c, 400); }); }
-    @ReactMethod public void say(String text, String lang) { main.post(() -> Ears.say(c, text, lang, this::voice)); }
-    @ReactMethod public void hush() { main.post(Ears::hush); }
 
     /* ---------- other apps ---------- */
     private boolean start(Intent i) {

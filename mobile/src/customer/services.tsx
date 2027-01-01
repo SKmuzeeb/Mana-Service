@@ -28,7 +28,7 @@ function Chips({ on, items, back, onPick }: { on?: string; items: { id?: string;
 /** All services, two in a row. More come by themselves while scrolling. */
 export function Services({ tab }: { tab?: boolean }) {
   const p = useRoute<RouteProp<Pages, 'Services'>>().params, t = useT(), i = useSafeAreaInsets(), { place, setPlace, soon } = usePlace(), cats = useCategories(place?.id);
-  const [term, setTerm] = useState(p?.term ?? ''), [cat, setCat] = useState(p?.categoryId), [pulling, setPulling] = useState(false), [choose, setChoose] = useState(false), search = useDebounced(term.trim());
+  const [term, setTerm] = useState(''), [cat, setCat] = useState(p?.categoryId), [pulling, setPulling] = useState(false), [choose, setChoose] = useState(false), search = useDebounced(term.trim());
   const all = cats.data ?? [], current = all.find((c) => c.id === cat), root = current?.parentId ?? current?.id, full = (parent: string | null) => all.filter((c) => c.parentId === parent && countIn(all, c) > 0), roots = full(null), kids = root ? full(root) : [];
   // A delivery group shows its shops. Without a search, "All" shows the work we do: things from shops are found inside their shop.
   const shops = !search && !p?.ids && current?.kind === 'goods', visits = all.some((c) => c.kind !== 'goods' && c.serviceCount > 0), stalls = useStalls(root, shops);

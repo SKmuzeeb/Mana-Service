@@ -35,12 +35,6 @@ const parsed = z.object({
   CASHFREE_ENV: z.enum(['sandbox', 'production']).default('sandbox'),
   /** Rings the provider app on locked phones: Firebase's service account key, as base64. */
   FIREBASE_KEY: z.string().default(''),
-  /** Free AI services for the voice button. Without a key the phone understands English, Telugu and Hindi by itself. */
-  GEMINI_KEY: z.string().trim().default(''),
-  GEMINI_MODEL: z.string().default('gemini-3.5-flash-lite'),
-  GEMINI_MODEL_2: z.string().default('gemini-3.1-flash-lite'),
-  GROQ_KEY: z.string().trim().default(''),
-  GROQ_MODEL: z.string().default('openai/gpt-oss-120b'),
   /** One address for all three websites: customers at /, providers at /work, admin at /admin. */
   ONE_ADDRESS: z.enum(['', 'true']).default(''),
   DATABASE_CA: z.string().default('').transform((s) => s.replaceAll('\\n', '\n')),
