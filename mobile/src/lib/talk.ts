@@ -74,3 +74,13 @@ export async function match<S extends { id: string; name: string }>(words: strin
   const best = [...score.values()].sort((a, b) => b.n - a.n || a.s.name.length - b.s.name.length)[0];
   return best ? { s: best.s, sure: best.named === words.length } : null;
 }
+
+export type Chat = 'hello' | 'how' | 'who' | 'thanks' | 'bye' | 'yes' | 'no';
+const CHAT: [Chat, string][] = [
+  ['how', 'how are you|how r u|ఎలా ఉన్నావ్|ఎలా ఉన్నారు|ఎలా ఉన్నావు|బాగున్నారా|कैसे हो|कैसे हैं|कैसी हो'], ['who', 'who are you|your name|what can you do|నువ్వు ఎవరు|మీరు ఎవరు|నీ పేరు|ఏం చేయగలవు|तुम कौन|आप कौन|तुम्हारा नाम|क्या कर सकते'],
+  ['thanks', 'thanks|thank you|థాంక్స్|థాంక్యూ|ధన్యవాదాలు|धन्यवाद|शुक्रिया|थैंक'], ['bye', 'bye|goodbye|stop listening|nothing|బై|ఏమీ వద్దు|बाय|कुछ नहीं'],
+  ['no', 'no|nope|వద్దు|కాదు|नहीं|मत'], ['yes', 'yes|yeah|yep|ok|okay|sure|correct|అవును|సరే|ఓకే|హా|हाँ|हां|जी|ठीक|ओके'],
+  ['hello', 'hello|hi|hey|good morning|good afternoon|good evening|namaste|హలో|హాయ్|నమస్తే|నమస్కారం|हेलो|हैलो|हाय|नमस्ते|नमस्कार'],
+];
+/** Friendly words, when that is all they said. */
+export const chat = (heard: string): Chat | null => { const s = ` ${heard.toLowerCase().normalize('NFC').replace(/[,.?!।"']/g, ' ')} `; return s.trim().split(/\s+/).length > 6 || has(s, BOOK) ? null : CHAT.find(([, w]) => w.split('|').some((x) => s.includes(` ${x} `)))?.[0] ?? null; };

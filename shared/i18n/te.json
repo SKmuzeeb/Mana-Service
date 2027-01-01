@@ -1814,7 +1814,6 @@
  "There is no code yet. It comes when somebody takes your booking.": "ఇంకా కోడ్ రాలేదు. ఎవరైనా మీ బుకింగ్ తీసుకున్నాక వస్తుంది.",
  "We could not find “{name}” here. Please say it another way.": "“{name}” ఇక్కడ దొరకలేదు. ఇంకోలా చెప్పండి.",
  "What would you like to book?": "ఏం బుక్ చేయాలి?",
- "Please choose the date and time.": "తేదీ, సమయం ఎంచుకోండి.",
  "We did not hear anything.": "మాకు ఏమీ వినపడలేదు.",
  "Please check your internet and try again.": "మీ ఇంటర్నెట్ చూసి మళ్లీ ప్రయత్నించండి.",
  "Your phone cannot listen in this language. Choose English in Account, or add the language in the Google app.": "మీ ఫోన్ ఈ భాషలో వినలేదు. అకౌంట్‌లో English ఎంచుకోండి, లేదా Google యాప్‌లో ఈ భాషను చేర్చండి.",
@@ -1830,5 +1829,16 @@
  "Book sofa cleaning tomorrow at 10": "రేపు 10 గంటలకు సోఫా క్లీనింగ్ బుక్ చేయి",
  "Order 1 kg chicken": "1 కిలో చికెన్ ఆర్డర్ చేయి",
  "Show my bookings": "నా బుకింగ్‌లు చూపించు",
- "What is my code?": "నా కోడ్ ఏంటి?"
+ "What is my code?": "నా కోడ్ ఏంటి?",
+ "Hello! What do you need today?": "హలో! ఈరోజు మీకు ఏం కావాలి?",
+ "All right. What do you need?": "సరే. మీకు ఏం కావాలి?",
+ "Okay. Tap the mic when you need me.": "సరే. కావాల్సినప్పుడు మైక్ నొక్కండి.",
+ "I am fine, thank you! What can I book for you?": "నేను బాగున్నాను, థాంక్స్! మీకు ఏం బుక్ చేయాలి?",
+ "I am the Shaan helper. I can book services, order food, and show your bookings. What do you need?": "నేను షాన్ హెల్పర్‌ని. సర్వీసులు బుక్ చేస్తాను, ఫుడ్ ఆర్డర్ చేస్తాను, మీ బుకింగ్‌లు చూపిస్తాను. మీకు ఏం కావాలి?",
+ "You are welcome! Anything else?": "పర్వాలేదు! ఇంకా ఏమైనా కావాలా?",
+ "Do you mean {name}?": "{name} కావాలా?",
+ "What time should we come?": "ఎన్ని గంటలకు రావాలి?",
+ "Which day should we come?": "ఏ రోజు రావాలి?",
+ "For {name}, which day and time?": "{name} కోసం ఏ రోజు, ఎన్ని గంటలకు రావాలి?",
+ "Are you there? Tell me what you need.": "ఉన్నారా? మీకు ఏం కావాలో చెప్పండి."
 }

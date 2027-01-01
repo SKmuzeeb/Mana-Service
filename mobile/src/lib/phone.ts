@@ -25,7 +25,9 @@ interface Phone {
   canListen: () => Promise<boolean>;
   listen: (lang: string) => void;
   stopListening: () => void;
+  /** A `spoken` event comes when it has finished. */
   say: (text: string, lang: string) => void;
+  hush: () => void;
   openPayApp: (url: string) => Promise<boolean>;
   /** Lets the payment page see and open the UPI apps on this phone. Call it before the page loads. */
   payBridge: () => Promise<boolean>;
@@ -81,7 +83,7 @@ export async function locate() {
   }
   return phone.locate();
 }
-export interface Voice { kind: 'heard' | 'final' | 'level' | 'error'; text: string; level: number }
+export interface Voice { kind: 'heard' | 'final' | 'level' | 'error' | 'spoken'; text: string; level: number }
 export function onVoice(run: (v: Voice) => void) { const s = DeviceEventEmitter.addListener('voice', run); return () => s.remove(); }
 /** Asks for the microphone. 'never' means only the settings page can turn it on. */
 export async function askMicrophone(): Promise<'yes' | 'no' | 'never'> {

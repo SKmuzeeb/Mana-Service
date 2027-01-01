@@ -1814,7 +1814,6 @@
  "There is no code yet. It comes when somebody takes your booking.": "अभी कोड नहीं आया है। जब कोई आपकी बुकिंग लेगा, तब आएगा।",
  "We could not find “{name}” here. Please say it another way.": "“{name}” यहाँ नहीं मिला। दूसरी तरह से बोलें।",
  "What would you like to book?": "आप क्या बुक करना चाहते हैं?",
- "Please choose the date and time.": "तारीख और समय चुनें।",
  "We did not hear anything.": "हमें कुछ सुनाई नहीं दिया।",
  "Please check your internet and try again.": "अपना इंटरनेट देखें और फिर कोशिश करें।",
  "Your phone cannot listen in this language. Choose English in Account, or add the language in the Google app.": "आपका फ़ोन इस भाषा में नहीं सुन सकता। अकाउंट में English चुनें, या Google ऐप में यह भाषा जोड़ें।",
@@ -1830,5 +1829,16 @@
  "Book sofa cleaning tomorrow at 10": "कल 10 बजे सोफा क्लीनिंग बुक करो",
  "Order 1 kg chicken": "1 किलो चिकन ऑर्डर करो",
  "Show my bookings": "मेरी बुकिंग दिखाओ",
- "What is my code?": "मेरा कोड क्या है?"
+ "What is my code?": "मेरा कोड क्या है?",
+ "Hello! What do you need today?": "नमस्ते! आज आपको क्या चाहिए?",
+ "All right. What do you need?": "ठीक है। आपको क्या चाहिए?",
+ "Okay. Tap the mic when you need me.": "ठीक है। ज़रूरत हो तो माइक दबाएँ।",
+ "I am fine, thank you! What can I book for you?": "मैं ठीक हूँ, धन्यवाद! आपके लिए क्या बुक करूँ?",
+ "I am the Shaan helper. I can book services, order food, and show your bookings. What do you need?": "मैं शान हेल्पर हूँ। सर्विस बुक करना, खाना ऑर्डर करना और आपकी बुकिंग दिखाना, सब कर सकता हूँ। आपको क्या चाहिए?",
+ "You are welcome! Anything else?": "कोई बात नहीं! और कुछ चाहिए?",
+ "Do you mean {name}?": "क्या आपको {name} चाहिए?",
+ "What time should we come?": "हम कितने बजे आएँ?",
+ "Which day should we come?": "हम किस दिन आएँ?",
+ "For {name}, which day and time?": "{name} के लिए किस दिन और कितने बजे आएँ?",
+ "Are you there? Tell me what you need.": "क्या आप हैं? बताइए, क्या चाहिए।"
 }

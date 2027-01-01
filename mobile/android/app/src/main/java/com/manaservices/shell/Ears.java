@@ -7,12 +7,13 @@ import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
 import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
 import java.util.ArrayList;
 import java.util.Locale;
 
 /** Listens and speaks with what the phone already has, so it costs nothing. Use it on the main thread. */
 final class Ears {
-    /** `kind` is heard, final, level or error. */
+    /** `kind` is heard, final, level, error or spoken. */
     interface Told { void tell(String kind, String text, double level); }
     private static SpeechRecognizer ear;
     private static TextToSpeech mouth;
@@ -50,10 +51,20 @@ final class Ears {
     /** Turns the microphone off. */
     static void stop() { SpeechRecognizer e = ear; ear = null; if (e != null) { e.cancel(); e.destroy(); } }
 
-    static void say(Context c, String text, String lang) {
-        if (mouth == null) mouth = new TextToSpeech(c.getApplicationContext(), (s) -> { ready = s == TextToSpeech.SUCCESS; if (ready) speak(text, lang); });
-        else if (ready) speak(text, lang);
+    /** Says it, then tells `spoken`, also when this phone has no voice for the language. */
+    static void say(Context c, String text, String lang, Told to) {
+        if (mouth == null) mouth = new TextToSpeech(c.getApplicationContext(), (s) -> { ready = s == TextToSpeech.SUCCESS; speak(text, lang, to); });
+        else speak(text, lang, to);
     }
-    private static void speak(String text, String lang) { if (mouth != null && mouth.setLanguage(Locale.forLanguageTag(lang)) >= TextToSpeech.LANG_AVAILABLE) mouth.speak(text, TextToSpeech.QUEUE_FLUSH, null, "shaan"); }
+    private static void speak(String text, String lang, Told to) {
+        if (!ready || mouth == null || mouth.setLanguage(Locale.forLanguageTag(lang)) < TextToSpeech.LANG_AVAILABLE) { to.tell("spoken", text, 0); return; }
+        mouth.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+            @Override public void onStart(String id) { }
+            @Override public void onDone(String id) { to.tell("spoken", text, 0); }
+            @Override public void onError(String id) { to.tell("spoken", text, 0); }
+        });
+        if (mouth.speak(text, TextToSpeech.QUEUE_FLUSH, null, "shaan") != TextToSpeech.SUCCESS) to.tell("spoken", text, 0);
+    }
+    static void hush() { if (mouth != null) mouth.stop(); }
     private Ears() { }
 }

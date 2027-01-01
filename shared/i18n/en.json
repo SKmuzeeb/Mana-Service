@@ -2741,7 +2741,6 @@
  "There is no code yet. It comes when somebody takes your booking.": "There is no code yet. It comes when somebody takes your booking.",
  "We could not find “{name}” here. Please say it another way.": "We could not find “{name}” here. Please say it another way.",
  "What would you like to book?": "What would you like to book?",
- "Please choose the date and time.": "Please choose the date and time.",
  "We did not hear anything.": "We did not hear anything.",
  "Please check your internet and try again.": "Please check your internet and try again.",
  "Your phone cannot listen in this language. Choose English in Account, or add the language in the Google app.": "Your phone cannot listen in this language. Choose English in Account, or add the language in the Google app.",
@@ -2757,5 +2756,16 @@
  "Book sofa cleaning tomorrow at 10": "Book sofa cleaning tomorrow at 10",
  "Order 1 kg chicken": "Order 1 kg chicken",
  "Show my bookings": "Show my bookings",
- "What is my code?": "What is my code?"
+ "What is my code?": "What is my code?",
+ "Hello! What do you need today?": "Hello! What do you need today?",
+ "All right. What do you need?": "All right. What do you need?",
+ "Okay. Tap the mic when you need me.": "Okay. Tap the mic when you need me.",
+ "I am fine, thank you! What can I book for you?": "I am fine, thank you! What can I book for you?",
+ "I am the Shaan helper. I can book services, order food, and show your bookings. What do you need?": "I am the Shaan helper. I can book services, order food, and show your bookings. What do you need?",
+ "You are welcome! Anything else?": "You are welcome! Anything else?",
+ "Do you mean {name}?": "Do you mean {name}?",
+ "What time should we come?": "What time should we come?",
+ "Which day should we come?": "Which day should we come?",
+ "For {name}, which day and time?": "For {name}, which day and time?",
+ "Are you there? Tell me what you need.": "Are you there? Tell me what you need."
 }

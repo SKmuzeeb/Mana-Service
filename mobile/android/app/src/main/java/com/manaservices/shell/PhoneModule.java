@@ -144,7 +144,8 @@ public class PhoneModule extends ReactContextBaseJavaModule {
         try { c.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter.class).emit("voice", e); } catch (RuntimeException ignored) { } // closing down
     }
     @ReactMethod public void stopListening() { main.post(Ears::stop); }
-    @ReactMethod public void say(String text, String lang) { main.post(() -> Ears.say(c, text, lang)); }
+    @ReactMethod public void say(String text, String lang) { main.post(() -> Ears.say(c, text, lang, this::voice)); }
+    @ReactMethod public void hush() { main.post(Ears::hush); }
 
     /* ---------- other apps ---------- */
     private boolean start(Intent i) {
