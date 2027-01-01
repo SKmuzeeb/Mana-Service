@@ -224,7 +224,7 @@ public class PhoneModule extends ReactContextBaseJavaModule {
             byte[] b = new byte[32]; new SecureRandom().nextBytes(b);
             String secret = hex(b), challenge = hex(MessageDigest.getInstance("SHA-256").digest(secret.getBytes(StandardCharsets.US_ASCII)));
             kept().edit().putString(SECRET, secret).commit();
-            Uri page = Uri.parse(BuildConfig.START_URL).buildUpon().appendPath("google").appendQueryParameter("challenge", challenge).build();
+            Uri page = Uri.parse(BuildConfig.START_URL).buildUpon().appendPath("google").appendQueryParameter("challenge", challenge).appendQueryParameter("app", BuildConfig.APPLICATION_ID).build();
             Activity a = getReactApplicationContext().getCurrentActivity();
             if (a == null) { done.resolve(false); return; }
             new CustomTabsIntent.Builder().setShowTitle(true).setShareState(CustomTabsIntent.SHARE_STATE_OFF).build().launchUrl(a, page);

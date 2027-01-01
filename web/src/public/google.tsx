@@ -19,7 +19,10 @@ import { Frame, phone, PhoneField, useNext, type useStep } from './sign-in';
 
 /** Our Android apps. Google refuses to open inside them, so they send people to the phone's browser and back. */
 const inApp = / ManaApp\//.test(navigator.userAgent), SECRET = 'seva-google-secret';
-const APP_ID = { customer: 'com.manaservices.app', provider: 'com.manaservices.provider' };
+/** The copy from Google Play has its own id, and so has the one from our website. */
+const APP_IDS = { customer: ['com.homiwell.app', 'com.manaservices.app'], provider: ['com.homiwell.provider', 'com.manaservices.provider'] };
+/** Opens the app. When that copy is not on the phone, the browser goes to `missing` instead. */
+const opens = (app: string, pass: string, missing?: string) => missing ? `intent://signin?google=${encodeURIComponent(pass)}#Intent;scheme=${app};package=${app};S.browser_fallback_url=${encodeURIComponent(missing)};end` : `${app}://signin?google=${encodeURIComponent(pass)}`;
 const hex = (b: Uint8Array) => [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
 async function openBrowser() {
   const secret = hex(crypto.getRandomValues(new Uint8Array(32)));
@@ -77,11 +80,17 @@ export function NewcomerForm({ google, step }: { google: Google; step: Step }) {
 /** Opened in the phone's browser by an Android app. After Google answers, it hands a pass back to the app. */
 export function GooglePage() {
   const t = useT(), { audience, authPath } = useSession(), id = useConfig()?.googleClientId, [params] = useSearchParams(), [back, setBack] = useState(''), [error, setError] = useState('');
+  const ids = APP_IDS[audience as 'customer'], mine = ids.find((x) => x === params.get('app')); // older apps do not say which copy they are
   useTitle(t('Continue with Google'));
   const challenge = params.get('challenge') ?? '';
+  const go = (to: string) => { setBack(to); location.href = to; };
+  useEffect(() => { // the first copy was not there, so this is for the other one. What follows # never reaches a server.
+    const pass = /^#pass=([\w.-]+)$/.exec(location.hash)?.[1];
+    if (pass) { history.replaceState(history.state, '', location.pathname + location.search); go(opens(ids[1]!, pass)); }
+  }, []); // eslint-disable-line
   const done = async (credential: string) => {
     setError('');
-    try { const { pass } = await api.post<{ pass: string }>(`${authPath}/google/pass`, { credential, challenge }); const to = `${APP_ID[audience as "customer"]}://signin?google=${encodeURIComponent(pass)}`; setBack(to); location.href = to; } catch (e) { setError((e as Error).message); }
+    try { const { pass } = await api.post<{ pass: string }>(`${authPath}/google/pass`, { credential, challenge }); go(mine ? opens(mine, pass) : opens(ids[0]!, pass, `${location.origin}${location.pathname}${location.search}#pass=${pass}`)); } catch (e) { setError((e as Error).message); }
   };
   return <div className="wrap flex justify-center py-16"><div className="w-full max-w-sm space-y-6 rounded-[14px] border bg-white p-8 text-center"><div className="flex justify-center"><Logo height={96} /></div>
     <h1 className="text-xl font-semibold">{t(back ? 'You are signed in' : 'Continue with Google')}</h1>
