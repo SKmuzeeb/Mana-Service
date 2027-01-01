@@ -1811,17 +1811,14 @@
  "You have no open bookings.": "आपकी कोई चालू बुकिंग नहीं है।",
  "Nothing is due now.": "अभी कुछ भुगतान बाकी नहीं है।",
  "There is no code yet. It comes when somebody takes your booking.": "अभी कोड नहीं आया है। जब कोई आपकी बुकिंग लेगा, तब आएगा।",
- "We could not find “{name}” here. Please say it another way.": "“{name}” यहाँ नहीं मिला। दूसरी तरह से बोलें।",
  "What would you like to book?": "आप क्या बुक करना चाहते हैं?",
  "Please check your internet and try again.": "अपना इंटरनेट देखें और फिर कोशिश करें।",
  "Your phone cannot listen in this language. Choose English in Account, or add the language in the Google app.": "आपका फ़ोन इस भाषा में नहीं सुन सकता। अकाउंट में English चुनें, या Google ऐप में यह भाषा जोड़ें।",
- "The microphone did not work. Please try again.": "माइक ने काम नहीं किया। फिर कोशिश करें।",
  "One moment…": "एक पल…",
  "Listening…": "सुन रहे हैं…",
  "Please try again": "फिर कोशिश करें",
  "The microphone is off": "माइक बंद है",
  "Open settings": "सेटिंग खोलें",
- "Speak again": "फिर बोलें",
  "Book sofa cleaning tomorrow at 10": "कल 10 बजे सोफा क्लीनिंग बुक करो",
  "Order 1 kg chicken": "1 किलो चिकन ऑर्डर करो",
  "Show my bookings": "मेरी बुकिंग दिखाओ",
@@ -1891,5 +1888,9 @@
  "Okay, here is the payment page. Please pay there yourself.": "ठीक है, यह भुगतान का पेज है। कृपया भुगतान आप खुद करें।",
  "Okay, you can change your password here.": "ठीक है, यहाँ आप अपना पासवर्ड बदल सकते हैं।",
  "Sure, here is {name}. Shall I book it?": "ज़रूर, यह रहा {name}। क्या मैं इसे बुक करूँ?",
- "Sure, I can book {name}. Which day and time?": "ज़रूर, {name} बुक कर सकता हूँ। किस दिन और किस समय?"
+ "Sure, I can book {name}. Which day and time?": "ज़रूर, {name} बुक कर सकता हूँ। किस दिन और किस समय?",
+ "I cannot hear you now. Please say “Hey Shaan” again in a moment.": "अभी आपकी आवाज़ नहीं आ रही। थोड़ी देर में फिर “हे शान” बोलें।",
+ "Sorry, {name} is not listed here. What else do you need?": "माफ़ कीजिए, {name} यहाँ सूची में नहीं है। और क्या चाहिए?",
+ "Sorry, {name} is not listed here. The closest is {other}. Shall I open it?": "माफ़ कीजिए, {name} यहाँ सूची में नहीं है। सबसे मिलता-जुलता {other} है। क्या मैं इसे खोलूँ?",
+ "Okay, I went back. Anything else?": "ठीक है, वापस आ गया। और कुछ?"
 }

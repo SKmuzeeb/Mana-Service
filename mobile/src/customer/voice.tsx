@@ -44,22 +44,24 @@ export function HeyShaan({ page }: { page: string }) {
   const quiet = OFF.includes(page), tongue = kept.talk || lang;
   useEffect(() => {
     if (!can || wake !== '1' || open !== null || !front || quiet) return;
-    let on = true, h: ReturnType<typeof setTimeout> | undefined, heard = '', fails = 0;
+    let on = true, h: ReturnType<typeof setTimeout> | undefined, heard = '', fails = 0, soon: ReturnType<typeof setTimeout> | undefined;
     const again = (ms: number) => { clearTimeout(h); h = setTimeout(() => { void mayListen().then((ok) => { if (on && ok) { heard = ''; phone.waitForName(`${tongue}-IN`); } }); }, ms); };
     const take = (x: string) => { const rest = called(x); if (rest === null) return false; on = false; setOpen(rest); return true; };
     const off = onVoice((v) => {
       if (!on) return;
-      if (v.kind === 'heard') { heard = v.text; fails = 0; }
+      if (v.kind === 'level') return;
+      clearTimeout(soon);
+      if (v.kind === 'heard') { heard = v.text; fails = 0; if (called(heard) !== null) soon = setTimeout(() => { if (on) take(heard); }, 1000); } // at once, when they say no more
       else if (v.kind === 'final') { fails = 0; if (!take(v.text || heard)) again(250); }
       else if (v.kind === 'error') { if (heard && take(heard)) return; if (v.text === 'quiet') fails = 0; else fails++; again(v.text === 'quiet' ? 250 : v.text === 'busy' ? 5000 : Math.min(60_000, 2000 * 2 ** fails)); }
     });
     again(2500); // the last answer may still be spoken
-    return () => { on = false; clearTimeout(h); off(); phone.stopListening(); };
+    return () => { on = false; clearTimeout(h); clearTimeout(soon); off(); phone.stopListening(); };
   }, [can, wake, open, front, quiet, tongue]);
   useEffect(() => { if (quiet) setOpen(null); }, [quiet]);
   return <>{can && !!user && !wake && page === 'Tabs' && <Sheet open onClose={() => setWake(false)} title={t('Say “Hey Shaan”')} footer={<><Button onPress={() => void askMicrophone().then((r) => setWake(r === 'yes'))}>{t('Turn on')}</Button><Button kind="plain" onPress={() => setWake(false)}>{t('Not now')}</Button></>}><T color={C.soft}>{t('Say “Hey Shaan” to book, order or ask by speaking. While the app is open, the microphone waits for these words. Your phone’s speech service, usually from Google, does the listening. It is off when the app is closed, when you pay and when you sign in. You can turn it off in Account.')}</T></Sheet>}{open !== null && <Listen first={open} onClose={() => setOpen(null)} />}</>;
 }
-type State = 'start' | 'talk' | 'listen' | 'think' | 'ask' | 'denied' | 'never';
+type State = 'start' | 'talk' | 'listen' | 'think' | 'denied' | 'never';
 /** A low curve in our own colours, from the left side of the phone to the right. A warm light in it grows with the voice. */
 function Hill({ life, height: h }: { life: Live; height: number }) {
   const { width: w } = useWindowDimensions(), r = (w * w / 4 + 576) / 48, edge = 50 * w / (2 * r); // a big circle, of which only the top is seen: its middle is 24 higher than its sides
@@ -110,7 +112,7 @@ function Listen({ first, onClose }: { /** What they said together with "Hey Shaa
   /** At once, because the phone may answer before the next drawing. */
   const move = (x: State) => { live.current = x; show(x); if (x !== 'listen') Animated.timing(level, { toValue: 0, duration: 200, useNativeDriver: true }).start(); };
   /** What it is saying now, and what to take out of the next words because it was its own voice. */
-  const saying = useRef(''), echo = useRef(''), turn = useRef(0), tries = useRef(0), other = useRef('');
+  const saying = useRef(''), echo = useRef(''), turn = useRef(0), fails = useRef(0), other = useRef('');
   const listen = (l = speak) => { echo.current = ''; other.current = ''; last.current = ''; setText(''); move('listen'); phone.listen(`${l}-IN`); };
   /** Another language than the chosen one is not answered. It only says so on the screen, and goes on listening. */
   const ignore = (q: Ask | null) => { asked.current = q; setSay(t('I am listening only in {language}.', { language: SPOKEN.find(([l]) => l === speak)?.[1] ?? 'English' })); listen(); };
@@ -123,9 +125,9 @@ function Listen({ first, onClose }: { /** What they said together with "Hey Shaa
   };
   /** Says it, then listens for the answer. */
   const talk = async (m: string, next: Ask | null = null, l = speak, done = false) => { asked.current = next; question.current = m; const w = done ? m : await translated(m, l); if (!on.current) return;
-    const n = ++turn.current; setSay(w); setText(''); last.current = ''; saying.current = w; tries.current = 0; other.current = ''; move('talk');
+    const n = ++turn.current; setSay(w); setText(''); last.current = ''; saying.current = w; other.current = ''; move('talk');
     phone.listenOver(`${l}-IN`); // it can be interrupted
-    setTimeout(() => { if (on.current && turn.current === n && live.current === 'talk') phone.say(w, `${l}-IN`); }, 500); };
+    setTimeout(() => { if (on.current && turn.current === n && live.current === 'talk') phone.say(w, `${l}-IN`); }, 600); };
   const leave = (run: () => void, words?: string) => { if (on.current) { if (words) void translated(words, speak).then((w) => phone.say(w, voice)); onClose(); run(); } };
   /** Opens a page behind the drawer, so that they see it happen, and stays for the next wish. */
   const calm = useRef(false), go = (run: () => void, words?: string, next: Ask | null = null) => { if (!on.current) return; run(); calm.current = true; return talk(words ?? t('Here it is. Anything else?'), next); };
@@ -141,6 +143,7 @@ function Listen({ first, onClose }: { /** What they said together with "Hey Shaa
       return leave(() => { basket.put(g, { id: s.id, slug: s.slug, quantity: Number(n.toFixed(3)), amount: p.amount ?? 0, answers: {} }, s.stallName ?? s.categoryName); nav.navigate('Basket', { group: g, go: empty }); }, t(empty ? 'Okay, I will order {name} for you.' : 'Okay, I added {name} to your basket.', { name: s.name }));
     }
     if (!user) return leave(() => { nav.navigate('Book', { slug: s.slug, day: x.day, time: x.time }); nav.navigate('SignIn'); }, t('Sure, I will book {name}. Please sign in first.', { name: s.name }));
+    if (!x.day || !x.time) nav.navigate('Service', { slug: s.slug, name: s.name }); // they see it while it asks
     return when(s.name, x.day, x.time, (day, time) => leave(() => nav.navigate('Book', { slug: s.slug, day, time, go: true }), t('Okay, I will start booking {name}.', { name: s.name })));
   };
   /** Everything about a booking they already have. */
@@ -212,7 +215,7 @@ function Listen({ first, onClose }: { /** What they said together with "Hey Shaa
         case 'bookings': return tab('Bookings');
         case 'history': return tab('History');
         case 'account': return tab('Account');
-        case 'back': return go(() => { if (nav.canGoBack()) nav.goBack(); });
+        case 'back': return go(() => { if (nav.canGoBack()) nav.goBack(); }, t('Okay, I went back. Anything else?'));
         case 'basket': case 'checkout': { const g = pickBasket(bags); return g ? (x.wish === 'checkout' ? leave : go)(() => nav.navigate('Basket', { group: g, go: x.wish === 'checkout' })) : talk(t('Your basket is empty. What should I add?')); }
         case 'place': {
           const word = smart?.place || x.words.filter((w) => !/locat|change|place|set|లొకేషన్|మార్చు|लोकेशन|बदल/.test(w)).pop();
@@ -235,8 +238,9 @@ function Listen({ first, onClose }: { /** What they said together with "Hey Shaa
       const near = place ? `&locationId=${place.id}` : '', found = await match(x.words, (w) => api.get<Found[]>(`/public/services?pageSize=50&search=${encodeURIComponent(w)}${near}`));
       if (!found?.sure && (await again())) return;
       if (!found && down.current) return talk(t('AI is down now. You can still book, order and see your bookings.'));
-      if (!found) return talk(t('We could not find “{name}” here. Please say it another way.', { name: x.words.join(' ') }));
+      if (!found) return talk(t('Sorry, {name} is not listed here. What else do you need?', { name: x.words.join(' ') }));
       const s = found.s;
+      if (found.partly) return talk(t('Sorry, {name} is not listed here. The closest is {other}. Shall I open it?', { name: x.words.join(' '), other: s.name }), { kind: 'yes', run: () => book(s, x) });
       if (!found.sure && x.wish === 'book') return talk(t('Do you mean {name}?', { name: s.name }), { kind: 'yes', run: () => book(s, x) });
       if (!found.sure) return go(() => nav.navigate('Services', { term: x.words.reduce((a, b) => (b.length > a.length ? b : a)) }));
       return x.wish === 'show' ? go(() => nav.navigate('Service', { slug: s.slug, name: s.name }), t('Sure, here is {name}. Shall I book it?', { name: s.name }), { kind: 'yes', run: () => book(s, x) }) : book(s, x);
@@ -244,17 +248,18 @@ function Listen({ first, onClose }: { /** What they said together with "Hey Shaa
   };
   /** Speaks another language from now on. The pages change too, when we have them in it. */
   const swap = (l: string) => { const own = LANGUAGES.some((y) => y.code === l); if (!SPOKEN.some(([y]) => y === l)) return talk(t('I cannot speak that language yet.')); if (own) setLang(l); kept.talk = own ? '' : l; phone.keep('talk', kept.talk || null); setSpeak(l); const done: Record<string, string> = { te: 'ఇప్పుడు తెలుగులో మాట్లాడదాం. మీకు ఏం కావాలి?', hi: 'अब हिंदी में बात करते हैं। आपको क्या चाहिए?', en: 'Now we speak English. What do you need?' }; return talk(done[l] ?? t('Hello! What do you need today?'), null, l, !!done[l]); };
-  const next = useRef(act), tongue = useRef(voice), words = useRef(t), speaks = useRef(talk), shut = useRef(onClose), hear = useRef(listen), skip = useRef(ignore); shut.current = onClose; hear.current = listen; skip.current = ignore; next.current = act; tongue.current = voice; words.current = t; speaks.current = talk;
+  const next = useRef(act), tongue = useRef(voice), words = useRef(t), speaks = useRef(talk), shut = useRef(onClose), hear = useRef(listen), skip = useRef(ignore), gone = useRef((m: string) => leave(() => {}, m)); gone.current = (m) => leave(() => {}, m); shut.current = onClose; hear.current = listen; skip.current = ignore; next.current = act; tongue.current = voice; words.current = t; speaks.current = talk;
   useEffect(() => {
     const off = onVoice((v) => {
       if (!on.current) return;
+      if (v.kind === 'heard' || v.kind === 'final') fails.current = 0;
       if (v.kind === 'tongue') { if (v.level >= 3) other.current = v.text.slice(0, 2).toLowerCase(); return; }
       const mine = v.kind === 'heard' || v.kind === 'final' ? beyond(v.text, live.current === 'talk' ? saying.current : echo.current) : '';
       if (live.current === 'talk') {
         if (v.kind === 'spoken') { if (last.current) { echo.current = saying.current; move('listen'); setText(last.current); } else hear.current(tongue.current.slice(0, 2)); return; } // they had just begun: let them finish
         if (v.kind === 'heard') last.current = mine;
         if (mine && interrupts(mine)) { phone.hush(); turn.current++; echo.current = saying.current; move('listen'); } // they speak: be quiet
-        else { if ((v.kind === 'final' || (v.kind === 'error' && v.text === 'quiet')) && tries.current++ < 2) phone.listenOver(tongue.current); return; }
+        else return;
       }
       if (v.kind === 'spoken') return;
       else if (live.current !== 'listen') return; // the end of an earlier try
@@ -266,16 +271,23 @@ function Listen({ first, onClose }: { /** What they said together with "Hey Shaa
         else if (other.current && other.current !== tongue.current.slice(0, 2) && said.trim().split(/\s+/).length > 2) skip.current(asked.current);
         else void next.current(said);
       }
-      else if ((v.kind === 'final' || v.text === 'quiet') && (calm.current || silent.current)) shut.current(); // nobody answers: wait for "Hey Shaan" again
-      else if ((v.kind === 'final' || v.text === 'quiet') && !silent.current++) void speaks.current(words.current('Are you there? Tell me what you need.'), asked.current);
-      else { setSay(words.current(v.text === 'net' ? 'Please check your internet and try again.' : v.text === 'language' ? 'Your phone cannot listen in this language. Choose English in Account, or add the language in the Google app.' : 'The microphone did not work. Please try again.')); move('ask'); }
+      else if (v.kind === 'final' || v.text === 'quiet') {
+        // Nobody spoke: keep listening without a word, ask once, and in the end wait for "Hey Shaan" again.
+        const n = ++silent.current;
+        if (n >= (calm.current ? 3 : 4)) shut.current();
+        else if (n === 2 && !calm.current) void speaks.current(words.current('Are you there? Tell me what you need.'), asked.current);
+        else hear.current(tongue.current.slice(0, 2));
+      }
+      // The speech service often fails for a moment. It tries again by itself, so nobody has to press anything.
+      else if (v.text !== 'language' && fails.current++ < 5) setTimeout(() => { if (on.current && live.current === 'listen') hear.current(tongue.current.slice(0, 2)); }, 350 * fails.current);
+      else gone.current(words.current(v.text === 'net' ? 'Please check your internet and try again.' : v.text === 'language' ? 'Your phone cannot listen in this language. Choose English in Account, or add the language in the Google app.' : 'I cannot hear you now. Please say “Hey Shaan” again in a moment.'));
     });
     if (first) void next.current(first); else void start(true);
     const back = BackHandler.addEventListener('hardwareBackPress', () => { onClose(); return true; });
     const a = AppState.addEventListener('change', (x) => { if (x === 'background') onClose(); });
     return () => { on.current = false; clearTimeout(wait.current); off(); back.remove(); a.remove(); phone.stopListening(); if (live.current === 'talk') phone.hush(); };
   }, []); // eslint-disable-line
-  const [tongues, setTongues] = useState(false), blocked = state === 'denied' || state === 'never', note = state === 'think' ? 'One moment…' : state === 'listen' ? 'Listening…' : state === 'talk' ? 'Speaking…' : blocked ? 'The microphone is off' : state === 'ask' ? 'Please try again' : 'Shaan';
+  const [tongues, setTongues] = useState(false), blocked = state === 'denied' || state === 'never', note = state === 'think' ? 'One moment…' : state === 'listen' ? 'Listening…' : state === 'talk' ? 'Speaking…' : blocked ? 'The microphone is off' : 'Shaan';
   const line = blocked ? t('Allow the microphone, so that you can book by speaking.') : state === 'listen' && text ? text : say || text || t('One moment…');
   const life = useLife(state, level), high = 122 + i.bottom, chip: ViewStyle = { height: 30, borderRadius: R.pill, backgroundColor: 'rgba(255,255,255,0.14)', ...middle };
   // Low, so the page behind it stays in sight and can still be used.
@@ -289,7 +301,7 @@ function Listen({ first, onClose }: { /** What they said together with "Hey Shaa
           <View accessible accessibilityLiveRegion="polite" accessibilityLabel={t(note)}><Owl state={state} level={level} life={life} /></View>
           <View pointerEvents="box-none" style={{ flex: 1, alignItems: 'flex-end', justifyContent: 'flex-end' }}><Pressable accessibilityRole="button" accessibilityLabel={t('Close')} hitSlop={8} onPress={onClose} style={[chip, { width: 30 }]}><X size={18} color={C.white} /></Pressable></View>
         </View>
-        {state === 'never' || state === 'denied' || state === 'ask' ? <View style={[row, { flex: 1, gap: 10 }]}><T s="small" w="medium" numberOfLines={2} color={C.white} style={{ flex: 1 }}>{line}</T><Button small kind="line" onPress={() => { if (state === 'never') phone.allow('location'); else void start(); }}>{t(state === 'never' ? 'Open settings' : 'Speak again')}</Button></View>
+        {blocked ? <View style={[row, { flex: 1, gap: 10 }]}><T s="small" w="medium" numberOfLines={2} color={C.white} style={{ flex: 1 }}>{line}</T><Button small kind="line" onPress={() => { if (state === 'never') phone.allow('location'); else void start(); }}>{t(state === 'never' ? 'Open settings' : 'Turn on')}</Button></View>
           : <Pressable accessibilityRole="button" accessibilityLabel={t('Speak now')} disabled={state !== 'talk'} onPress={() => { phone.hush(); turn.current++; listen(); }} style={{ flex: 1, justifyContent: 'center' }}><T s={line.length > 70 ? 'small' : 'body'} w="semi" center numberOfLines={3} color={C.white}>{line}</T></Pressable>}
       </View>
     </View>

@@ -60,7 +60,7 @@ public class PhoneModule extends ReactContextBaseJavaModule {
 
     PhoneModule(ReactApplicationContext c) { super(c); this.c = c; live = this; }
     @Override public String getName() { return "Phone"; }
-    @Override public void invalidate() { if (live == this) live = null; main.post(Ears::stop); super.invalidate(); }
+    @Override public void invalidate() { if (live == this) live = null; main.post(() -> { Ears.stop(); Ears.loud(c, 0); }); super.invalidate(); }
     static boolean isId(String s) { return s != null && s.matches("[0-9a-fA-F-]{36}"); }
 
     /** Tells the screens that something changed. Nothing happens while they are not running. */
@@ -151,7 +151,7 @@ public class PhoneModule extends ReactContextBaseJavaModule {
         WritableMap e = Arguments.createMap(); e.putString("kind", kind); e.putString("text", text); e.putDouble("level", level);
         try { c.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter.class).emit("voice", e); } catch (RuntimeException ignored) { } // closing down
     }
-    @ReactMethod public void stopListening() { main.post(Ears::stop); }
+    @ReactMethod public void stopListening() { main.post(() -> { Ears.stop(); Ears.loud(c, 400); }); }
     @ReactMethod public void say(String text, String lang) { main.post(() -> Ears.say(c, text, lang, this::voice)); }
     @ReactMethod public void hush() { main.post(Ears::hush); }
 

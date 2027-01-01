@@ -31,6 +31,12 @@ describe('the voice button', () => {
     expect(interrupts(beyond('for sofa stop', own))).toBe(true); expect(interrupts('hmm')).toBe(false); expect(beyond('సోమవారం పది గంటలకు', own)).toBe('సోమవారం పది గంటలకు');
   });
   it('repeats its last answer', () => { for (const s of ['Repeat', 'please repeat that', 'say it again', 'మళ్ళీ చెప్పు', 'फिर से बोलो']) expect([s, wantsAgain(s)]).toEqual([s, true]); for (const s of ['repeat my last order', 'book again', 'yes']) expect(wantsAgain(s)).toBe(false); });
+  it('says when something is not listed, and opens what is', async () => {
+    const all = ['Sofa cleaning', 'Bathroom deep cleaning', 'Tap repair'].map((name, i) => ({ id: String(i), name })), find = async (w: string) => all.filter((x) => x.name.toLowerCase().includes(w));
+    expect(await match(['bathroom', 'cleaning'], find)).toMatchObject({ s: { id: '1' }, sure: true }); expect(await match(['sofa', 'cleaning'], find)).toMatchObject({ s: { id: '0' }, sure: true, partly: false });
+    expect(await match(['car', 'cleaning'], find)).toMatchObject({ sure: false, partly: true }); expect(await match(['rocket'], find)).toBeNull();
+    for (const [say, wish] of [['go back', 'back'], ['open my bookings', 'bookings'], ['open my account', 'account'], ['open sofa cleaning', 'show']]) expect([say, understand(say!, '2027-01-01').wish]).toEqual([say, wish]);
+  });
   it('wakes up only when it is called', () => {
     for (const s of ['hey shaan', 'Hey Shawn', 'హే షాన్', 'हे शान', 'Shaan, are you there?', 'shan are you there', 'షాన్ ఉన్నావా']) expect([s, called(s)]).toEqual([s, '']);
     expect(called('Hey Shaan book sofa cleaning tomorrow at 10')).toBe('book sofa cleaning tomorrow at 10'); expect(called('shaan please book a plumber')).toBe('please book a plumber');

@@ -67,7 +67,7 @@ export function understand(heard: string, today: string): Said {
 }
 
 /** The service that most of the words point to. `find` asks our search for one word. `sure` when its own name has the words: nothing else may be booked by itself. */
-export async function match<S extends { id: string; name: string }>(words: string[], find: (word: string) => Promise<S[]>): Promise<{ s: S; sure: boolean } | null> {
+export async function match<S extends { id: string; name: string }>(words: string[], find: (word: string) => Promise<S[]>): Promise<{ s: S; sure: boolean; /** Only some of the words are in its name: "car cleaning" finds "Sofa cleaning". */ partly: boolean } | null> {
   const stem = (w: string) => (/^[a-z]{5,}$/.test(w) ? w.replace(/(ings?|ers?|es|s)$/, '') : w), lists = await Promise.all(words.map((w) => find(stem(w)))), score = new Map<string, { s: S; n: number; named: number }>();
   lists.forEach((l, i) => { for (const s of l) {
     const x = score.get(s.id) ?? { s, n: 0, named: 0 }, w = stem(words[i]!), name = s.name.toLowerCase().split(/[\s,()/&-]+/), own = name.includes(words[i]!) || name.includes(w) ? 2 : w.length > 3 && name.some((y) => y.startsWith(w)) ? 1.5 : 0;
@@ -75,7 +75,7 @@ export async function match<S extends { id: string; name: string }>(words: strin
     x.n += 10 + own * 10; if (own) x.named++; score.set(s.id, x);
   } });
   const best = [...score.values()].sort((a, b) => b.n - a.n || a.s.name.length - b.s.name.length)[0];
-  return best ? { s: best.s, sure: best.named === words.length } : null;
+  return best ? { s: best.s, sure: best.named === words.length, partly: best.named > 0 && best.named < words.length } : null;
 }
 
 export type Chat = 'hello' | 'how' | 'who' | 'thanks' | 'bye' | 'yes' | 'no';

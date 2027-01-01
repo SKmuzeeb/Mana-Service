@@ -1811,17 +1811,14 @@
  "You have no open bookings.": "మీకు ఇప్పుడు బుకింగ్‌లు లేవు.",
  "Nothing is due now.": "ఇప్పుడు పే చేయాల్సింది ఏమీ లేదు.",
  "There is no code yet. It comes when somebody takes your booking.": "ఇంకా కోడ్ రాలేదు. ఎవరైనా మీ బుకింగ్ తీసుకున్నాక వస్తుంది.",
- "We could not find “{name}” here. Please say it another way.": "“{name}” ఇక్కడ దొరకలేదు. ఇంకోలా చెప్పండి.",
  "What would you like to book?": "ఏం బుక్ చేయాలి?",
  "Please check your internet and try again.": "మీ ఇంటర్నెట్ చూసి మళ్లీ ప్రయత్నించండి.",
  "Your phone cannot listen in this language. Choose English in Account, or add the language in the Google app.": "మీ ఫోన్ ఈ భాషలో వినలేదు. అకౌంట్‌లో English ఎంచుకోండి, లేదా Google యాప్‌లో ఈ భాషను చేర్చండి.",
- "The microphone did not work. Please try again.": "మైక్ పని చేయలేదు. మళ్లీ ప్రయత్నించండి.",
  "One moment…": "ఒక్క క్షణం…",
  "Listening…": "వింటున్నాం…",
  "Please try again": "మళ్లీ ప్రయత్నించండి",
  "The microphone is off": "మైక్ ఆఫ్‌లో ఉంది",
  "Open settings": "సెట్టింగ్స్ తెరవండి",
- "Speak again": "మళ్లీ మాట్లాడండి",
  "Book sofa cleaning tomorrow at 10": "రేపు 10 గంటలకు సోఫా క్లీనింగ్ బుక్ చేయి",
  "Order 1 kg chicken": "1 కిలో చికెన్ ఆర్డర్ చేయి",
  "Show my bookings": "నా బుకింగ్‌లు చూపించు",
@@ -1891,5 +1888,9 @@
  "Okay, here is the payment page. Please pay there yourself.": "సరే, ఇది పేమెంట్ పేజీ. దయచేసి మీరే పే చేయండి.",
  "Okay, you can change your password here.": "సరే, ఇక్కడ మీ పాస్‌వర్డ్ మార్చుకోవచ్చు.",
  "Sure, here is {name}. Shall I book it?": "తప్పకుండా, ఇదిగోండి {name}. బుక్ చేయమంటారా?",
- "Sure, I can book {name}. Which day and time?": "తప్పకుండా, {name} బుక్ చేస్తాను. ఏ రోజు, ఏ సమయానికి?"
+ "Sure, I can book {name}. Which day and time?": "తప్పకుండా, {name} బుక్ చేస్తాను. ఏ రోజు, ఏ సమయానికి?",
+ "I cannot hear you now. Please say “Hey Shaan” again in a moment.": "ఇప్పుడు మీ మాట వినబడటం లేదు. కాసేపటి తర్వాత మళ్ళీ “హే షాన్” అనండి.",
+ "Sorry, {name} is not listed here. What else do you need?": "క్షమించండి, {name} ఇక్కడ లేదు. ఇంకేం కావాలి?",
+ "Sorry, {name} is not listed here. The closest is {other}. Shall I open it?": "క్షమించండి, {name} ఇక్కడ లేదు. దగ్గరగా ఉన్నది {other}. తెరవమంటారా?",
+ "Okay, I went back. Anything else?": "సరే, వెనక్కి వెళ్ళాను. ఇంకేమైనా కావాలా?"
 }
