@@ -8,6 +8,7 @@ import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
+import android.speech.tts.Voice;
 import java.util.ArrayList;
 import java.util.Locale;
 
@@ -58,6 +59,12 @@ final class Ears {
     }
     private static void speak(String text, String lang, Told to) {
         if (!ready || mouth == null || mouth.setLanguage(Locale.forLanguageTag(lang)) < TextToSpeech.LANG_AVAILABLE) { to.tell("spoken", text, 0); return; }
+        // The most natural voice this phone has for the language.
+        try {
+            Voice best = mouth.getVoice();
+            for (Voice v : mouth.getVoices()) if (v.getLocale().getLanguage().equals(Locale.forLanguageTag(lang).getLanguage()) && v.getLocale().getCountry().equals("IN") && !v.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED) && (best == null || v.getQuality() > best.getQuality())) best = v;
+            if (best != null) mouth.setVoice(best);
+        } catch (RuntimeException ignored) { } // some phones cannot list them
         mouth.setOnUtteranceProgressListener(new UtteranceProgressListener() {
             @Override public void onStart(String id) { }
             @Override public void onDone(String id) { to.tell("spoken", text, 0); }

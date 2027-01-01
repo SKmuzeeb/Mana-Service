@@ -35,6 +35,7 @@ import './modules/reports.ts';
 import './modules/admin.ts';
 import { again } from './lib/again.ts';
 import './modules/public.ts';
+import './modules/assistant.ts';
 import './modules/apps.ts';
 import './modules/mobile.ts';
 import './modules/bills.ts';

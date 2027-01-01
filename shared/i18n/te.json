@@ -1858,7 +1858,6 @@
  "What should I tell {name}?": "{name}కి ఏం చెప్పాలి?",
  "Your message is sent.": "మీ మెసేజ్ పంపాం.",
  "Which one? {names}": "ఏది? {names}",
- "Which language? English, Telugu or Hindi?": "ఏ భాష? ఇంగ్లీష్, తెలుగు, లేదా హిందీ?",
  "Your basket is empty. What should I add?": "మీ బాస్కెట్ ఖాళీగా ఉంది. ఏం వేయాలి?",
  "We do not work in {name} yet.": "{name}లో మేము ఇంకా లేము.",
  "Your place is now {name}. What do you need?": "మీ ప్రాంతం ఇప్పుడు {name}. మీకు ఏం కావాలి?",
@@ -1867,5 +1866,8 @@
  "Sign out of Shaan? Say yes or no.": "షాన్ నుంచి సైన్ అవుట్ చేయాలా? అవును లేదా వద్దు అని చెప్పండి.",
  "Speaking…": "మాట్లాడుతున్నాం…",
  "Where is my order?": "నా ఆర్డర్ ఎక్కడ ఉంది?",
- "Cancel my booking": "నా బుకింగ్ క్యాన్సిల్ చేయి"
+ "Cancel my booking": "నా బుకింగ్ క్యాన్సిల్ చేయి",
+ "Which language?": "ఏ భాష?",
+ "I cannot speak that language yet.": "ఆ భాష నాకు ఇంకా రాదు.",
+ "The assistant is resting. Please try again later.": "అసిస్టెంట్ విశ్రాంతి తీసుకుంటోంది. కాసేపటి తర్వాత ప్రయత్నించండి."
 }

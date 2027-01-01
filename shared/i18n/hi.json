@@ -1858,7 +1858,6 @@
  "What should I tell {name}?": "{name} को क्या बताऊँ?",
  "Your message is sent.": "आपका संदेश भेज दिया।",
  "Which one? {names}": "कौन सी? {names}",
- "Which language? English, Telugu or Hindi?": "कौन सी भाषा? अंग्रेज़ी, तेलुगु या हिंदी?",
  "Your basket is empty. What should I add?": "आपकी टोकरी खाली है। क्या डालूँ?",
  "We do not work in {name} yet.": "हम अभी {name} में काम नहीं करते।",
  "Your place is now {name}. What do you need?": "आपकी जगह अब {name} है। आपको क्या चाहिए?",
@@ -1867,5 +1866,8 @@
  "Sign out of Shaan? Say yes or no.": "शान से साइन आउट करें? हाँ या नहीं बोलें।",
  "Speaking…": "बोल रहे हैं…",
  "Where is my order?": "मेरा ऑर्डर कहाँ है?",
- "Cancel my booking": "मेरी बुकिंग कैंसिल करो"
+ "Cancel my booking": "मेरी बुकिंग कैंसिल करो",
+ "Which language?": "कौन सी भाषा?",
+ "I cannot speak that language yet.": "मैं अभी वह भाषा नहीं बोल सकता।",
+ "The assistant is resting. Please try again later.": "असिस्टेंट आराम कर रहा है। थोड़ी देर बाद कोशिश करें।"
 }

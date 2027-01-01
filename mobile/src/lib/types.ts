@@ -17,7 +17,7 @@ export interface InBasket extends Pick<Service, 'serviceType' | 'confirmationTyp
 /** Whether things from a shop can be brought right away. */
 export interface Instant { open: boolean; why: 'closed' | 'nobody' | 'area' | null; opensOn: string | null; opensAt: string | null }
 interface Amount { /** Brought to the door. False for work that someone comes to do. */ delivery?: boolean; items?: Item[]; quantity?: number | null; unit?: string | null; details?: { label: string; value: string }[] }
-export interface Config { businessName: string; supportPhone: string; supportEmail: string; acceptNewProviders: boolean; googleClientId: string | null }
+export interface Config { businessName: string; supportPhone: string; supportEmail: string; acceptNewProviders: boolean; googleClientId: string | null; /** A free AI helps the voice button. */ assistant?: boolean }
 export interface Message { id: string; senderType: string; senderName: string; body: string; createdAt: string }
 export interface Notice { id: string; type: string; title: string; body: string | null; link: string | null; readAt: string | null; createdAt: string }
 interface Step { event: string; from: string | null; to: string; at: string }

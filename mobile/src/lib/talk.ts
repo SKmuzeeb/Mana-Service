@@ -89,8 +89,13 @@ const CHAT: [Chat, string][] = [
 export const chat = (heard: string): Chat | null => { const s = ` ${heard.toLowerCase().normalize('NFC').replace(/[,.?!।"']/g, ' ')} `; return s.trim().split(/\s+/).length > 6 || has(s, BOOK) ? null : CHAT.find(([, w]) => w.split('|').some((x) => s.includes(` ${x} `)))?.[0] ?? null; };
 
 /** The language they name, if any. */
-export const languageIn = (heard: string) => ([['te', 'telugu|తెలుగు|तेलुगु'], ['hi', 'hindi|హిందీ|हिंदी|हिन्दी'], ['en', 'english|ఇంగ్లీష్|ఇంగ్లీషు|अंग्रेज़ी|अंग्रेजी|इंग्लिश']] as const).find(([, w]) => has(heard.toLowerCase(), w))?.[0] ?? null;
+export const languageIn = (heard: string) => ([['te', 'telugu|తెలుగు|तेलुगु'], ['hi', 'hindi|హిందీ|हिंदी|हिन्दी'], ['en', 'english|ఇంగ్లీష్|ఇంగ్లీషు|अंग्रेज़ी|अंग्रेजी|इंग्लिश'], ['ta', 'tamil|తమిళం|तमिल'], ['kn', 'kannada|కన్నడ|कन्नड़'], ['ml', 'malayalam|మలయాళం|मलयालम'], ['mr', 'marathi|మరాఠీ|मराठी'], ['bn', 'bengali|bangla|బెంగాలీ|बंगाली'], ['gu', 'gujarati|గుజరాతీ|गुजराती'], ['pa', 'punjabi|పంజాబీ|पंजाबी'], ['ur', 'urdu|ఉర్దూ|उर्दू'], ['or', 'odia|oriya|ఒడియా|ओड़िया']] as const).find(([, w]) => has(heard.toLowerCase(), w))?.[0] ?? null;
 /** 1 to 5 stars, from digits or words. */
 export const starsIn = (heard: string) => { const s = ` ${heard.toLowerCase().replace(/[,.?!।]/g, ' ')} `, n = /[1-5౧-౫१-५]/.exec(s)?.[0]; if (n) return n.charCodeAt(0) < 99 ? Number(n) : (n.charCodeAt(0) & 15) - 6 * Number(n.charCodeAt(0) < 0x0a00 || n.charCodeAt(0) > 0x0c00); const i = NUMBERS.slice(0, 5).findIndex((w) => w.split('|').some((x) => s.includes(` ${x} `))); return i < 0 ? null : i + 1; };
 /** What to write to the professional, after "message" or "tell them". */
 export const messageIn = (heard: string) => heard.replace(/^.*?(?:tell (?:him|her|them)(?: that)?|message(?: to)?(?: the| my)?(?: professional| plumber| provider| driver| delivery (?:boy|person|man)| him| her| them)?(?: that| saying)?|మెసేజ్(?: చేయి| పంపు)?|मैसेज(?: करो| भेजो)?|संदेश(?: भेजो)?)\s*/i, '').trim();
+
+/** What the free AI on our server understood. It only tells what was meant; the app does it. */
+export interface Meant extends Omit<Said, 'wish'> { wish: Wish | 'chat'; answer: 'yes' | 'no' | null; stars: number | null; message: string; place: string; language: string | null; reply: string }
+/** Languages to speak in. The phone understands the first three by itself, the others need the AI. */
+export const SPOKEN = [['en', 'English'], ['te', 'తెలుగు'], ['hi', 'हिन्दी'], ['ta', 'தமிழ்'], ['kn', 'ಕನ್ನಡ'], ['ml', 'മലയാളം'], ['mr', 'मराठी'], ['bn', 'বাংলা'], ['gu', 'ગુજરાતી'], ['pa', 'ਪੰਜਾਬੀ'], ['ur', 'اردو'], ['or', 'ଓଡ଼ିଆ']] as const;

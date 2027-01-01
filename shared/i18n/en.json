@@ -2785,7 +2785,6 @@
  "What should I tell {name}?": "What should I tell {name}?",
  "Your message is sent.": "Your message is sent.",
  "Which one? {names}": "Which one? {names}",
- "Which language? English, Telugu or Hindi?": "Which language? English, Telugu or Hindi?",
  "Your basket is empty. What should I add?": "Your basket is empty. What should I add?",
  "We do not work in {name} yet.": "We do not work in {name} yet.",
  "Your place is now {name}. What do you need?": "Your place is now {name}. What do you need?",
@@ -2794,5 +2793,8 @@
  "Sign out of Shaan? Say yes or no.": "Sign out of Shaan? Say yes or no.",
  "Speaking…": "Speaking…",
  "Where is my order?": "Where is my order?",
- "Cancel my booking": "Cancel my booking"
+ "Cancel my booking": "Cancel my booking",
+ "Which language?": "Which language?",
+ "I cannot speak that language yet.": "I cannot speak that language yet.",
+ "The assistant is resting. Please try again later.": "The assistant is resting. Please try again later."
 }
