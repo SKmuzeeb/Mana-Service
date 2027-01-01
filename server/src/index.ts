@@ -5,6 +5,7 @@ import { migrate } from './lib/migrate.ts';
 import { ringSoon } from './lib/offers.ts';
 import { issueMissing, sendBills } from './lib/bills.ts';
 import { sendInvites } from './lib/invites.ts';
+import { job } from './lib/jobs.ts';
 import { fromLog, loadTeam } from './lib/problems.ts';
 import { logger, onTrouble } from './logger.ts';
 import { checkRefunds } from './lib/refunds.ts';
@@ -38,12 +39,12 @@ const server = app.listen(config.PORT, () => logger.info(`Shaan API on http://lo
 // The host in front of us keeps its lines open for longer than the usual 5 seconds. A line that we closed first can lose an answer.
 server.keepAliveTimeout = 120_000; server.headersTimeout = 125_000;
 setInterval(ringSoon, 5000).unref();
-setInterval(() => { clearUnpaid().catch((e) => logger.error({ err: e }, 'Clearing unpaid bookings failed')); }, 60_000).unref();
-setInterval(() => { sendBills().catch((e) => logger.error({ err: e }, 'Emailing bills failed')); }, 20_000).unref();
+setInterval(job('Clearing unpaid bookings', clearUnpaid), 60_000).unref();
+setInterval(job('Emailing bills', sendBills), 20_000).unref();
 setInterval(sendInvites, 20_000).unref();
 setInterval(() => { translateNew().catch((e) => logger.warn({ err: e }, 'Translating failed')); }, 60_000).unref();
-setInterval(() => { watchVisits().catch((e) => logger.error({ err: e }, 'Watching the visits failed')); }, 60_000).unref();
-setInterval(() => { checkRefunds().catch((e) => logger.error({ err: e }, 'Checking the refunds failed')); }, 5 * 60_000).unref();
+setInterval(job('Watching the visits', watchVisits), 60_000).unref();
+setInterval(job('Checking the refunds', checkRefunds), 5 * 60_000).unref();
 setInterval(() => { loadTeam().catch(() => {}); }, 10 * 60_000).unref();
 if (!config.isProd) for (const port of [config.SITE_PORT, config.PROVIDER_PORT]) app.listen(port).on('error', (err) => logger.warn({ err, port }, 'This port is busy, so phones cannot open one of the websites'));
 for (const s of ['SIGINT', 'SIGTERM'] as const) process.on(s, () => { server.close(() => pool.end().then(() => process.exit(0))); setTimeout(() => process.exit(1), 8000).unref(); });

@@ -3,11 +3,11 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { config } from '../config.ts';
 import { insert, one, rows, tx, update, type Db, type Row } from '../db.ts';
 import { AppError, conflict, notFound } from '../errors.ts';
-import { logger } from '../logger.ts';
 import { notifyTeam } from './activity.ts';
 import { DELIVERING, keepsQuiet, assignProvider, candidates, lock, type Actor } from './booking.ts';
 import { amountText, DELIVERY, itemsIn, LOOKS_UNTIL } from './groups.ts';
 import { jobName, placeOf } from './i18n.ts';
+import { job } from './jobs.ts';
 import { push, type Push } from './push.ts';
 import { callStalls } from './stall-orders.ts';
 
@@ -84,7 +84,8 @@ export async function ringJobs() {
   } finally { running = false; }
 }
 /** For after a request: the answer does not wait for the phones. */
-export const ringSoon = () => { if (!config.isTest) ringJobs().catch((e) => logger.error({ err: e }, 'Calling providers failed')); };
+const ring = job('Calling providers', ringJobs);
+export const ringSoon = () => { if (!config.isTest) void ring(); };
 
 type Spot = { latitude?: number | null; longitude?: number | null };
 /** The provider's answer, from the app or from the lock screen. The first to accept gets the job. The phone also says where it is, because it may have been silent for hours. */

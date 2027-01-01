@@ -4,11 +4,11 @@ import type { AuthUser } from '../auth.ts';
 import { config } from '../config.ts';
 import { insert, one, pool, rows, tx, update, type Db, type Row } from '../db.ts';
 import { AppError, conflict, invalid, notFound } from '../errors.ts';
-import { logger } from '../logger.ts';
 import { audit } from './activity.ts';
 import { siteUrls } from './addresses.ts';
 import { emailTaken, phoneTaken } from './codes.ts';
 import { hashPassword } from './crypto.ts';
+import { job } from './jobs.ts';
 import { button, contactOf, esc, layout, mailReady, sendMail, sent } from './mail.ts';
 
 type Type = 'customer' | 'provider' | 'owner';
@@ -114,7 +114,7 @@ export async function inviteMail(type: Type, to: string, name: string, link: str
       <p style="margin:0;font-size:13px;line-height:20px;color:#6b6963">You sign in with <b>${esc(to)}</b>. The link works once, for ${DAYS} days. Please do not share it. If you did not expect this, you can ignore this email.</p>`, { title: s.title, pre: 'Choose your password to start.', contact }) };
 }
 /** Emails the invitations that wait, up to five tries each. The row is claimed first, so two servers never send the same one. */
-export const sendInvites = () => send().catch((e) => logger.error({ err: e }, 'Emailing invitations failed'));
+export const sendInvites = job('Emailing invitations', send);
 async function send() {
   if (!mailReady() && !config.isTest) return;
   const due = await rows(`UPDATE invites SET mail_tries = mail_tries + 1, mail_next = now() + interval '5 minutes' WHERE id IN (SELECT id FROM invites WHERE mail_due AND mail_tries < ${TRIES} AND mail_next <= now() AND expires_at > now() ORDER BY created_at LIMIT 10 FOR UPDATE SKIP LOCKED) RETURNING *`);
