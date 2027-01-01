@@ -38,6 +38,7 @@ import './modules/public.ts';
 import './modules/apps.ts';
 import './modules/mobile.ts';
 import './modules/bills.ts';
+import { claude } from './modules/claude.ts';
 
 export const app = express();
 app.disable('x-powered-by');
@@ -76,6 +77,7 @@ const appFor = (q: Request) => {
   const port = config.isProd ? 0 : q.socket.localPort;
   return port === config.SITE_PORT ? 'site' : port === config.PROVIDER_PORT ? 'provider' : 'web';
 };
+app.use(claude);
 seoFiles(app);
 const PATHS = { web: '/admin', provider: '/work', site: '/' };
 for (const name of ['provider', 'web', 'site'] as const) {

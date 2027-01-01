@@ -365,6 +365,44 @@ describe('booking lifecycle across both apps', () => {
     expect(ok(await root.post(`/admin/providers/${providerId}/reveal`, { what: 'bank' })).accountNumber).toBe('123456789012');
     expect(await one(`SELECT 1 FROM audit_logs WHERE action = 'reveal' AND entity_id = $1`, [providerId])).toBeTruthy();
   });
+  it('lets a customer book by talking to an assistant', async () => {
+    const back = 'https://claude.ai/api/mcp/auth_callback', verifier = 'v'.repeat(64), challenge = createHash('sha256').update(verifier).digest('base64url');
+    const no = await http().post('/mcp').send({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
+    expect(no.status).toBe(401); expect(no.headers['www-authenticate']).toContain('/.well-known/oauth-protected-resource/mcp');
+    expect((await http().get('/.well-known/oauth-authorization-server')).body.code_challenge_methods_supported).toEqual(['S256']);
+    expect((await http().post('/mcp/register').send({ redirect_uris: ['https://evil.example/cb'] })).status).toBe(400);
+    const { client_id } = (await http().post('/mcp/register').send({ client_name: '<b>Claude</b>', redirect_uris: [back] })).body;
+    const ask = { response_type: 'code', client_id, redirect_uri: back, code_challenge: challenge, code_challenge_method: 'S256', state: 'abc' };
+    const form = await http().get('/mcp/authorize').query(ask);
+    expect(form.status).toBe(200); expect(form.text).not.toContain('<b>Claude</b>'); expect(form.headers['content-security-policy']).toContain("form-action 'self' https://claude.ai");
+    expect((await http().get('/mcp/authorize').query({ ...ask, redirect_uri: 'https://claude.ai/other' })).status).toBe(400);
+    const email = 'talker@test.example'; ok(await http().post('/api/v1/auth/register/customer').send({ fullName: 'Talking Person', email, phone: '9000000177', password: PASSWORD, locationId: village.id }), 201);
+    expect((await http().post('/mcp/authorize').type('form').send({ ...ask, login: email, password: 'wrong-password-1' })).status).toBe(401);
+    const done = await http().post('/mcp/authorize').type('form').send({ ...ask, login: email, password: PASSWORD });
+    expect(done.status).toBe(303); const to = new URL(done.headers.location!); expect(to.searchParams.get('state')).toBe('abc');
+    const trade = (over = {}) => http().post('/mcp/token').type('form').send({ grant_type: 'authorization_code', client_id, redirect_uri: back, code: to.searchParams.get('code'), code_verifier: verifier, ...over });
+    expect((await trade({ code_verifier: 'x'.repeat(64) })).status).toBe(400);
+    const first = (await trade()).body; expect(first.token_type).toBe('Bearer');
+    expect((await trade()).status).toBe(400); // a code works once
+    const { access_token } = (await http().post('/mcp/token').type('form').send({ grant_type: 'refresh_token', client_id, refresh_token: first.refresh_token })).body;
+    expect((await http().get('/api/v1/customer/me').set('Authorization', `Bearer ${access_token}`)).status).toBe(401); // it opens nothing but /mcp
+    const rpc = async (method: string, params?: object) => (await http().post('/mcp').set('Authorization', `Bearer ${access_token}`).send({ jsonrpc: '2.0', id: 1, method, params })).body.result;
+    const use = async (name: string, args = {}) => { const x = await rpc('tools/call', { name, arguments: args }); return x.isError ? x.content[0].text as string : JSON.parse(x.content[0].text); };
+    expect((await rpc('initialize', { protocolVersion: '2025-06-18' })).protocolVersion).toBe('2025-06-18');
+    const { tools } = await rpc('tools/list'); expect(tools.length).toBe(12); for (const x of tools) expect(x.inputSchema.type).toBe('object');
+    expect((await use('find_places', { search: village.name })).data[0].id).toBe(village.id);
+    expect((await use('find_services', { locationId: village.id })).data.some((x: any) => x.id === svc.id)).toBe(true);
+    expect((await use('service_details', { slug: svc.slug })).data.id).toBe(svc.id);
+    expect((await use('free_times', { slug: svc.slug, date: day(3), locationId: village.id })).data).toBeTruthy();
+    expect((await use('price_quote', { serviceId: svc.id })).data.total).toBeGreaterThan(0);
+    expect(await use('book', { serviceId: svc.id })).toContain(':'); // says what is missing
+    const made = await use('book', book({ scheduledDate: day(6) })); expect(made.link).toContain(`/bookings/${made.data.id}`);
+    expect((await use('my_bookings')).data.map((x: any) => x.id)).toEqual([made.data.id]);
+    expect(await use('booking_details', { id: '../me' })).toContain('missing');
+    expect((await stranger.get(`/customer/bookings/${made.data.id}`)).status).toBe(404);
+    expect((await use('cancel_booking', { id: made.data.id, reason: 'Changed my mind' })).done).toBe(true);
+    expect((await use('booking_details', { id: made.data.id })).data.status).toBe('cancelled');
+  });
   it('enforces the service rules when booking', async () => {
     const field = async (over: object) => Object.keys((await customer.post('/customer/bookings', book(over))).body.error.fields)[0];
     expect(await field({ startTime: '20:00' })).toBe('startTime');
