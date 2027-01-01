@@ -567,6 +567,8 @@ describe('booking lifecycle across both apps', () => {
     expect((await provider.post('/provider/me/activity', { active: true })).status).toBe(204);
     ok(await customer.post(`/customer/bookings/${booking.id}/review`, { rating: 2, comment: 'Late' }), 201);
     expect((await customer.post(`/customer/bookings/${booking.id}/review`, { rating: 5 })).status).toBe(409);
+    // The work is done, so nobody can write any more.
+    for (const [who, side] of [[customer, 'customer'], [provider, 'provider']] as const) expect((await who.post(`/${side}/bookings/${booking.id}/messages`, { body: 'Hello?' })).status).toBe(409);
     // Both keep a history that says who did the work, for whom, and how it was rated.
     expect(ok(await customer.get('/customer/bookings?status=completed,cancelled,rejected')).find((x: any) => x.id === booking.id)).toMatchObject({ providerName: 'Test provider', rating: 2, completedAt: expect.any(String) });
     expect(ok(await provider.get('/provider/bookings?status=completed'))[0]).toMatchObject({ customerName: 'Test customer', rating: 2 });

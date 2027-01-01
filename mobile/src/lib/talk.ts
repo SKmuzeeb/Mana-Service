@@ -99,3 +99,17 @@ export const messageIn = (heard: string) => heard.replace(/^.*?(?:tell (?:him|he
 export interface Meant extends Omit<Said, 'wish'> { wish: Wish | 'chat'; answer: 'yes' | 'no' | null; stars: number | null; message: string; place: string; language: string | null; reply: string }
 /** Languages to speak in. The phone understands the first three by itself, the others need the AI. */
 export const SPOKEN = [['en', 'English'], ['te', 'తెలుగు'], ['hi', 'हिन्दी'], ['ta', 'தமிழ்'], ['kn', 'ಕನ್ನಡ'], ['ml', 'മലയാളം'], ['mr', 'मराठी'], ['bn', 'বাংলা'], ['gu', 'ગુજરાતી'], ['pa', 'ਪੰਜਾਬੀ'], ['ur', 'اردو'], ['or', 'ଓଡ଼ିଆ']] as const;
+
+const NAME = 'shaan|shan|shaun|shawn|sean|saan|san|shaam|shahn|shon|షాన్|శాన్|సాన్|షాను|शान|शाान|सान|शॉन|ஷான்|ಶಾನ್|ഷാൻ|শান|શાન|ਸ਼ਾਨ|شان', HEY = 'hey|hi|hello|ok|okay|hay|హే|హెయ్|హాయ్|హలో|ఓకే|हे|हाय|हेलो|हैलो|ओके|ஹே|ஹாய்|ಹೇ|ഹേ|হে|হাই|હે|ਹੇ|ہے|ہیلو', THERE = /^(?:are you (?:there|here)|you there|can you hear me|ఉన్నావా|ఉన్నారా|ఉన్నావ|వింటున్నావా|हो क्या|क्या तुम हो|सुन रहे हो|सुनो)/;
+/**
+ * Whether somebody called the assistant. "Hey Shaan" and "Shaan, are you there?" do, and so does "Shaan, book a plumber". The name alone does not.
+ * Gives what they said after it, or null when nobody called.
+ */
+export function called(heard: string): string | null {
+  const s = heard.toLowerCase().normalize('NFC').replace(/[,.?!।"']/g, ' ').replace(/\s+/g, ' ').trim(), m = new RegExp(`(?:^|\\s)(?:(${HEY})\\s+)?(?:${NAME})(?=\\s|$)\\s*(.*)$`).exec(s);
+  if (!m) return null;
+  const rest = m[2]!.trim();
+  if (THERE.test(rest)) return '';
+  if (m[1]) return rest;
+  return rest && (has(rest, BOOK) || WISH.some(([, w]) => has(rest, w)) || /^(?:can|could|please|tell|show|i|what|how)\b/.test(rest)) ? rest : null;
+}

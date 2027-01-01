@@ -59,8 +59,9 @@ for (const type of ['customer', 'provider'] as const) {
     return type === 'customer' ? { ...b, pay_now: (await payOnline()) ? await tx((db) => amountDue(db, b)) : 0, ...customerOptions(b, together(await servicesOf(b.id))) } : b;
   });
   route('post', `/${type}/bookings/:id/messages`, { tag, summary: 'Send a message on a booking', auth: type, body: z.object({ body: text(2000, 'Message') }) }, async ({ user, params, body: b }) => {
-    const x = await one(`SELECT code, customer_id, provider_id FROM bookings WHERE id = $1 AND ${own} = $2`, [params.id, user!.profileId]);
+    const x = await one(`SELECT code, status, customer_id, provider_id FROM bookings WHERE id = $1 AND ${own} = $2`, [params.id, user!.profileId]);
     if (!x) throw notFound('Booking');
+    if (['completed', 'cancelled', 'rejected'].includes(x.status)) throw conflict('This booking is over, so messages are closed. For help, open a ticket.');
     await insert('booking_messages', { bookingId: params.id, senderType: type, senderName: user!.name, senderId: user!.id, body: b.body });
     const n = { type: 'message', title: `Message about ${x.code}`, body: b.body.slice(0, 140) };
     await notifyTeam('bookings.manage', { ...n, link: `/bookings/${params.id}` });

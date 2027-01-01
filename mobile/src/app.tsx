@@ -34,7 +34,7 @@ import { Reports } from './provider/report';
 import { useProvider } from './provider/bits';
 import { Jobs } from './provider/jobs';
 import { Money } from './provider/salary';
-import { VoiceButton } from './customer/voice';
+import { HeyShaan } from './customer/voice';
 import { Wallet } from './shared/wallet';
 import { MyServices } from './provider/services';
 import { Menu, DishPage } from './owner/menu';
@@ -86,7 +86,7 @@ function Root() {
   return <NavigationContainer ref={go} theme={theme} onReady={() => { open(); setPage(go.getCurrentRoute()?.name ?? ''); }} onStateChange={() => setPage(go.getCurrentRoute()?.name ?? '')}><Stack.Navigator initialRouteName={isProvider || isOwner ? undefined : user || kept.seen ? 'Tabs' : 'Welcome'} screenOptions={{ headerShown: false, animation: 'slide_from_right', contentStyle: { backgroundColor: C.bg } }}>
     {isOwner ? user ? <><Stack.Screen name="Tabs" component={Tabs} /><Stack.Screen name="Order" component={OrderPage} /><Stack.Screen name="Dish" component={DishPage} /><Stack.Screen name="Shop" component={ShopPage} /><Stack.Screen name="Details" component={OwnerDetails} />{both}</> : outside : isProvider ? user ? <><Stack.Screen name="Tabs" component={Tabs} /><Stack.Screen name="Job" component={JobPage} /><Stack.Screen name="Hours" component={Hours} /><Stack.Screen name="Reviews" component={Reviews} /><Stack.Screen name="Tickets" component={Reports} /><Stack.Screen name="Details" component={WorkDetails} />{both}</> : outside
       : <><Stack.Screen name="Tabs" component={Tabs} />{outside}<Stack.Screen name="Services" component={Services} /><Stack.Screen name="Service" component={ServicePage} /><Stack.Screen name="Stall" component={StallPage} /><Stack.Screen name="ServiceReviews" component={ServiceReviews} /><Stack.Screen name="Book" component={BookPage} /><Stack.Screen name="Basket" component={BasketPage} /><Stack.Screen name="Booking" component={BookingPage} />{user && <><Stack.Screen name="Pay" component={PayPage} /><Stack.Screen name="Tickets" component={Tickets} /><Stack.Screen name="Details" component={MyDetails} /><Stack.Screen name="Address" component={AddressPage} /><Stack.Screen name="Addresses" component={Addresses} />{both}</>}</>}
-  </Stack.Navigator>{!isProvider && !isOwner && <VoiceButton page={TABS[page] ? 'Tabs' : page} />}</NavigationContainer>;
+  </Stack.Navigator>{!isProvider && !isOwner && <HeyShaan page={TABS[page] ? 'Tabs' : page} />}</NavigationContainer>;
 }
 /** If a page breaks, this one offers a way back. The app never closes by itself. */
 class Guard extends Component<{ children: ReactNode }, { broken: boolean; n: number }> {

@@ -2,7 +2,11 @@ package com.manaservices.shell;
 
 import android.content.Context;
 import android.content.Intent;
+import android.media.AudioManager;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
@@ -18,14 +22,16 @@ final class Ears {
     interface Told { void tell(String kind, String text, double level); }
     private static SpeechRecognizer ear;
     private static TextToSpeech mouth;
-    private static boolean ready;
+    private static boolean ready, noInside;
 
     static boolean can(Context c) { return SpeechRecognizer.isRecognitionAvailable(c); }
 
-    static void listen(Context c, String lang, Told to) {
+    /** `waiting` only waits for "Hey Shaan": on the phone itself where it can, and without the start sound. */
+    static void listen(Context c, String lang, boolean waiting, Told to) {
         stop();
-        if (mouth != null) mouth.stop();
-        final SpeechRecognizer mine = SpeechRecognizer.createSpeechRecognizer(c);
+        if (waiting) hush(c); else if (mouth != null) mouth.stop();
+        final boolean inside = waiting && !noInside && Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(c);
+        final SpeechRecognizer mine = inside ? SpeechRecognizer.createOnDeviceSpeechRecognizer(c) : SpeechRecognizer.createSpeechRecognizer(c);
         ear = mine;
         mine.setRecognitionListener(new RecognitionListener() {
             private void say(String kind, Bundle b) {
@@ -34,12 +40,13 @@ final class Ears {
             }
             @Override public void onReadyForSpeech(Bundle b) { }
             @Override public void onBeginningOfSpeech() { }
-            @Override public void onRmsChanged(float db) { if (ear == mine) to.tell("level", "", Math.max(0, Math.min(1, (db + 2) / 12))); }
+            @Override public void onRmsChanged(float db) { if (ear == mine && !waiting) to.tell("level", "", Math.max(0, Math.min(1, (db + 2) / 12))); }
             @Override public void onBufferReceived(byte[] b) { }
             @Override public void onEndOfSpeech() { }
             @Override public void onError(int e) {
                 if (ear != mine) return;
                 stop();
+                if (inside && (e == 12 || e == 13)) { noInside = true; to.tell("error", "quiet", 0); return; } // this language is not on the phone: use the usual service
                 to.tell("error", e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ? "quiet" : e == SpeechRecognizer.ERROR_NETWORK || e == SpeechRecognizer.ERROR_NETWORK_TIMEOUT ? "net" : e == 12 || e == 13 ? "language" : "other", 0);
             }
             @Override public void onResults(Bundle b) { say("final", b); if (ear == mine) stop(); }
@@ -72,6 +79,19 @@ final class Ears {
         });
         if (mouth.speak(text, TextToSpeech.QUEUE_FLUSH, null, "shaan") != TextToSpeech.SUCCESS) to.tell("spoken", text, 0);
     }
+    /** The phone plays a sound whenever it starts to listen. Nobody wants that every few seconds. */
+    private static void hush(Context c) {
+        AudioManager a = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
+        for (int s : new int[] { AudioManager.STREAM_MUSIC, AudioManager.STREAM_SYSTEM, AudioManager.STREAM_NOTIFICATION }) {
+            try {
+                if (a.isStreamMute(s)) continue;
+                a.adjustStreamVolume(s, AudioManager.ADJUST_MUTE, 0);
+                new Handler(Looper.getMainLooper()).postDelayed(() -> { try { a.adjustStreamVolume(s, AudioManager.ADJUST_UNMUTE, 0); } catch (RuntimeException ignored) { } }, 700);
+            } catch (RuntimeException ignored) { } // "do not disturb" forbids it
+        }
+    }
+    /** Music or a call: then it does not wait for "Hey Shaan". */
+    static boolean busy(Context c) { AudioManager a = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE); return a.isMusicActive() || a.getMode() != AudioManager.MODE_NORMAL; }
     static void hush() { if (mouth != null) mouth.stop(); }
     private Ears() { }
 }

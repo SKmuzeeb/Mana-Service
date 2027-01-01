@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chat, languageIn, match, messageIn, starsIn, understand } from '../../mobile/src/lib/talk.ts';
+import { called, chat, languageIn, match, messageIn, starsIn, understand } from '../../mobile/src/lib/talk.ts';
 
 const said = (s: string) => understand(s, '2027-01-01'); // a Friday
 describe('the voice button', () => {
@@ -22,6 +22,12 @@ describe('the voice button', () => {
     expect([languageIn('speak in Telugu'), languageIn('हिंदी में बोलो'), languageIn('sofa')]).toEqual(['te', 'hi', null]);
     expect([starsIn('give 5 stars'), starsIn('four'), starsIn('౩'), starsIn('४ स्टार'), starsIn('good')]).toEqual([5, 4, 3, 4, null]);
     expect([messageIn('tell them I will be late'), messageIn('send a message to the plumber that the gate is open'), messageIn('send a message')]).toEqual(['I will be late', 'the gate is open', '']);
+  });
+  it('opens the payment page when asked', () => { for (const s of ['click on pay', 'open the payment page', 'pay now']) expect(understand(s, '2027-01-01').wish).toBe('pay'); });
+  it('wakes up only when it is called', () => {
+    for (const s of ['hey shaan', 'Hey Shawn', 'హే షాన్', 'हे शान', 'Shaan, are you there?', 'shan are you there', 'షాన్ ఉన్నావా']) expect([s, called(s)]).toEqual([s, '']);
+    expect(called('Hey Shaan book sofa cleaning tomorrow at 10')).toBe('book sofa cleaning tomorrow at 10'); expect(called('shaan please book a plumber')).toBe('please book a plumber');
+    for (const s of ['shaan', 'Shaan.', 'I met shaan yesterday', 'shaan is my friend', 'hey what is this', 'the sun is hot', 'shaandaar', '']) expect([s, called(s)]).toEqual([s, null]);
   });
   it('is sure only when the name has the words', async () => {
     const all = [{ id: '1', name: 'Spinach' }, { id: '2', name: 'Tap repair' }, { id: '3', name: 'AC service' }], find = async (w: string) => (w === 'plumb' || w === 'plumber' ? [all[1]!] : all.filter((x) => x.name.toLowerCase().includes(w)));

@@ -135,9 +135,13 @@ public class PhoneModule extends ReactContextBaseJavaModule {
     /* ---------- the voice button ---------- */
     @ReactMethod public void canListen(Promise done) { done.resolve(Ears.can(c)); }
     /** The screens have asked for the microphone before this. What is heard comes as `voice` events. */
-    @ReactMethod public void listen(String lang) {
+    @ReactMethod public void listen(String lang) { hear(lang, false); }
+    /** Waits for "Hey Shaan" while the app is open. Each try is short, and the screens ask again. */
+    @ReactMethod public void waitForName(String lang) { hear(lang, true); }
+    private void hear(String lang, boolean waiting) {
         main.post(() -> {
-            try { Ears.listen(c, lang, this::voice); } catch (RuntimeException e) { Ears.stop(); voice("error", "other", 0); }
+            if (waiting && Ears.busy(c)) { voice("error", "busy", 0); return; }
+            try { Ears.listen(c, lang, waiting, this::voice); } catch (RuntimeException e) { Ears.stop(); voice("error", "other", 0); }
         });
     }
     private void voice(String kind, String text, double level) {
