@@ -96,7 +96,7 @@ export const starsIn = (heard: string) => { const s = ` ${heard.toLowerCase().re
 export const messageIn = (heard: string) => heard.replace(/^.*?(?:tell (?:him|her|them)(?: that)?|message(?: to)?(?: the| my)?(?: professional| plumber| provider| driver| delivery (?:boy|person|man)| him| her| them)?(?: that| saying)?|మెసేజ్(?: చేయి| పంపు)?|मैसेज(?: करो| भेजो)?|संदेश(?: भेजो)?)\s*/i, '').trim();
 
 /** What the free AI on our server understood. It only tells what was meant; the app does it. */
-export interface Meant extends Omit<Said, 'wish'> { wish: Wish | 'chat'; answer: 'yes' | 'no' | null; stars: number | null; message: string; place: string; language: string | null; reply: string }
+export interface Meant extends Omit<Said, 'wish'> { wish: Wish | 'chat'; answer: 'yes' | 'no' | null; stars: number | null; message: string; place: string; language: string | null; /** They spoke another language than the chosen one. */ other?: boolean; reply: string }
 /** Languages to speak in. The phone understands the first three by itself, the others need the AI. */
 export const SPOKEN = [['en', 'English'], ['te', 'తెలుగు'], ['hi', 'हिन्दी'], ['ta', 'தமிழ்'], ['kn', 'ಕನ್ನಡ'], ['ml', 'മലയാളം'], ['mr', 'मराठी'], ['bn', 'বাংলা'], ['gu', 'ગુજરાતી'], ['pa', 'ਪੰਜਾਬੀ'], ['ur', 'اردو'], ['or', 'ଓଡ଼ିଆ']] as const;
 
@@ -113,3 +113,17 @@ export function called(heard: string): string | null {
   if (m[1]) return rest;
   return rest && (has(rest, BOOK) || WISH.some(([, w]) => has(rest, w)) || /^(?:can|could|please|tell|show|i|what|how)\b/.test(rest)) ? rest : null;
 }
+
+const single = (s: string) => s.toLowerCase().normalize('NFC').replace(/[^\p{L}\p{M}\p{N}\s]/gu, ' ').split(/\s+/).filter(Boolean), STOP = 'stop|wait|hold on|ఆపు|ఆగు|ఆగండి|रुको|रुकिए|बस', SHORT = `${STOP}|yes|no|cancel|అవును|వద్దు|కాదు|हाँ|हां|नहीं`;
+/** The microphone also hears the phone itself. This leaves only what the customer said while the phone was saying `own`. */
+export function beyond(heard: string, own: string) {
+  const mine = single(own), said = single(heard); let at = 0, lead = 0, missed = 0;
+  for (let i = 0; i < said.length && missed < 2; i++) {
+    const w = said[i]!, j = mine.findIndex((o, k) => k >= at && k < at + 6 && (o === w || (w.length > 3 && o.slice(0, 3) === w.slice(0, 3))));
+    if (j >= 0) { at = j + 1; lead = i + 1; missed = 0; } else missed++;
+  }
+  return said.slice(lead).join(' ');
+}
+/** Whether that is enough to stop speaking: two words, or a clear short one. */
+export const interrupts = (rest: string) => rest.includes(' ') || SHORT.split('|').includes(rest);
+export const onlyStop = (s: string) => STOP.split('|').includes(single(s).join(' '));

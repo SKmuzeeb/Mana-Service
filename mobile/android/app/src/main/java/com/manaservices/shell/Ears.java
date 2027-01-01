@@ -18,7 +18,7 @@ import java.util.Locale;
 
 /** Listens and speaks with what the phone already has, so it costs nothing. Use it on the main thread. */
 final class Ears {
-    /** `kind` is heard, final, level, error or spoken. */
+    /** `kind` is heard, final, level, error, spoken, or tongue (the language that was spoken, where the phone can tell). */
     interface Told { void tell(String kind, String text, double level); }
     private static SpeechRecognizer ear;
     private static TextToSpeech mouth;
@@ -27,9 +27,11 @@ final class Ears {
     static boolean can(Context c) { return SpeechRecognizer.isRecognitionAvailable(c); }
 
     /** `waiting` only waits for "Hey Shaan": on the phone itself where it can, and without the start sound. */
-    static void listen(Context c, String lang, boolean waiting, Told to) {
+    static void listen(Context c, String lang, boolean waiting, Told to) { listen(c, lang, waiting, false, to); }
+    /** `over` listens while the phone is about to speak, so that people can interrupt it. */
+    static void listen(Context c, String lang, boolean waiting, boolean over, Told to) {
         stop();
-        if (waiting) hush(c); else if (mouth != null) mouth.stop();
+        if (waiting) hush(c, 700); else if (over) { if (mouth == null || !mouth.isSpeaking()) hush(c, 450); } else if (mouth != null) mouth.stop();
         final boolean inside = waiting && !noInside && Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(c);
         final SpeechRecognizer mine = inside ? SpeechRecognizer.createOnDeviceSpeechRecognizer(c) : SpeechRecognizer.createSpeechRecognizer(c);
         ear = mine;
@@ -52,9 +54,11 @@ final class Ears {
             @Override public void onResults(Bundle b) { say("final", b); if (ear == mine) stop(); }
             @Override public void onPartialResults(Bundle b) { say("heard", b); }
             @Override public void onEvent(int t, Bundle b) { }
+            @Override public void onLanguageDetection(Bundle b) { String l = b.getString(SpeechRecognizer.DETECTED_LANGUAGE); if (ear == mine && l != null) to.tell("tongue", l, b.getInt(SpeechRecognizer.LANGUAGE_DETECTION_CONFIDENCE_LEVEL)); }
         });
         mine.startListening(new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang).putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true).putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1).putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, c.getPackageName()));
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang).putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true).putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1).putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, c.getPackageName())
+            .putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_DETECTION, !waiting));
     }
     /** Turns the microphone off. */
     static void stop() { SpeechRecognizer e = ear; ear = null; if (e != null) { e.cancel(); e.destroy(); } }
@@ -80,13 +84,13 @@ final class Ears {
         if (mouth.speak(text, TextToSpeech.QUEUE_FLUSH, null, "shaan") != TextToSpeech.SUCCESS) to.tell("spoken", text, 0);
     }
     /** The phone plays a sound whenever it starts to listen. Nobody wants that every few seconds. */
-    private static void hush(Context c) {
+    private static void hush(Context c, int ms) {
         AudioManager a = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
         for (int s : new int[] { AudioManager.STREAM_MUSIC, AudioManager.STREAM_SYSTEM, AudioManager.STREAM_NOTIFICATION }) {
             try {
                 if (a.isStreamMute(s)) continue;
                 a.adjustStreamVolume(s, AudioManager.ADJUST_MUTE, 0);
-                new Handler(Looper.getMainLooper()).postDelayed(() -> { try { a.adjustStreamVolume(s, AudioManager.ADJUST_UNMUTE, 0); } catch (RuntimeException ignored) { } }, 700);
+                new Handler(Looper.getMainLooper()).postDelayed(() -> { try { a.adjustStreamVolume(s, AudioManager.ADJUST_UNMUTE, 0); } catch (RuntimeException ignored) { } }, ms);
             } catch (RuntimeException ignored) { } // "do not disturb" forbids it
         }
     }

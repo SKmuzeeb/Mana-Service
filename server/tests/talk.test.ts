@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { called, chat, languageIn, match, messageIn, starsIn, understand } from '../../mobile/src/lib/talk.ts';
+import { beyond, called, chat, interrupts, languageIn, match, messageIn, starsIn, understand } from '../../mobile/src/lib/talk.ts';
 
 const said = (s: string) => understand(s, '2027-01-01'); // a Friday
 describe('the voice button', () => {
@@ -24,6 +24,12 @@ describe('the voice button', () => {
     expect([messageIn('tell them I will be late'), messageIn('send a message to the plumber that the gate is open'), messageIn('send a message')]).toEqual(['I will be late', 'the gate is open', '']);
   });
   it('opens the payment page when asked', () => { for (const s of ['click on pay', 'open the payment page', 'pay now']) expect(understand(s, '2027-01-01').wish).toBe('pay'); });
+  it('hears a customer over its own voice', () => {
+    const own = 'For Sofa Cleaning, which day and time?';
+    for (const s of ['for sofa', 'for sofa cleaning which day and time', 'for sofa cleaning rich day and time']) expect([s, interrupts(beyond(s, own))]).toEqual([s, false]);
+    expect(beyond('for sofa cleaning tomorrow at 10', own)).toBe('tomorrow at 10'); expect(beyond('tomorrow at 10', own)).toBe('tomorrow at 10'); expect(interrupts('tomorrow at 10')).toBe(true);
+    expect(interrupts(beyond('for sofa stop', own))).toBe(true); expect(interrupts('hmm')).toBe(false); expect(beyond('సోమవారం పది గంటలకు', own)).toBe('సోమవారం పది గంటలకు');
+  });
   it('wakes up only when it is called', () => {
     for (const s of ['hey shaan', 'Hey Shawn', 'హే షాన్', 'हे शान', 'Shaan, are you there?', 'shan are you there', 'షాన్ ఉన్నావా']) expect([s, called(s)]).toEqual([s, '']);
     expect(called('Hey Shaan book sofa cleaning tomorrow at 10')).toBe('book sofa cleaning tomorrow at 10'); expect(called('shaan please book a plumber')).toBe('please book a plumber');

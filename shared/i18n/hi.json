@@ -1876,5 +1876,7 @@
  "This booking is over, so messages are closed. For help, open a ticket.": "यह बुकिंग पूरी हो गई है, इसलिए मैसेज बंद हैं। मदद के लिए टिकट खोलें।",
  "Okay. Say “Hey Shaan” when you need me.": "ठीक है। ज़रूरत हो तो “हे शान” बोलें।",
  "Here it is. Anything else?": "यह रहा। और कुछ?",
- "Here is the payment page. Please pay there yourself.": "यह भुगतान का पेज है। कृपया भुगतान आप खुद करें।"
+ "Here is the payment page. Please pay there yourself.": "यह भुगतान का पेज है। कृपया भुगतान आप खुद करें।",
+ "I am listening only in {language}.": "मैं सिर्फ़ {language} सुन रहा हूँ।",
+ "Speak now": "अब बोलें"
 }

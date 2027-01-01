@@ -791,7 +791,7 @@ describe('Google sign-in', () => {
     globalThis.fetch = (async (u: any, o: any) => { if (!String(u).startsWith('https://one.test')) return real(u, o); n++; return new Response(JSON.stringify({ choices: [{ message: { content: answer } }] }), { status }); }) as typeof fetch;
     try {
       answer = '{"wish":"book","words":["sofa"],"day":"2027-01-02","time":"25:00","stars":9,"extra":1}';
-      expect(ok(await http().post('/api/v1/public/assistant').send(ask))).toEqual({ wish: 'book', words: ['sofa'], day: '2027-01-02', time: '', quantity: null, answer: null, stars: null, message: '', place: '', language: null, reply: '' });
+      expect(ok(await http().post('/api/v1/public/assistant').send(ask))).toEqual({ wish: 'book', words: ['sofa'], day: '2027-01-02', time: '', quantity: null, answer: null, stars: null, message: '', place: '', language: null, other: false, reply: '' });
       answer = 'not json'; expect((await http().post('/api/v1/public/assistant').send(ask)).status).toBe(503);
       answer = 'எந்த நாள்?'; n = 0; for (const _ of [1, 2]) expect(ok(await http().post('/api/v1/public/assistant/say').send({ text: 'Which day?', lang: 'ta' })).text).toBe('எந்த நாள்?'); expect(n).toBe(1);
       status = 429; n = 0; expect((await http().post('/api/v1/public/assistant').send(ask)).status).toBe(503); expect((await http().post('/api/v1/public/assistant').send(ask)).status).toBe(503); expect(n).toBe(1); // it rests

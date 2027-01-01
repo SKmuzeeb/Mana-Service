@@ -8,11 +8,11 @@ import { LANGUAGES, useI18n } from '../lib/i18n';
 import { askMicrophone, kept, mayListen, onVoice, phone, setWake, useWake } from '../lib/phone';
 import { useConfig } from '../lib/hooks';
 import { useSession } from '../lib/session';
-import { called, chat, languageIn, match, messageIn, SPOKEN, starsIn, understand, type Meant, type Said } from '../lib/talk';
+import { beyond, called, chat, interrupts, languageIn, match, messageIn, onlyStop, SPOKEN, starsIn, understand, type Meant, type Said } from '../lib/talk';
 import type { Booking, BookingDetail, Card as Found, Ref } from '../lib/types';
 import { go as nav } from '../shared/nav';
-import { X } from '../ui/icons';
-import { Button, IconButton, Sheet, T } from '../ui/kit';
+import { Mic, X } from '../ui/icons';
+import { Button, Sheet, T } from '../ui/kit';
 import { C, lift, R, row } from '../ui/theme';
 import { bagOf, basket, inBasket, pickBasket, useBaskets } from './basket';
 import { OPEN } from './bits';
@@ -37,7 +37,6 @@ export function Soon({ total, what, when, onGo, onStop }: { total: number | null
 
 /** Pages where nobody should be listened to: secrets and payments. */
 const OFF = ['Pay', 'SignIn', 'SignUp', 'Reset', 'Password', 'DeleteAccount', 'Welcome', ''];
-const GLOW = ['#3E9DB0', '#8EA2DC', '#E3B77C'];
 /** Waits for "Hey Shaan" while the app is open, then opens the assistant. There is no button. */
 export function HeyShaan({ page }: { page: string }) {
   const { t, lang } = useI18n(), { user } = useSession(), wake = useWake(), [can, setCan] = useState(false), [open, setOpen] = useState<string | null>(null), [front, setFront] = useState(AppState.currentState === 'active');
@@ -61,16 +60,41 @@ export function HeyShaan({ page }: { page: string }) {
   return <>{can && !!user && !wake && page === 'Tabs' && <Sheet open onClose={() => setWake(false)} title={t('Say “Hey Shaan”')} footer={<><Button onPress={() => void askMicrophone().then((r) => setWake(r === 'yes'))}>{t('Turn on')}</Button><Button kind="plain" onPress={() => setWake(false)}>{t('Not now')}</Button></>}><T color={C.soft}>{t('Say “Hey Shaan” to book, order or ask by speaking. While the app is open, the microphone waits for these words. Your phone’s speech service, usually from Google, does the listening. It is off when the app is closed, when you pay and when you sign in. You can turn it off in Account.')}</T></Sheet>}{open !== null && <Listen first={open} onClose={() => setOpen(null)} />}</>;
 }
 type State = 'start' | 'talk' | 'listen' | 'think' | 'ask' | 'denied' | 'never';
-/** Soft clouds of light behind the words. They drift, and glow a little more with the voice: theirs while it listens, its own while it speaks. */
-function Clouds({ state, level }: { state: State; level: Animated.Value }) {
-  const { width } = useWindowDimensions(), drift = useRef(new Animated.Value(0)).current, beat = useRef(new Animated.Value(0)).current, force = useRef(new Animated.Value(0)).current;
+/** A low curve in our own colours, from the left side of the phone to the right. A warm light in it grows with the voice. */
+function Hill({ life, height: h }: { life: Live; height: number }) {
+  const { width: w } = useWindowDimensions(), r = (w * w / 4 + 576) / 48, edge = 50 * w / (2 * r); // a big circle, of which only the top is seen: its middle is 24 higher than its sides
+  return <View pointerEvents="none" style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}><View style={[{ position: 'absolute', left: w / 2 - r, top: 0, width: 2 * r, height: 2 * r, borderRadius: r, overflow: 'hidden', backgroundColor: C.navy, borderWidth: 1.5, borderColor: 'rgba(255,208,138,0.6)' }, { experimental_backgroundImage: `linear-gradient(90deg, ${C.slate} ${50 - edge}%, ${C.navy} 50%, ${C.slate} ${50 + edge}%)` } as ViewStyle]}>
+    <Animated.View style={[{ position: 'absolute', left: r - 130, top: -h * 0.48, width: 260, height: h * 1.5, opacity: Animated.add(0.35, Animated.multiply(life, 0.45)), transform: [{ scale: Animated.add(1, Animated.multiply(life, 0.15)) }] }, { experimental_backgroundImage: 'radial-gradient(ellipse at center, rgba(255,159,28,0.55) 0%, rgba(255,159,28,0.22) 38%, rgba(255,159,28,0) 70%)' } as ViewStyle]} />
+  </View></View>;
+}
+type Live = Animated.AnimatedAddition;
+const middle: ViewStyle = { alignItems: 'center', justifyContent: 'center' }, disc = (size: number, backgroundColor: string): ViewStyle => ({ width: size, height: size, borderRadius: size, backgroundColor, ...middle });
+/** The owl listens with wide eyes, which look around and open more with the voice. While it speaks there is a microphone. */
+function Owl({ state, level, life }: { state: State; level: Animated.Value; life: Live }) {
+  const look = useRef(new Animated.Value(0)).current, turn = useRef(new Animated.Value(0)).current, speaks = state === 'talk';
+  useEffect(() => { Animated.spring(turn, { toValue: speaks ? 1 : 0, speed: 16, bounciness: 5, useNativeDriver: true }).start(); }, [speaks, turn]);
   useEffect(() => {
-    const swing = (v: Animated.Value, duration: number) => Animated.loop(Animated.sequence([1, 0].map((toValue) => Animated.timing(v, { toValue, duration, easing: Easing.inOut(Easing.sin), useNativeDriver: true })))), a = swing(drift, 4200), b = swing(beat, 560);
-    a.start(); b.start(); return () => { a.stop(); b.stop(); };
-  }, [drift, beat]);
-  useEffect(() => { Animated.timing(force, { toValue: { talk: 0.8, think: 0.35, listen: 0.12 }[state as 'talk'] ?? 0, duration: 350, useNativeDriver: true }).start(); }, [state, force]);
-  const life = Animated.add(Animated.multiply(force, beat), level), w = width * 0.72;
-  return <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill}>{GLOW.map((color, n) => <Animated.View key={color} style={[{ position: 'absolute', width: w, height: 190, left: n * (width - w) / 2, bottom: -96, opacity: Animated.add(0.2, Animated.multiply(life, 0.32)), transform: [{ translateX: drift.interpolate({ inputRange: [0, 1], outputRange: n % 2 ? [18, -18] : [-16, 20] }) }, { scale: Animated.add(1, Animated.multiply(life, 0.22)) }] }, { experimental_backgroundImage: `radial-gradient(ellipse at center, ${color} 0%, ${color}00 70%)` } as ViewStyle]} />)}</View>;
+    // Quick while it thinks, else a calm glance to each side now and then.
+    const to = (toValue: number, duration: number) => Animated.timing(look, { toValue, duration, easing: Easing.inOut(Easing.quad), useNativeDriver: true });
+    const a = Animated.loop(Animated.sequence(state === 'think' ? [to(5, 480), to(-5, 480)] : [Animated.delay(2200), to(4, 260), Animated.delay(700), to(-4, 380), Animated.delay(700), to(0, 260)])); a.start(); return () => a.stop();
+  }, [state, look]);
+  return <View style={[{ width: 92, height: 46 }, middle]}>
+    <Animated.View style={{ position: 'absolute', flexDirection: 'row', gap: 3, opacity: turn.interpolate({ inputRange: [0, 0.5, 1], outputRange: [1, 0, 0] }), transform: [{ scale: turn.interpolate({ inputRange: [0, 1], outputRange: [1, 0.6] }) }] }}>
+      {[0, 1].map((n) => <View key={n} style={[disc(42, C.sandLight), { borderWidth: 2.5, borderColor: C.gold }]}><Animated.View style={[disc(27, C.goldBright), { transform: [{ translateX: look }] }]}><Animated.View style={[disc(16, '#0B2A33'), { transform: [{ scale: Animated.add(1, Animated.multiply(level, 0.35)) }] }]}><View style={{ position: 'absolute', right: 2, top: 2, width: 5, height: 5, borderRadius: 5, backgroundColor: C.white }} /></Animated.View></Animated.View></View>)}
+      <View style={{ position: 'absolute', left: 38.5, bottom: -3, width: 10, height: 10, backgroundColor: C.gold, borderRadius: 2, borderTopRightRadius: 5, borderBottomLeftRadius: 5, transform: [{ rotate: '45deg' }] }} />
+    </Animated.View>
+    <Animated.View style={[{ position: 'absolute', opacity: turn.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, 0, 1] }), transform: [{ scale: turn.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }) }] }, middle]}>
+      <Animated.View style={[disc(60, 'rgba(255,208,138,0.18)'), { position: 'absolute', transform: [{ scale: Animated.add(0.92, Animated.multiply(life, 0.22)) }] }]} />
+      <View style={[disc(46, C.tintInk), { borderWidth: 2, borderColor: C.gold }]}><Mic size={26} color={C.gold} /></View>
+    </Animated.View>
+  </View>;
+}
+/** How alive it is, from 0 to 1: its own beat while it speaks, the customer's voice while it listens. */
+function useLife(state: State, level: Animated.Value) {
+  const beat = useRef(new Animated.Value(0)).current, force = useRef(new Animated.Value(0)).current;
+  useEffect(() => { const b = Animated.loop(Animated.sequence([1, 0].map((toValue) => Animated.timing(beat, { toValue, duration: 560, easing: Easing.inOut(Easing.sin), useNativeDriver: true })))); b.start(); return () => b.stop(); }, [beat]);
+  useEffect(() => { Animated.timing(force, { toValue: { talk: 0.9, think: 0.4, listen: 0.1 }[state as 'talk'] ?? 0, duration: 350, useNativeDriver: true }).start(); }, [state, force]);
+  return useRef(Animated.add(Animated.multiply(force, beat), level)).current;
 }
 type Ask = { kind: 'yes'; run: () => unknown } | { kind: 'when'; day: string; time: string; run: (day: string, time: string) => unknown } | { kind: 'say'; /** What to take from the answer, when the AI read it. */ take?: 'stars' | 'place' | 'language'; run: (heard: string) => unknown };
 function Listen({ first, onClose }: { /** What they said together with "Hey Shaan". */ first: string; onClose: () => void }) {
@@ -85,15 +109,23 @@ function Listen({ first, onClose }: { /** What they said together with "Hey Shaa
   const asked = useRef<Ask | null>(null), silent = useRef(0), live = useRef<State>('start');
   /** At once, because the phone may answer before the next drawing. */
   const move = (x: State) => { live.current = x; show(x); if (x !== 'listen') Animated.timing(level, { toValue: 0, duration: 200, useNativeDriver: true }).start(); };
+  /** What it is saying now, and what to take out of the next words because it was its own voice. */
+  const saying = useRef(''), echo = useRef(''), turn = useRef(0), tries = useRef(0), other = useRef('');
+  const listen = (l = speak) => { echo.current = ''; other.current = ''; last.current = ''; setText(''); move('listen'); phone.listen(`${l}-IN`); };
+  /** Another language than the chosen one is not answered. It only says so on the screen, and goes on listening. */
+  const ignore = (q: Ask | null) => { asked.current = q; setSay(t('I am listening only in {language}.', { language: SPOKEN.find(([l]) => l === speak)?.[1] ?? 'English' })); listen(); };
   const start = async (hello = false) => {
     setText(''); setSay(''); last.current = '';
     const r = await askMicrophone().catch(() => 'no' as const);
     if (!on.current) return;
     if (r !== 'yes') { move(r === 'never' ? 'never' : 'denied'); return; }
-    if (hello) talk(t('Yes, I am here. What do you need?')); else { move('listen'); phone.listen(voice); }
+    if (hello) talk(t('Yes, I am here. What do you need?')); else listen();
   };
   /** Says it, then listens for the answer. */
-  const talk = async (m: string, next: Ask | null = null, l = speak, done = false) => { asked.current = next; question.current = m; const w = done ? m : await translated(m, l); if (on.current) { setSay(w); move('talk'); phone.say(w, `${l}-IN`); } };
+  const talk = async (m: string, next: Ask | null = null, l = speak, done = false) => { asked.current = next; question.current = m; const w = done ? m : await translated(m, l); if (!on.current) return;
+    const n = ++turn.current; setSay(w); setText(''); last.current = ''; saying.current = w; tries.current = 0; other.current = ''; move('talk');
+    phone.listenOver(`${l}-IN`); // it can be interrupted
+    setTimeout(() => { if (on.current && turn.current === n && live.current === 'talk') phone.say(w, `${l}-IN`); }, 500); };
   const leave = (run: () => void, words?: string) => { if (on.current) { if (words) void translated(words, speak).then((w) => phone.say(w, voice)); onClose(); run(); } };
   /** Opens a page behind the drawer, so that they see it happen, and stays for the next wish. */
   const calm = useRef(false), go = (run: () => void, words?: string) => { if (!on.current) return; run(); calm.current = true; return talk(words ?? t('Here it is. Anything else?')); };
@@ -144,6 +176,7 @@ function Listen({ first, onClose }: { /** What they said together with "Hey Shaa
     setText(heard); move('think'); silent.current = 0;
     const q = asked.current; calm.current = false;
     if (!smart && !['en', 'te', 'hi'].includes(speak)) { smart = await think(heard); if (!smart) return talk('AI is down now. You can still speak English, Telugu or Hindi.', null, 'en', true); }
+    if (smart?.other && !smart.language) return ignore(q);
     const c = smart ? smart.answer : chat(heard); let x: Said = smart ? { ...smart, wish: smart.wish === 'chat' ? 'services' : smart.wish } : understand(heard, today());
     /** The phone was not sure, so the AI has a look. */
     const again = async () => { if (smart) return false; const m = await think(heard); if (!m || !on.current) return false; asked.current = q; await act(heard, m); return true; };
@@ -209,15 +242,28 @@ function Listen({ first, onClose }: { /** What they said together with "Hey Shaa
   };
   /** Speaks another language from now on. The pages change too, when we have them in it. */
   const swap = (l: string) => { const own = LANGUAGES.some((y) => y.code === l); if (!SPOKEN.some(([y]) => y === l)) return talk(t('I cannot speak that language yet.')); if (own) setLang(l); kept.talk = own ? '' : l; phone.keep('talk', kept.talk || null); setSpeak(l); const done: Record<string, string> = { te: 'ఇప్పుడు తెలుగులో మాట్లాడదాం. మీకు ఏం కావాలి?', hi: 'अब हिंदी में बात करते हैं। आपको क्या चाहिए?', en: 'Now we speak English. What do you need?' }; return talk(done[l] ?? t('Hello! What do you need today?'), null, l, !!done[l]); };
-  const next = useRef(act), tongue = useRef(voice), words = useRef(t), speaks = useRef(talk), shut = useRef(onClose); shut.current = onClose; next.current = act; tongue.current = voice; words.current = t; speaks.current = talk;
+  const next = useRef(act), tongue = useRef(voice), words = useRef(t), speaks = useRef(talk), shut = useRef(onClose), hear = useRef(listen), skip = useRef(ignore); shut.current = onClose; hear.current = listen; skip.current = ignore; next.current = act; tongue.current = voice; words.current = t; speaks.current = talk;
   useEffect(() => {
     const off = onVoice((v) => {
       if (!on.current) return;
-      if (v.kind === 'spoken') { if (live.current === 'talk') { setText(''); last.current = ''; move('listen'); phone.listen(tongue.current); } }
+      if (v.kind === 'tongue') { if (v.level >= 3) other.current = v.text.slice(0, 2).toLowerCase(); return; }
+      const mine = v.kind === 'heard' || v.kind === 'final' ? beyond(v.text, live.current === 'talk' ? saying.current : echo.current) : '';
+      if (live.current === 'talk') {
+        if (v.kind === 'spoken') { if (last.current) { echo.current = saying.current; move('listen'); setText(last.current); } else hear.current(tongue.current.slice(0, 2)); return; } // they had just begun: let them finish
+        if (v.kind === 'heard') last.current = mine;
+        if (mine && interrupts(mine)) { phone.hush(); turn.current++; echo.current = saying.current; move('listen'); } // they speak: be quiet
+        else { if ((v.kind === 'final' || (v.kind === 'error' && v.text === 'quiet')) && tries.current++ < 2) phone.listenOver(tongue.current); return; }
+      }
+      if (v.kind === 'spoken') return;
       else if (live.current !== 'listen') return; // the end of an earlier try
       else if (v.kind === 'level') Animated.timing(level, { toValue: v.level, duration: 90, useNativeDriver: true }).start();
-      else if (v.kind === 'heard') { last.current = v.text; setText(v.text); }
-      else if ((v.kind === 'final' && v.text) || last.current) { const said = v.kind === 'final' && v.text ? v.text : last.current; last.current = ''; void next.current(said); }
+      else if (v.kind === 'heard') { const x = echo.current ? mine : v.text; last.current = x; setText(x); }
+      else if ((v.kind === 'final' && (echo.current ? mine : v.text)) || last.current) {
+        const said = (v.kind === 'final' && (echo.current ? mine : v.text)) || last.current; last.current = '';
+        if (onlyStop(said)) hear.current(tongue.current.slice(0, 2));
+        else if (other.current && other.current !== tongue.current.slice(0, 2) && said.trim().split(/\s+/).length > 2) skip.current(asked.current);
+        else void next.current(said);
+      }
       else if ((v.kind === 'final' || v.text === 'quiet') && (calm.current || silent.current)) shut.current(); // nobody answers: wait for "Hey Shaan" again
       else if ((v.kind === 'final' || v.text === 'quiet') && !silent.current++) void speaks.current(words.current('Are you there? Tell me what you need.'), asked.current);
       else { setSay(words.current(v.text === 'net' ? 'Please check your internet and try again.' : v.text === 'language' ? 'Your phone cannot listen in this language. Choose English in Account, or add the language in the Google app.' : 'The microphone did not work. Please try again.')); move('ask'); }
@@ -229,17 +275,21 @@ function Listen({ first, onClose }: { /** What they said together with "Hey Shaa
   }, []); // eslint-disable-line
   const [tongues, setTongues] = useState(false), blocked = state === 'denied' || state === 'never', note = state === 'think' ? 'One moment…' : state === 'listen' ? 'Listening…' : state === 'talk' ? 'Speaking…' : blocked ? 'The microphone is off' : state === 'ask' ? 'Please try again' : 'Shaan';
   const line = blocked ? t('Allow the microphone, so that you can book by speaking.') : state === 'listen' && text ? text : say || text || t('One moment…');
-  // Slim and low, so the page behind it stays in sight and can still be used.
-  return <View accessibilityViewIsModal={false} style={[{ position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: C.white, borderTopLeftRadius: R.xl, borderTopRightRadius: R.xl, overflow: 'hidden', paddingBottom: i.bottom + 14 }, lift]}>
-    <Clouds state={state} level={level} />
-    <View style={{ height: 2, opacity: 0.9, experimental_backgroundImage: `linear-gradient(90deg, ${GLOW.join(', ')})` } as ViewStyle} />
-    <View style={{ paddingHorizontal: 20, paddingTop: 10, gap: 8 }}>
-      <View style={[row, { gap: 8 }]}><T s="small" w="semi" color={C.soft} accessibilityLiveRegion="polite" style={{ flex: 1 }}>{t(note)}</T>
-        <Pressable accessibilityRole="button" accessibilityLabel={t('Language')} hitSlop={8} onPress={() => setTongues(!tongues)} style={{ paddingHorizontal: 10, paddingVertical: 5 }}><T s="small" w="semi" color={C.navy}>{SPOKEN.find(([l]) => l === speak)?.[1] ?? 'English'}</T></Pressable>
-        <IconButton icon={X} label={t('Close')} size={34} bg="transparent" onPress={onClose} /></View>
-      <T s="lead" w="medium" numberOfLines={4} color={state === 'listen' && text ? C.ink : C.navy} style={{ minHeight: 48 }}>{line}</T>
-      {tongues && <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20, flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 8 }}>{SPOKEN.filter(([l]) => smarter || ['en', 'te', 'hi'].includes(l)).map(([l, name]) => <Pressable key={l} accessibilityRole="radio" accessibilityState={{ checked: l === speak }} onPress={() => { setTongues(false); phone.hush(); phone.stopListening(); void swap(l); }} style={{ borderRadius: R.pill, borderWidth: 1, borderColor: l === speak ? C.navy : C.line, backgroundColor: l === speak ? C.navy : C.white, paddingHorizontal: 12, paddingVertical: 6 }}><T s="small" w="semi" color={l === speak ? C.white : C.ink}>{name}</T></Pressable>)}</ScrollView>}
-      {state === 'never' ? <Button small onPress={() => phone.allow('location')}>{t('Open settings')}</Button> : (state === 'ask' || state === 'denied') && <Button small onPress={() => void start()}>{t('Speak again')}</Button>}
+  const life = useLife(state, level), high = 122 + i.bottom, chip: ViewStyle = { height: 30, borderRadius: R.pill, backgroundColor: 'rgba(255,255,255,0.14)', ...middle };
+  // Low, so the page behind it stays in sight and can still be used.
+  return <View pointerEvents="box-none" accessibilityViewIsModal={false} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, gap: 10 }}>
+    {tongues && <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: 6, gap: 8 }}>{SPOKEN.filter(([l]) => smarter || ['en', 'te', 'hi'].includes(l)).map(([l, name]) => <Pressable key={l} accessibilityRole="radio" accessibilityState={{ checked: l === speak }} onPress={() => { setTongues(false); phone.hush(); phone.stopListening(); void swap(l); }} style={[{ borderRadius: R.pill, backgroundColor: l === speak ? C.navy : C.white, paddingHorizontal: 14, paddingVertical: 8 }, lift]}><T s="small" w="semi" color={l === speak ? C.white : C.ink}>{name}</T></Pressable>)}</ScrollView>}
+    <View pointerEvents="box-none" style={{ height: high }}>
+      <Hill life={life} height={high} />
+      <View pointerEvents="box-none" style={{ flex: 1, paddingTop: 12, paddingBottom: i.bottom + 8, paddingHorizontal: 18 }}>
+        <View pointerEvents="box-none" style={{ flexDirection: 'row', height: 46 }}>
+          <View pointerEvents="box-none" style={{ flex: 1, alignItems: 'flex-start', justifyContent: 'flex-end' }}><Pressable accessibilityRole="button" accessibilityLabel={t('Language')} hitSlop={8} onPress={() => setTongues(!tongues)} style={[chip, { paddingHorizontal: 14 }]}><T s="small" w="semi" color={C.white}>{SPOKEN.find(([l]) => l === speak)?.[1] ?? 'English'}</T></Pressable></View>
+          <View accessible accessibilityLiveRegion="polite" accessibilityLabel={t(note)}><Owl state={state} level={level} life={life} /></View>
+          <View pointerEvents="box-none" style={{ flex: 1, alignItems: 'flex-end', justifyContent: 'flex-end' }}><Pressable accessibilityRole="button" accessibilityLabel={t('Close')} hitSlop={8} onPress={onClose} style={[chip, { width: 30 }]}><X size={18} color={C.white} /></Pressable></View>
+        </View>
+        {state === 'never' || state === 'denied' || state === 'ask' ? <View style={[row, { flex: 1, gap: 10 }]}><T s="small" w="medium" numberOfLines={2} color={C.white} style={{ flex: 1 }}>{line}</T><Button small kind="line" onPress={() => { if (state === 'never') phone.allow('location'); else void start(); }}>{t(state === 'never' ? 'Open settings' : 'Speak again')}</Button></View>
+          : <Pressable accessibilityRole="button" accessibilityLabel={t('Speak now')} disabled={state !== 'talk'} onPress={() => { phone.hush(); turn.current++; listen(); }} style={{ flex: 1, justifyContent: 'center' }}><T s={line.length > 70 ? 'small' : 'body'} w="semi" center numberOfLines={3} color={C.white}>{line}</T></Pressable>}
+      </View>
     </View>
   </View>;
 }

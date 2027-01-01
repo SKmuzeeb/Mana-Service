@@ -24,6 +24,8 @@ interface Phone {
   /** The phone's own free speech recognition and voice. Only the customer app uses them. */
   canListen: () => Promise<boolean>;
   listen: (lang: string) => void;
+  /** Listens without silencing what is being said, so that people can interrupt. */
+  listenOver: (lang: string) => void;
   /** Listens quietly for "Hey Shaan". */
   waitForName: (lang: string) => void;
   stopListening: () => void;
@@ -85,7 +87,7 @@ export async function locate() {
   }
   return phone.locate();
 }
-export interface Voice { kind: 'heard' | 'final' | 'level' | 'error' | 'spoken'; text: string; level: number }
+export interface Voice { kind: 'heard' | 'final' | 'level' | 'error' | 'spoken' | 'tongue'; text: string; level: number }
 export function onVoice(run: (v: Voice) => void) { const s = DeviceEventEmitter.addListener('voice', run); return () => s.remove(); }
 /** Asks for the microphone. 'never' means only the settings page can turn it on. */
 export async function askMicrophone(): Promise<'yes' | 'no' | 'never'> {

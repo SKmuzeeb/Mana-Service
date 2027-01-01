@@ -2802,5 +2802,7 @@
  "This booking is over, so messages are closed. For help, open a ticket.": "This booking is over, so messages are closed. For help, open a ticket.",
  "Okay. Say “Hey Shaan” when you need me.": "Okay. Say “Hey Shaan” when you need me.",
  "Here it is. Anything else?": "Here it is. Anything else?",
- "Here is the payment page. Please pay there yourself.": "Here is the payment page. Please pay there yourself."
+ "Here is the payment page. Please pay there yourself.": "Here is the payment page. Please pay there yourself.",
+ "I am listening only in {language}.": "I am listening only in {language}.",
+ "Speak now": "Speak now"
 }

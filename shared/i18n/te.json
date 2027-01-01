@@ -1876,5 +1876,7 @@
  "This booking is over, so messages are closed. For help, open a ticket.": "ఈ బుకింగ్ పూర్తయింది, కాబట్టి మెసేజ్‌లు మూసివేయబడ్డాయి. సహాయం కోసం టికెట్ తెరవండి.",
  "Okay. Say “Hey Shaan” when you need me.": "సరే. నేను కావాలంటే “హే షాన్” అనండి.",
  "Here it is. Anything else?": "ఇదిగోండి. ఇంకేమైనా కావాలా?",
- "Here is the payment page. Please pay there yourself.": "ఇది పేమెంట్ పేజీ. దయచేసి మీరే పే చేయండి."
+ "Here is the payment page. Please pay there yourself.": "ఇది పేమెంట్ పేజీ. దయచేసి మీరే పే చేయండి.",
+ "I am listening only in {language}.": "నేను {language} మాత్రమే వింటున్నాను.",
+ "Speak now": "ఇప్పుడు మాట్లాడండి"
 }
