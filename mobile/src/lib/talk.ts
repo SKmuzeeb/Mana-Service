@@ -2,13 +2,14 @@
 export type Wish = 'book' | 'show' | 'cancel' | 'move' | 'code' | 'pay' | 'bookings' | 'history' | 'account' | 'addresses' | 'help' | 'home' | 'services' | 'message' | 'rate' | 'language' | 'signout' | 'basket' | 'checkout' | 'status' | 'notices' | 'call' | 'back' | 'place' | 'password' | 'details';
 export interface Said { wish: Wish; /** The words that may name a service. */ words: string[]; day: string; time: string; quantity: number | null }
 
-const has = (s: string, list: string) => list.split('|').some((w) => (/^[a-z ]+$/.test(w) ? new RegExp(`\\b${w}\\b`).test(s) : s.includes(w)));
+const has = (s: string, list: string) => list.split('|').some((w) => (/^[a-z ]+$/.test(w) ? new RegExp(`\\b${w}\\b`).test(s) : w.includes(' ') ? s.includes(w) : s.split(/\s+/).some((x) => (w.length < 3 ? x === w : x.startsWith(w))))); // "పే" is pay, and not the start of "పేజీ"
 const DAYS = ['sunday|ఆదివారం|रविवार|इतवार', 'monday|సోమవారం|सोमवार', 'tuesday|మంగళవారం|मंगलवार', 'wednesday|బుధవారం|बुधवार', 'thursday|గురువారం|गुरुवार|बृहस्पतिवार', 'friday|శుక్రవారం|शुक्रवार', 'saturday|శనివారం|शनिवार'];
 const MONTHS = ['january|jan|జనవరి|जनवरी', 'february|feb|ఫిబ్రవరి|फरवरी|फ़रवरी', 'march|మార్చి|मार्च', 'april|ఏప్రిల్|अप्रैल', 'may|మే|मई', 'june|జూన్|जून', 'july|జూలై|जुलाई', 'august|ఆగస్టు|ఆగస్ట్|अगस्त', 'september|సెప్టెంబర్|सितंबर|सितम्बर', 'october|అక్టోబర్|अक्टूबर', 'november|నవంబర్|नवंबर|नवम्बर', 'december|డిసెంబర్|दिसंबर|दिसम्बर'];
 const NUMBERS = ['one|ఒకటి|एक', 'two|రెండు|दो', 'three|మూడు|तीन', 'four|నాలుగు|चार', 'five|ఐదు|पांच|पाँच', 'six|ఆరు|छह|छः', 'seven|ఏడు|सात', 'eight|ఎనిమిది|आठ', 'nine|తొమ్మిది|नौ', 'ten|పది|दस', 'eleven|పదకొండు|ग्यारह', 'twelve|పన్నెండు|बारह'];
 const TODAY = 'today|tonight|now|ఈరోజు|ఈ రోజు|ఇవాళ|ఇప్పుడు|आज|अभी', TOMORROW = 'tomorrow|రేపు|రేపటికి|कल', AFTER = 'day after tomorrow|ఎల్లుండి|परसों';
 const MORNING = 'morning|am|a m|ఉదయం|పొద్దున|सुबह', NOON = 'afternoon|మధ్యాహ్నం|दोपहर', EVENING = 'evening|tonight|night|pm|p m|సాయంత్రం|రాత్రి|शाम|रात';
 const WISH: [Wish, string][] = [
+  ['help', 'problem|complaint|complain|refund|సమస్య|ఫిర్యాదు|समस्या|शिकायत'],
   ['message', 'message|tell him|tell her|tell them|మెసేజ్|मैसेज|संदेश'], ['signout', 'sign out|log out|logout|లాగౌట్|లాగ్ అవుట్|लॉग आउट|लॉगआउट'], ['language', 'language|భాష|भाषा'], ['rate', 'rate my|rate the|rating|star|stars|review|రేటింగ్|స్టార్|रेटिंग|स्टार'],
   ['checkout', 'place order|place the order|place my order|checkout|check out'], ['basket', 'basket|cart|బాస్కెట్|కార్ట్|टोकरी|बास्केट|कार्ट'], ['password', 'password|పాస్‌వర్డ్|पासवर्ड'], ['call', 'call him|call her|call them|call the|call my|కాల్ చేయి|కాల్ చెయ్|कॉल करो|कॉल कर'],
   ['notices', 'notification|notifications|నోటిఫికేషన్|नोटिफिकेशन|सूचना'], ['back', 'go back|వెనక్కి|वापस'], ['place', 'my location|change location|change the location|change place|లొకేషన్|लोकेशन'], ['details', 'my details|my name|my email|నా వివరాలు|मेरी जानकारी'],
@@ -17,16 +18,19 @@ const WISH: [Wish, string][] = [
   ['status', 'where is|status|who is coming|when will|ఎక్కడ ఉంది|ఎక్కడ ఉన్నా|ఎప్పుడు వస్తా|कहाँ है|कहां है|कब आएगा|कब आएंगे|स्टेटस|స్టేటస్'], ['bookings', 'my bookings|my booking|my orders|my order|show bookings|నా బుకింగ్|నా ఆర్డర్|मेरी बुकिंग|मेरे ऑर्डर|मेरा ऑर्डर'], ['history', 'history|హిస్టరీ|हिस्ट्री|इतिहास'],
   ['addresses', 'my address|my addresses|నా అడ్రస్|నా చిరునామా|मेरा पता|मेरे पते'], ['account', 'account|profile|అకౌంట్|ప్రొఫైల్|अकाउंट|खाता|प्रोफाइल'], ['help', 'help|problem|complaint|support|సహాయం|సమస్య|ఫిర్యాదు|मदद|समस्या|शिकायत'],
 ];
-const BOOK = 'book|order|buy|need|want|send|get me|బుక్|ఆర్డర్|కావాలి|పంపండి|పంపు|బుక్ చేయి|बुक|ऑर्डर|चाहिए|भेजो|मंगाओ|मंगवा';
+const BOOK = 'add|book|order|buy|need|want|send|get me|బుక్|ఆర్డర్|కావాలి|పంపండి|పంపు|బుక్ చేయి|बुक|ऑर्डर|चाहिए|भेजो|मंगाओ|मंगवा';
 /** Words that never name a service. */
-const FILL = new Set(`a an the i me my we us you your please can could would will for to at on in of and or is it this that by with from some now hey hi hello shaan shan need want book booking order buy send get give make do show see open find search tell what how much price cost rate service services today tonight tomorrow day after morning afternoon evening night am pm oclock clock next around kg kgs kilo kilos gram grams litre litres liter liters packet packets half
-నాకు నా ఒక ఒకటి కావాలి కావాలా చేయి చేయండి చెయ్యి చెయ్యండి చేసి పెట్టు పెట్టండి బుక్ బుకింగ్ ఆర్డర్ పంపు పంపండి చూపించు చూపించండి ఎంత ధర రేటు సర్వీస్ కోసం కి కు గంటలకు గంటలకి గంటల దయచేసి ఈరోజు ఈ రోజు ఇవాళ ఇప్పుడు రేపు రేపటికి ఎల్లుండి ఉదయం పొద్దున మధ్యాహ్నం సాయంత్రం రాత్రి కిలో కిలోల కేజీ లీటర్ లీటర్ల గ్రాములు
-मुझे मेरा मेरी मेरे एक को के का की में पर है हैं हो से और चाहिए करो कर करें कीजिए दो दीजिए बुक बुकिंग ऑर्डर भेजो भेजें मंगाओ मंगवाओ दिखाओ दिखाइए कितना कितने दाम कीमत रेट सर्विस लिए बजे कृपया आज अभी कल परसों सुबह दोपहर शाम रात किलो लीटर ग्राम`.split(/\s+/));
+const FILL = new Set(`add not a an the i me my we us you your please can could would will for to at on in of and or is it this that by with from some now hey hi hello shaan shan need want book booking order buy send get give make do show see open find search tell what how much price cost rate service services today tonight tomorrow day after morning afternoon evening night am pm oclock clock next around kg kgs kilo kilos gram grams litre litres liter liters packet packets half
+తెరువు తెరవండి ఓపెన్ వెతుకు వెతకండి నాకు నా ఒక ఒకటి కావాలి కావాలా చేయి చేయండి చెయ్యి చెయ్యండి చేసి పెట్టు పెట్టండి బుక్ బుకింగ్ ఆర్డర్ పంపు పంపండి చూపించు చూపించండి ఎంత ధర రేటు సర్వీస్ కోసం కి కు గంటలకు గంటలకి గంటల దయచేసి ఈరోజు ఈ రోజు ఇవాళ ఇప్పుడు రేపు రేపటికి ఎల్లుండి ఉదయం పొద్దున మధ్యాహ్నం సాయంత్రం రాత్రి కిలో కిలోల కేజీ లీటర్ లీటర్ల గ్రాములు
+खोलो खोलिए ओपन ढूंढो मुझे मेरा मेरी मेरे एक को के का की में पर है हैं हो से और चाहिए करो कर करें कीजिए दो दीजिए बुक बुकिंग ऑर्डर भेजो भेजें मंगाओ मंगवाओ दिखाओ दिखाइए कितना कितने दाम कीमत रेट सर्विस लिए बजे कृपया आज अभी कल परसों सुबह दोपहर शाम रात किलो लीटर ग्राम`.split(/\s+/));
 
+const only = <K,>(l: K[]) => (l.length === 1 ? l[0] : undefined); // "repair" is in several
+/** The kind of work or food that all the words name: "restaurants", "plumber". */
+export const kindOf = <K extends { name: string }>(words: string[], kinds: K[]) => (words.length ? only(kinds.filter((k) => { const own = k.name.toLowerCase().split(/[^a-z]+/); return words.every((w) => own.some((o) => o === w || (w.length > 4 && o.startsWith(w.replace(/(ings?|ers?|es|s)$/, ''))))); })) : undefined);
 /** English names of work and food, as they are said and written in Telugu and Hindi. */
 const SAME: Record<string, string> = Object.fromEntries(Object.entries({
   plumber: 'ప్లంబర్ ప్లంబింగ్ प्लंबर प्लम्बर', electrician: 'ఎలక్ట్రీషియన్ కరెంట్ इलेक्ट्रीशियन बिजली', carpenter: 'కార్పెంటర్ వడ్రంగి कारपेंटर बढ़ई', painter: 'పెయింటర్ పెయింటింగ్ पेंटर पेंटिंग', driver: 'డ్రైవర్ ड्राइवर', cook: 'వంట కుక్ कुक रसोइया',
-  sofa: 'సోఫా सोफा सोफ़ा', clean: 'క్లీనింగ్ క్లీన్ శుభ్రం క్లీనర్ क्लीनिंग क्लीन सफाई सफ़ाई', bathroom: 'బాత్రూమ్ బాత్రూం बाथरूम', kitchen: 'కిచెన్ వంటగది किचन रसोई', ac: 'ఏసీ ఏసి ఎసి एसी', fridge: 'ఫ్రిజ్ ఫ్రిడ్జ్ फ्रिज', washing: 'వాషింగ్ वॉशिंग वाशिंग', machine: 'మెషిన్ మెషీన్ मशीन', repair: 'రిపేర్ రిపేరు रिपेयर मरम्मत', tank: 'ట్యాంక్ टैंक टंकी', fan: 'ఫ్యాన్ पंखा', salon: 'సెలూన్ सैलून', pest: 'పెస్ట్ पेस्ट', tv: 'టీవీ टीवी',
+  sofa: 'సోఫా सोफा सोफ़ा', clean: 'cloning clinging cleening క్లోనింగ్ క్లీనింగ్ క్లీన్ శుభ్రం క్లీనర్ क्लीनिंग क्लीन सफाई सफ़ाई', bathroom: 'బాత్రూమ్ బాత్రూం बाथरूम', kitchen: 'కిచెన్ వంటగది किचन रसोई', ac: 'ఏసీ ఏసి ఎసి एसी', fridge: 'ఫ్రిజ్ ఫ్రిడ్జ్ फ्रिज', washing: 'వాషింగ్ वॉशिंग वाशिंग', machine: 'మెషిన్ మెషీన్ मशीन', repair: 'రిపేర్ రిపేరు रिपेयर मरम्मत', tank: 'ట్యాంక్ टैंक टंकी', fan: 'ఫ్యాన్ पंखा', salon: 'సెలూన్ सैलून', pest: 'పెస్ట్ पेस्ट', tv: 'టీవీ टीवी',
   chicken: 'చికెన్ చికెను चिकन', mutton: 'మటన్ मटन', fish: 'చేప చేపలు ఫిష్ मछली फिश', milk: 'పాలు మిల్క్ दूध', egg: 'గుడ్లు కోడిగుడ్లు अंडे अंडा', curd: 'పెరుగు दही', rice: 'బియ్యం రైస్ चावल', biryani: 'బిర్యానీ बिरयानी', tomato: 'టమాటా టమోటా టమాటాలు टमाटर', onion: 'ఉల్లిపాయ ఉల్లిపాయలు प्याज', vegetables: 'కూరగాయలు सब्जी सब्ज़ी',
 }).flatMap(([en, all]) => all.split(' ').map((w) => [w, en])));
 
@@ -62,20 +66,20 @@ export function understand(heard: string, today: string): Said {
   }
   const words = [...new Set(s.split(/\s+/).filter((w) => w.length > 1 && !/^\d/.test(w) && !FILL.has(w) && !DAYS.some((d) => d.split('|').includes(w))).map((w) => SAME[w] ?? w))].slice(0, 5);
   // "Order a pay phone repair" is about a service, "pay for my order" is not: what they can do with a booking wins.
-  const wish: Wish = asked ?? (wants && words.length ? 'book' : words.length ? (has(plain, 'home|హోమ్|होम') && words.every((w) => /home|page|go|back|హోమ్|होम/.test(w)) ? 'home' : 'show') : 'services');
+  const wish: Wish = asked ?? (wants && words.length ? 'book' : words.length ? (has(plain, 'home|హోమ్|होम') && words.every((w) => /home|page|go|back|హోమ్|పేజ|होम|पेज/.test(w)) ? 'home' : 'show') : 'services');
   return { wish, words, day, time, quantity };
 }
 
 /** The service that most of the words point to. `find` asks our search for one word. `sure` when its own name has the words: nothing else may be booked by itself. */
-export async function match<S extends { id: string; name: string }>(words: string[], find: (word: string) => Promise<S[]>): Promise<{ s: S; sure: boolean; /** Only some of the words are in its name: "car cleaning" finds "Sofa cleaning". */ partly: boolean } | null> {
+export async function match<S extends { id: string; name: string }>(words: string[], find: (word: string) => Promise<S[]>): Promise<{ s: S; sure: boolean; /** Only some of the words are in its name: "car cleaning" finds "Sofa cleaning". */ partly: boolean; /** So many fit as well that nobody can tell which one they want: "cleaning". */ many: boolean } | null> {
   const stem = (w: string) => (/^[a-z]{5,}$/.test(w) ? w.replace(/(ings?|ers?|es|s)$/, '') : w), lists = await Promise.all(words.map((w) => find(stem(w)))), score = new Map<string, { s: S; n: number; named: number }>();
   lists.forEach((l, i) => { for (const s of l) {
     const x = score.get(s.id) ?? { s, n: 0, named: 0 }, w = stem(words[i]!), name = s.name.toLowerCase().split(/[\s,()/&-]+/), own = name.includes(words[i]!) || name.includes(w) ? 2 : w.length > 3 && name.some((y) => y.startsWith(w)) ? 1.5 : 0;
     if (w.length < 4 && !own) continue; // "ac" is also inside "spinach"
     x.n += 10 + own * 10; if (own) x.named++; score.set(s.id, x);
   } });
-  const best = [...score.values()].sort((a, b) => b.n - a.n || a.s.name.length - b.s.name.length)[0];
-  return best ? { s: best.s, sure: best.named === words.length, partly: best.named > 0 && best.named < words.length } : null;
+  const all = [...score.values()].sort((a, b) => b.n - a.n || a.s.name.length - b.s.name.length), best = all[0];
+  return best ? { s: best.s, sure: best.named === words.length, partly: best.named > 0 && best.named < words.length, many: best.s.name.toLowerCase() !== words.join(' ') && all.filter((x) => x.named === best.named && x.named > 0).length > 2 } : null;
 }
 
 export type Chat = 'hello' | 'how' | 'who' | 'thanks' | 'bye' | 'yes' | 'no';
@@ -132,5 +136,9 @@ export function beyond(heard: string, own: string) {
 /** Whether that is enough to stop speaking: two words, or a clear short one. */
 export const interrupts = (rest: string) => rest.includes(' ') || SHORT.split('|').includes(rest);
 export const onlyStop = (s: string) => STOP.split('|').includes(single(s).join(' '));
+/** Whether the words need the earlier ones to be understood: "the same one", "make it 5 o'clock instead". */
+export const pointsBack = (s: string) => /\b(same|instead|that one|this one|make it|change it|earlier|previous|before)\b|అదే|దాన్ని|బదులు|ముందు చెప్పిన|वही|उसी|उसको|बजाय|पहले वाला/.test(s.toLowerCase().normalize('NFC'));
+/** They do not want what was offered, and have not said yet what they want. */
+export const another = (s: string) => /^(?:no )?(?:i (?:want|need) )?(?:change(?: it| this| that)?|something else|another(?: one)?|a different one|different(?: one)?|not (?:this|that)(?: one)?|other(?: one)?|వేరేది|వేరే|ఇది కాదు|మార్చు|दूसरा|कुछ और|यह नहीं|बदलो)(?: please)?$/.test(single(s).join(' '));
 /** "Repeat", "say that again": it says its last answer once more. */
 export const wantsAgain = (s: string) => /^(?:(?:please|can you|could you|sorry) )*(?:repeat(?: (?:it|that|again|please|the answer|your answer))*|say (?:it|that) again|tell me again|come again|once more|once again|what did you say|pardon|మళ్ళీ చెప్పు|మళ్లీ చెప్పు|మళ్ళీ చెప్పండి|మళ్లీ చెప్పండి|ఇంకోసారి చెప్పు|ఇంకోసారి చెప్పండి|ఏమన్నావు|ఏమన్నారు|రిపీట్|फिर से बोलो|फिर से बोलिए|फिर से कहो|दोबारा बोलो|दोबारा बोलिए|एक बार और|क्या कहा|रिपीट)(?: please)?$/.test(single(s).join(' '));

@@ -8,7 +8,7 @@ import { LANGUAGES, useI18n } from '../lib/i18n';
 import { about, askMicrophone, kept, mayListen, onVoice, phone, setWake, useWake } from '../lib/phone';
 import { useConfig } from '../lib/hooks';
 import { useSession } from '../lib/session';
-import { beyond, called, chat, interrupts, languageIn, match, messageIn, onlyStop, SPOKEN, starsIn, understand, wantsAgain, type Meant, type Said } from '../lib/talk';
+import { another, beyond, called, chat, interrupts, kindOf, languageIn, match, messageIn, onlyStop, pointsBack, SPOKEN, starsIn, understand, wantsAgain, type Meant, type Said } from '../lib/talk';
 import type { Booking, BookingDetail, Card as Found, Ref } from '../lib/types';
 import { go as nav } from '../shared/nav';
 import { Mic, X } from '../ui/icons';
@@ -108,7 +108,7 @@ function Listen({ first, onClose }: { /** What they said together with "Hey Shaa
   const [speak, setSpeak] = useState(() => (kept.talk && SPOKEN.some(([l]) => l === kept.talk) ? kept.talk : lang)), voice = `${speak}-IN`, question = useRef('');
   const translated = async (m: string, l: string) => (l === lang ? m : (await api.post<{ text: string }>('/public/assistant/say', { text: m, lang: l }).catch(() => null))?.text ?? m);
   /** Asks the free AI what was meant. Null when there is none, or it is used up. */
-  const before = useRef<string[]>([]), wait = useRef<ReturnType<typeof setTimeout>>(undefined), down = useRef(false), think = (heard: string) => (clearTimeout(wait.current), wait.current = setTimeout(() => { if (on.current && live.current === 'think' && smarter) phone.say(t('One moment…'), `${lang}-IN`); }, 1500), api.post<Meant>('/public/assistant', { said: heard.slice(0, 300), lang: speak, asked: asked.current ? question.current : '', before: before.current.slice(0, -1) }).then((m) => { down.current = false; return m; }, () => { down.current = true; return null; }).finally(() => clearTimeout(wait.current)) ) as Promise<Meant | null>;
+  const before = useRef<string[]>([]), wait = useRef<ReturnType<typeof setTimeout>>(undefined), down = useRef(false), think = (heard: string) => (clearTimeout(wait.current), wait.current = setTimeout(() => { if (on.current && live.current === 'think' && smarter) phone.say(t('One moment…'), `${lang}-IN`); }, 1500), api.post<Meant>('/public/assistant', { said: heard.slice(0, 300), lang: speak, asked: asked.current ? question.current : '', before: pointsBack(heard) ? before.current.slice(0, -1) : [] }).then((m) => { down.current = false; return m; }, () => { down.current = true; return null; }).finally(() => clearTimeout(wait.current)) ) as Promise<Meant | null>;
   /** The question that waits for an answer. */
   const asked = useRef<Ask | null>(null), silent = useRef(0), live = useRef<State>('start');
   /** At once, because the phone may answer before the next drawing. */
@@ -132,7 +132,7 @@ function Listen({ first, onClose }: { /** What they said together with "Hey Shaa
     setTimeout(() => { if (on.current && turn.current === n && live.current === 'talk') phone.say(w, `${l}-IN`); }, 600); };
   const leave = (run: () => void, words?: string) => { if (on.current) { if (words) void translated(words, speak).then((w) => phone.say(w, voice)); onClose(); run(); } };
   /** Opens a page behind the drawer, so that they see it happen, and stays for the next wish. */
-  const calm = useRef(false), go = (run: () => void, words?: string, next: Ask | null = null) => { if (!on.current) return; run(); calm.current = true; return talk(words ?? t('Here it is. Anything else?'), next); };
+  const shown = useRef(''), calm = useRef(false), go = (run: () => void, words?: string, next: Ask | null = null) => { if (!on.current) return; run(); calm.current = true; return talk(words ?? t('Here it is. Anything else?'), next); };
   const TAB: Record<string, string> = { Home: 'Okay, here is the home page. What do you need?', Explore: 'Sure, here are our services. Which one do you need?', Bookings: 'Okay, here are your bookings. Anything else?', History: 'Sure, here are your past bookings. Anything else?', Account: 'Okay, here is your account. Anything else?' };
   const tab = (screen: string) => go(() => nav.navigate('Tabs', { screen }), t(TAB[screen]!));
   const whenIs = (b: Booking) => `${dayName(b.scheduledDate, t)}, ${clock(b.startTime)}`;
@@ -191,7 +191,7 @@ function Listen({ first, onClose }: { /** What they said together with "Hey Shaa
     try {
       if (c === 'bye') return leave(() => {}, t('Okay. Say “Hey Shaan” when you need me.'));
       if (q?.kind === 'yes' && c === 'yes') return await q.run();
-      if (q && c === 'no') return talk(t('All right. What do you need?'));
+      if ((q && c === 'no') || another(heard)) return talk(t('All right. What do you need?'));
       if (q?.kind === 'say') return await q.run((q.take && smart?.[q.take]?.toString()) || heard);
       if (q?.kind === 'when') {
         if (!smart && !q.time && !x.time) x = { ...understand(`at ${heard}`, today()), day: x.day }; // "10" alone answers "what time?"
@@ -238,10 +238,17 @@ function Listen({ first, onClose }: { /** What they said together with "Hey Shaa
         return await about(x.wish, smart?.stars ? String(smart.stars) : heard, x, smart ? smart.message : messageIn(heard));
       }
       const near = place ? `&locationId=${place.id}` : '', found = await match(x.words, (w) => api.get<Found[]>(`/public/services?pageSize=50&search=${encodeURIComponent(w)}${near}`));
-      if (!found?.sure && (await again())) return;
+      // "Restaurants" or "plumber" is a kind of work, not one service.
+      const kind = !found?.sure || found.many ? kindOf(x.words, await api.get<Ref[]>('/public/categories')) : undefined;
+      if (kind) return go(() => nav.navigate('Services', { categoryId: kind.id, name: kind.name }), t('Sure, here is {name}. Which one do you need?', { name: kind.name }));
+      if (found?.sure && found.many) return go(() => nav.navigate('Services', { term: x.words.reduce((a, b) => (b.length > a.length ? b : a)) }), t('I found a few. Which one do you need?'));
+      if (!found?.sure && !(found && !found.partly && x.words.length === 1) && (await again())) return;
       if (!found && down.current) return talk(t('AI is down now. You can still book, order and see your bookings.'));
       if (!found) return talk(t('Sorry, {name} is not listed here. What else do you need?', { name: x.words.join(' ') }));
       const s = found.s;
+      // The AI may take the service from our own question. They did not ask for it again, so do not show it again.
+      if (smart && shown.current === s.id && !pointsBack(heard) && !x.day && !x.time && !s.name.toLowerCase().split(/\W+/).some((w) => w.length > 2 && heard.toLowerCase().includes(w))) return talk(t('Sorry, I did not get that. Which service do you need?'));
+      shown.current = s.id;
       if (found.partly) return talk(t('Sorry, {name} is not listed here. The closest is {other}. Shall I open it?', { name: x.words.join(' '), other: s.name }), { kind: 'yes', run: () => book(s, x) });
       if (!found.sure && x.wish === 'book') return talk(t('Do you mean {name}?', { name: s.name }), { kind: 'yes', run: () => book(s, x) });
       if (!found.sure) return go(() => nav.navigate('Services', { term: x.words.reduce((a, b) => (b.length > a.length ? b : a)) }));
@@ -269,7 +276,8 @@ function Listen({ first, onClose }: { /** What they said together with "Hey Shaa
       else if (v.kind === 'heard') { const x = echo.current ? mine : v.text; last.current = x; setText(x); }
       else if ((v.kind === 'final' && (echo.current ? mine : v.text)) || last.current) {
         const said = (v.kind === 'final' && (echo.current ? mine : v.text)) || last.current; last.current = '';
-        if (onlyStop(said)) hear.current(tongue.current.slice(0, 2));
+        const own = said.trim().split(/\s+/).length > 2 && !beyond(said, saying.current); // the end of its own sentence, still in the air
+        if (own || onlyStop(said)) hear.current(tongue.current.slice(0, 2));
         else if (other.current && other.current !== tongue.current.slice(0, 2) && said.trim().split(/\s+/).length > 2) skip.current(asked.current);
         else void next.current(said);
       }

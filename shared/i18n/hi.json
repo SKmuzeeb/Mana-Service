@@ -1892,5 +1892,8 @@
  "I cannot hear you now. Please say “Hey Shaan” again in a moment.": "अभी आपकी आवाज़ नहीं आ रही। थोड़ी देर में फिर “हे शान” बोलें।",
  "Sorry, {name} is not listed here. What else do you need?": "माफ़ कीजिए, {name} यहाँ सूची में नहीं है। और क्या चाहिए?",
  "Sorry, {name} is not listed here. The closest is {other}. Shall I open it?": "माफ़ कीजिए, {name} यहाँ सूची में नहीं है। सबसे मिलता-जुलता {other} है। क्या मैं इसे खोलूँ?",
- "Okay, I went back. Anything else?": "ठीक है, वापस आ गया। और कुछ?"
+ "Okay, I went back. Anything else?": "ठीक है, वापस आ गया। और कुछ?",
+ "Sure, here is {name}. Which one do you need?": "ज़रूर, यह रहा {name}। आपको कौन सा चाहिए?",
+ "I found a few. Which one do you need?": "कुछ मिले हैं। आपको कौन सा चाहिए?",
+ "Sorry, I did not get that. Which service do you need?": "माफ़ कीजिए, समझ नहीं आया। आपको कौन सी सेवा चाहिए?"
 }

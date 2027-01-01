@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { beyond, called, chat, interrupts, languageIn, match, messageIn, starsIn, understand, wantsAgain } from '../../mobile/src/lib/talk.ts';
+import { another, beyond, called, chat, interrupts, kindOf, pointsBack, languageIn, match, messageIn, starsIn, understand, wantsAgain } from '../../mobile/src/lib/talk.ts';
 
 const said = (s: string) => understand(s, '2027-01-01'); // a Friday
 describe('the voice button', () => {
@@ -36,6 +36,19 @@ describe('the voice button', () => {
     expect(await match(['bathroom', 'cleaning'], find)).toMatchObject({ s: { id: '1' }, sure: true }); expect(await match(['sofa', 'cleaning'], find)).toMatchObject({ s: { id: '0' }, sure: true, partly: false });
     expect(await match(['car', 'cleaning'], find)).toMatchObject({ sure: false, partly: true }); expect(await match(['rocket'], find)).toBeNull();
     for (const [say, wish] of [['go back', 'back'], ['open my bookings', 'bookings'], ['open my account', 'account'], ['open sofa cleaning', 'show']]) expect([say, understand(say!, '2027-01-01').wish]).toEqual([say, wish]);
+  });
+  it('does what people say in a long talk', () => {
+    const w = (s: string) => understand(s, '2027-01-01');
+    for (const [s, wish] of [['హోమ్ పేజీ తెరువు', 'home'], ['పేమెంట్ చేయాలి', 'pay'], ['I have a problem with my booking', 'help'], ['add 1 kg tomatoes', 'book'], ['show my orders', 'bookings'], ['मेरी बुकिंग दिखाओ', 'bookings'], ['change my location to Kurnool', 'place'], ['click on pay', 'pay']]) expect([s, w(s!).wish]).toEqual([s, wish]);
+    expect(w('search cloning').words).toEqual(['clean']); for (const s of ['change it', 'I want something else', 'not this one', 'వేరేది']) expect([s, another(s)]).toEqual([s, true]); expect(another('change my booking')).toBe(false);
+    expect(w('add 1 kg tomatoes')).toMatchObject({ words: ['tomatoes'], quantity: 1 });
+    const kinds = [{ name: 'Restaurants' }, { name: 'Plumbing' }, { name: 'Milk & eggs' }, { name: 'Cleaning' }];
+    expect(kindOf(['restaurants'], kinds)?.name).toBe('Restaurants'); expect(kindOf(['plumber'], kinds)?.name).toBe('Plumbing'); expect(kindOf(['car', 'cleaning'], kinds)).toBeUndefined(); expect(kindOf([], kinds)).toBeUndefined(); expect(kindOf(['repair'], [{ name: 'Mobile Repair' }, { name: 'Laptop Repair' }])).toBeUndefined();
+  });
+  it('does not choose for them when many fit', async () => {
+    const all = ['Sofa cleaning', 'Carpet cleaning', 'Kitchen deep cleaning', 'Cow milk', 'Buffalo milk'].map((name, i) => ({ id: String(i), name })), find = async (w: string) => all.filter((x) => x.name.toLowerCase().includes(w));
+    expect(await match(['cleaning'], find)).toMatchObject({ many: true }); expect(await match(['sofa', 'cleaning'], find)).toMatchObject({ s: { id: '0' }, sure: true, many: false }); expect(await match(['milk'], find)).toMatchObject({ many: false });
+    expect(pointsBack('make it 5 o clock instead')).toBe(true); expect(pointsBack('show me something else')).toBe(false);
   });
   it('wakes up only when it is called', () => {
     for (const s of ['hey shaan', 'Hey Shawn', 'హే షాన్', 'हे शान', 'Shaan, are you there?', 'shan are you there', 'షాన్ ఉన్నావా']) expect([s, called(s)]).toEqual([s, '']);

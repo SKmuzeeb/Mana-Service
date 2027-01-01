@@ -1892,5 +1892,8 @@
  "I cannot hear you now. Please say “Hey Shaan” again in a moment.": "ఇప్పుడు మీ మాట వినబడటం లేదు. కాసేపటి తర్వాత మళ్ళీ “హే షాన్” అనండి.",
  "Sorry, {name} is not listed here. What else do you need?": "క్షమించండి, {name} ఇక్కడ లేదు. ఇంకేం కావాలి?",
  "Sorry, {name} is not listed here. The closest is {other}. Shall I open it?": "క్షమించండి, {name} ఇక్కడ లేదు. దగ్గరగా ఉన్నది {other}. తెరవమంటారా?",
- "Okay, I went back. Anything else?": "సరే, వెనక్కి వెళ్ళాను. ఇంకేమైనా కావాలా?"
+ "Okay, I went back. Anything else?": "సరే, వెనక్కి వెళ్ళాను. ఇంకేమైనా కావాలా?",
+ "Sure, here is {name}. Which one do you need?": "తప్పకుండా, ఇదిగోండి {name}. మీకు ఏది కావాలి?",
+ "I found a few. Which one do you need?": "కొన్ని దొరికాయి. మీకు ఏది కావాలి?",
+ "Sorry, I did not get that. Which service do you need?": "క్షమించండి, నాకు అర్థం కాలేదు. మీకు ఏ సర్వీస్ కావాలి?"
 }

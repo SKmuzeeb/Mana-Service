@@ -2818,5 +2818,8 @@
  "I cannot hear you now. Please say “Hey Shaan” again in a moment.": "I cannot hear you now. Please say “Hey Shaan” again in a moment.",
  "Sorry, {name} is not listed here. What else do you need?": "Sorry, {name} is not listed here. What else do you need?",
  "Sorry, {name} is not listed here. The closest is {other}. Shall I open it?": "Sorry, {name} is not listed here. The closest is {other}. Shall I open it?",
- "Okay, I went back. Anything else?": "Okay, I went back. Anything else?"
+ "Okay, I went back. Anything else?": "Okay, I went back. Anything else?",
+ "Sure, here is {name}. Which one do you need?": "Sure, here is {name}. Which one do you need?",
+ "I found a few. Which one do you need?": "I found a few. Which one do you need?",
+ "Sorry, I did not get that. Which service do you need?": "Sorry, I did not get that. Which service do you need?"
 }
