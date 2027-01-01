@@ -4,11 +4,11 @@ import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 import { z } from 'zod';
 import { FormField } from '@/components/form-field';
 import { Button } from '@/components/ui/button';
-import { Muggu } from '@/components/ui/display';
 import { Input, PasswordInput } from '@/components/ui/fields';
 import { api, ApiError } from '@/lib/api';
 import { useApiForm } from '@/lib/hooks';
 import { useT } from '@/lib/i18n';
+import { People } from './people';
 import { bare, CodeStep, useEmailCode } from './code-step';
 import { GoogleSignIn, NewcomerForm, useGoogle } from './google';
 import { safeNext, useSession } from './session';
@@ -30,11 +30,11 @@ export function useStep() {
 export function Frame({ title, intro, error, children, foot }: { title: string; intro?: string; error: string; children: ReactNode; foot: ReactNode }) {
   const t = useT(), { user } = useSession(), [params] = useSearchParams(); useTitle(title);
   if (user) return <Navigate to={safeNext(params.get('next'))} replace />;
-  return <div className="relative"><div className="absolute inset-x-0 top-0 h-72 rounded-b-[28px] overflow-hidden bg-brand"><div className="h-full text-gold/20 [mask-image:linear-gradient(to_bottom,black,transparent)]"><Muggu cell={56} /></div></div>
-    <div className="wrap relative flex justify-center pt-10 md:pt-16"><div className="w-full max-w-md rounded-[14px] border bg-white p-6 sm:p-8">
+  return <div className="relative"><div aria-hidden className="absolute inset-x-0 top-0 -z-10 h-[460px] bg-[linear-gradient(to_bottom,#D7EBDF,#F1F7F3)]" />
+    <div className="wrap relative grid items-center gap-14 pt-8 md:pt-12 lg:grid-cols-[minmax(0,448px)_minmax(0,1fr)]"><div className="mx-auto w-full max-w-md rounded-[20px] border bg-white p-6 shadow-card sm:p-8">
       <h1 className="text-[24px] font-semibold tracking-tight">{title}</h1>{intro && <p className="mt-1.5 text-sm text-muted">{intro}</p>}
       {error && <p role="alert" className="mt-5 rounded-lg bg-danger-soft px-3.5 py-3 text-sm text-danger">{t(error)}</p>}
-      <div className="mt-6">{children}</div><div className="mt-5 text-center text-sm text-muted">{foot}</div></div></div></div>;
+      <div className="mt-6">{children}</div><div className="mt-5 text-center text-sm text-muted">{foot}</div></div><People className="hidden lg:flex" /></div></div>;
 }
 /** Links between these pages keep the page the visitor was heading for. */
 export function Go({ to, children }: { to: string; children: ReactNode }) { const [p] = useSearchParams(); return <Link className="font-medium text-brand hover:underline" to={`${to}${p.size ? `?${p}` : ''}`}>{children}</Link>; }
