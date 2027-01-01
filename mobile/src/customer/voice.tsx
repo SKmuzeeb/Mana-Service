@@ -1,6 +1,6 @@
 // The voice button: the customer says what they want, the app answers, goes there and does it. Everything runs on the phone for free.
 import { useEffect, useRef, useState } from 'react';
-import { Animated, AppState, Easing, Linking, Modal, Pressable, ScrollView, View, type ViewStyle } from 'react-native';
+import { Animated, AppState, Easing, Linking, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../lib/api';
 import { clock, dayName, inr, today } from '../lib/format';
@@ -11,7 +11,7 @@ import { useSession } from '../lib/session';
 import { chat, languageIn, match, messageIn, SPOKEN, starsIn, understand, type Meant, type Said } from '../lib/talk';
 import type { Booking, BookingDetail, Card as Found, Ref } from '../lib/types';
 import { go as nav } from '../shared/nav';
-import { Mic, X } from '../ui/icons';
+import { Sparkle, X } from '../ui/icons';
 import { Button, IconButton, T } from '../ui/kit';
 import { C, lift, R, row } from '../ui/theme';
 import { bagOf, basket, inBasket, pickBasket, useBaskets } from './basket';
@@ -42,7 +42,7 @@ export function VoiceButton({ page }: { page: string }) {
   const t = useT(), i = useSafeAreaInsets(), [open, setOpen] = useState(false), [can, setCan] = useState(false);
   useEffect(() => { phone.canListen().then(setCan, () => {}); }, []);
   if (!can) return null;
-  return <>{ON.includes(page) && <Pressable accessibilityRole="button" accessibilityLabel={t('Book by speaking')} onPress={() => setOpen(true)} style={({ pressed }) => [{ position: 'absolute', right: 16, bottom: Math.max(i.bottom, 7) + 88, width: 60, height: 60, borderRadius: 30, backgroundColor: '#C65BCF', borderWidth: 3, borderColor: C.white, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.8 : 1 }, paint('135deg'), lift]}><Mic size={28} color={C.white} /></Pressable>}{open && <Listen onClose={() => setOpen(false)} />}</>;
+  return <>{ON.includes(page) && <Pressable accessibilityRole="button" accessibilityLabel={t('Book by speaking')} onPress={() => setOpen(true)} style={({ pressed }) => [{ position: 'absolute', right: 16, bottom: Math.max(i.bottom, 7) + 88, width: 60, height: 60, borderRadius: 30, backgroundColor: '#C65BCF', borderWidth: 3, borderColor: C.white, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.8 : 1 }, paint('135deg'), lift]}><Sparkle size={30} color={C.white} /></Pressable>}{open && <Listen onClose={() => setOpen(false)} />}</>;
 }
 type State = 'start' | 'talk' | 'listen' | 'think' | 'ask' | 'denied' | 'never';
 const BARS = 31, STEPS = [0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1];
@@ -53,9 +53,29 @@ function Spikes({ state, level }: { state: State; level: Animated.Value }) {
   const turn = useRef(new Animated.Value(0)).current, wave = useRef(new Animated.Value(0.1)).current;
   useEffect(() => { const a = Animated.loop(Animated.timing(turn, { toValue: 1, duration: 1300, easing: Easing.linear, useNativeDriver: true })); a.start(); return () => a.stop(); }, [turn]);
   useEffect(() => { Animated.timing(wave, { toValue: { talk: 0.6, think: 0.28, listen: 0.16 }[state as 'talk'] ?? 0.05, duration: 260, useNativeDriver: true }).start(); }, [state, wave]);
-  return <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[row, { height: 120, alignSelf: 'stretch', justifyContent: 'center', gap: 4 }]}>{Array.from({ length: BARS }, (_, n) => {
+  return <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[row, { height: 72, alignSelf: 'stretch', justifyContent: 'center', gap: 4 }]}>{Array.from({ length: BARS }, (_, n) => {
     const x = n / (BARS - 1), hill = 0.25 + 0.75 * Math.sin(Math.PI * x) ** 2, beat = (k: number) => turn.interpolate({ inputRange: STEPS, outputRange: STEPS.map((s) => hill * (0.5 + 0.5 * Math.sin(2 * Math.PI * (s * k) + n * 1.7))) });
-    return <Animated.View key={n} style={{ width: 5, height: 116, borderRadius: 3, backgroundColor: tint(x), transform: [{ scaleY: Animated.add(0.05, Animated.add(Animated.multiply(wave, beat(1)), Animated.multiply(level, Animated.multiply(0.75, beat(2))))) }] }} />; })}</View>;
+    return <Animated.View key={n} style={{ width: 5, height: 70, borderRadius: 3, backgroundColor: tint(x), transform: [{ scaleY: Animated.add(0.05, Animated.add(Animated.multiply(wave, beat(1)), Animated.multiply(level, Animated.multiply(0.75, beat(2))))) }] }} />; })}</View>;
+}
+/** The assistant itself: a living ball of light that flies in from the button, breathes, and grows with the voice. */
+function Orb({ state, level }: { state: State; level: Animated.Value }) {
+  const { width, height } = useWindowDimensions(), size = Math.min(190, height * 0.24), come = useRef(new Animated.Value(0)).current, spin = useRef(new Animated.Value(0)).current, beat = useRef(new Animated.Value(0)).current, force = useRef(new Animated.Value(0.3)).current;
+  useEffect(() => {
+    Animated.spring(come, { toValue: 1, speed: 7, bounciness: 9, useNativeDriver: true }).start();
+    const a = Animated.loop(Animated.timing(spin, { toValue: 1, duration: 9000, easing: Easing.linear, useNativeDriver: true })), b = Animated.loop(Animated.sequence([1, 0].map((toValue) => Animated.timing(beat, { toValue, duration: 620, easing: Easing.inOut(Easing.quad), useNativeDriver: true }))));
+    a.start(); b.start(); return () => { a.stop(); b.stop(); };
+  }, [come, spin, beat]);
+  useEffect(() => { Animated.timing(force, { toValue: { talk: 1, think: 0.55, listen: 0.3 }[state as 'talk'] ?? 0.15, duration: 300, useNativeDriver: true }).start(); }, [state, force]);
+  const life = Animated.add(Animated.multiply(force, beat), level), swell = (by: number) => Animated.add(1, Animated.multiply(life, by)), turn = (n: number) => spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', `${360 * n}deg`] }), ball = (part: number): ViewStyle => ({ position: 'absolute', width: size * part, height: size * part, borderRadius: size });
+  return <Animated.View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: size * 1.6, height: size * 1.6, alignSelf: 'center', alignItems: 'center', justifyContent: 'center', transform: [{ translateX: come.interpolate({ inputRange: [0, 1], outputRange: [width / 2 - 46, 0] }) }, { translateY: come.interpolate({ inputRange: [0, 1], outputRange: [height * 0.5, 0] }) }, { scale: come.interpolate({ inputRange: [0, 1], outputRange: [0.3, 1] }) }] }}>
+    {[[1.5, 0.1, 0.16, '#C65BCF'], [1.26, 0.16, 0.12, '#6C7BFF']].map(([part, opacity, by, color]) => <Animated.View key={String(part)} style={[ball(part as number), { opacity: opacity as number, backgroundColor: color as string, transform: [{ scale: swell(by as number) }] }]} />)}
+    <Animated.View style={{ width: size, height: size, transform: [{ scale: swell(0.1) }] }}><View style={[ball(1), { overflow: 'hidden', backgroundColor: '#C65BCF' }]}>
+      <Animated.View style={[StyleSheet.absoluteFill, paint('135deg'), { transform: [{ rotate: turn(1) }, { scale: 1.45 }] }]} />
+      <Animated.View style={[StyleSheet.absoluteFill, { transform: [{ rotate: turn(-2) }] }]}><View style={[ball(0.8), { left: -size * 0.16, top: size * 0.3, backgroundColor: '#6C7BFF', opacity: 0.5 }]} /><View style={[ball(0.62), { right: -size * 0.1, top: -size * 0.08, backgroundColor: '#FFD08A', opacity: 0.55 }]} /></Animated.View>
+      <Animated.View style={[StyleSheet.absoluteFill, { transform: [{ rotate: turn(3) }] }]}><View style={[ball(0.5), { left: size * 0.4, top: size * 0.46, backgroundColor: '#7FE3EC', opacity: 0.5 }]} /></Animated.View>
+      <View style={[ball(0.42), { left: size * 0.16, top: size * 0.1, backgroundColor: '#FFFFFF', opacity: 0.28 }]} />
+    </View></Animated.View>
+  </Animated.View>;
 }
 type Ask = { kind: 'yes'; run: () => unknown } | { kind: 'when'; day: string; time: string; run: (day: string, time: string) => unknown } | { kind: 'say'; /** What to take from the answer, when the AI read it. */ take?: 'stars' | 'place' | 'language'; run: (heard: string) => unknown };
 function Listen({ onClose }: { onClose: () => void }) {
@@ -208,17 +228,18 @@ function Listen({ onClose }: { onClose: () => void }) {
     return () => { on.current = false; off(); a.remove(); phone.stopListening(); if (live.current === 'talk') phone.hush(); };
   }, []); // eslint-disable-line
   const blocked = state === 'denied' || state === 'never', note = state === 'think' ? 'One moment…' : state === 'listen' ? 'Listening…' : state === 'talk' ? 'Speaking…' : blocked ? 'The microphone is off' : state === 'ask' ? 'Please try again' : 'Book by speaking';
-  return <Modal visible transparent statusBarTranslucent navigationBarTranslucent animationType="slide" onRequestClose={onClose}><View style={{ flex: 1, justifyContent: 'flex-end' }}>
-    <Pressable accessibilityLabel={t('Close')} onPress={onClose} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(6, 50, 64, 0.45)' }} />
-    <View style={[{ borderTopLeftRadius: 30, borderTopRightRadius: 30, paddingTop: 3, backgroundColor: '#C65BCF', overflow: 'hidden' }, paint('90deg')]}>
-      <View accessibilityViewIsModal style={[{ borderTopLeftRadius: 28, borderTopRightRadius: 28, backgroundColor: C.white, paddingHorizontal: 20, paddingTop: 14, paddingBottom: i.bottom + 20, gap: 14, minHeight: 400 }, paint('180deg', ['#F6ECFB', '#FFF6EE', '#FFFFFF'])]}>
-        <View style={[row, { gap: 10 }]}><View style={[{ width: 34, height: 34, borderRadius: 17, backgroundColor: '#C65BCF', alignItems: 'center', justifyContent: 'center' }, paint('135deg')]}><Mic size={19} color={C.white} /></View><T s="lead" w="bold" accessibilityRole="header" accessibilityLiveRegion="polite" style={{ flex: 1 }}>{t(note)}</T><IconButton icon={X} label={t('Close')} size={38} bg={C.white} onPress={onClose} /></View>
-        {blocked ? <T center color={C.soft} style={{ paddingVertical: 24 }}>{t('Allow the microphone, so that you can book by speaking. It listens only while this is open.')}</T> : <>
-          <View style={{ minHeight: 84, justifyContent: 'center', gap: 8 }}>{!!say && <T s="title" w="semi" center color={C.navy}>{say}</T>}{!!text && <T center color={C.soft}>{`“${text}”`}</T>}</View>
-          <Spikes state={state} level={level} />
-          {!text && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }}>{['Book sofa cleaning tomorrow at 10', 'Order 1 kg chicken', 'Where is my order?', 'Cancel my booking', 'What is my code?'].map((x) => <Pressable key={x} accessibilityRole="button" onPress={() => { phone.hush(); phone.stopListening(); void act(t(x)); }} style={{ backgroundColor: C.white, borderRadius: R.pill, borderWidth: 1, borderColor: '#E6D6EE', paddingHorizontal: 12, paddingVertical: 7 }}><T s="small" w="medium">{t(x)}</T></Pressable>)}</View>}</>}
-        {!blocked && <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20, flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 8 }}>{SPOKEN.filter(([l]) => smarter || ['en', 'te', 'hi'].includes(l)).map(([l, name]) => <Pressable key={l} accessibilityRole="radio" accessibilityState={{ checked: l === speak }} onPress={() => { phone.hush(); phone.stopListening(); void swap(l); }} style={{ borderRadius: R.pill, borderWidth: 1, borderColor: l === speak ? C.navy : C.line, backgroundColor: l === speak ? C.navy : C.white, paddingHorizontal: 12, paddingVertical: 6 }}><T s="small" w="semi" color={l === speak ? C.white : C.ink}>{name}</T></Pressable>)}</ScrollView>}
-        {state === 'never' ? <Button onPress={() => phone.allow('location')}>{t('Open settings')}</Button> : (state === 'ask' || state === 'denied') && <Button icon={Mic} onPress={() => void start()}>{t('Speak again')}</Button>}
-      </View></View>
+  return <Modal visible transparent statusBarTranslucent navigationBarTranslucent animationType="fade" onRequestClose={onClose}><View accessibilityViewIsModal style={[{ flex: 1, backgroundColor: '#FBF6FC', paddingTop: i.top + 8, paddingBottom: i.bottom + 16 }, paint('180deg', ['#F1E6FA', '#FFF4EA', '#F0FAFB'])]}>
+    <View style={[row, { paddingHorizontal: 16, gap: 10 }]}><View style={{ width: 42 }} /><T w="semi" center color={C.soft} accessibilityRole="header" accessibilityLiveRegion="polite" style={{ flex: 1 }}>{t(note)}</T><IconButton icon={X} label={t('Close')} size={42} bg={C.white} onPress={onClose} /></View>
+    <View style={{ flex: 1, justifyContent: 'center', gap: 10 }}>
+      <Orb state={state} level={level} />
+      {blocked ? <T center color={C.soft} style={{ paddingHorizontal: 32 }}>{t('Allow the microphone, so that you can book by speaking. It listens only while this is open.')}</T> : <>
+        <Spikes state={state} level={level} />
+        <View style={{ minHeight: 96, paddingHorizontal: 28, gap: 8 }}>{!!say && <T s="big" w="semi" center color={C.navy}>{say}</T>}{!!text && <T center color={C.soft}>{`“${text}”`}</T>}</View></>}
+    </View>
+    <View style={{ gap: 14, paddingHorizontal: 20 }}>
+      {!blocked && !text && <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20, flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 8 }}>{['Book sofa cleaning tomorrow at 10', 'Order 1 kg chicken', 'Where is my order?', 'Cancel my booking', 'What is my code?'].map((x) => <Pressable key={x} accessibilityRole="button" onPress={() => { phone.hush(); phone.stopListening(); void act(t(x)); }} style={{ backgroundColor: C.white, borderRadius: R.pill, borderWidth: 1, borderColor: '#E6D6EE', paddingHorizontal: 14, paddingVertical: 9 }}><T s="small" w="medium">{t(x)}</T></Pressable>)}</ScrollView>}
+      {!blocked && <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20, flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 8 }}>{SPOKEN.filter(([l]) => smarter || ['en', 'te', 'hi'].includes(l)).map(([l, name]) => <Pressable key={l} accessibilityRole="radio" accessibilityState={{ checked: l === speak }} onPress={() => { phone.hush(); phone.stopListening(); void swap(l); }} style={{ borderRadius: R.pill, borderWidth: 1, borderColor: l === speak ? C.navy : C.line, backgroundColor: l === speak ? C.navy : C.white, paddingHorizontal: 12, paddingVertical: 6 }}><T s="small" w="semi" color={l === speak ? C.white : C.ink}>{name}</T></Pressable>)}</ScrollView>}
+      {state === 'never' ? <Button onPress={() => phone.allow('location')}>{t('Open settings')}</Button> : (state === 'ask' || state === 'denied') && <Button onPress={() => void start()}>{t('Speak again')}</Button>}
+    </View>
   </View></Modal>;
 }
