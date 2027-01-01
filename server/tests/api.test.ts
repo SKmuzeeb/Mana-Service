@@ -328,6 +328,16 @@ describe('android apps', () => {
     expect(ok(await root.get('/admin/apps')).map((a: any) => [a.app, a.page.endsWith('/app'), !!a.build])).toEqual([['customer', true, true], ['provider', true, false], ['stall', true, false]]);
     expect(ok(await http().get('/api/v1/public/apps/customer')).build).toMatchObject({ versionCode: 1, bytes: 7 }); // how an installed app knows that it is old
     expect((await http().get('/api/v1/admin/apps')).status).toBe(401);
+    // Dev keeps the apps of QA too, each under its own name.
+    expect(ok(await http().get('/api/v1/public/apps/customer?of=qa')).build).toBeNull(); expect((await http().get('/api/v1/public/apps/customer?of=../x')).status).toBe(422);
+    await mkdir(join(config.appsDir, 'qa'), { recursive: true }); await writeFile(join(config.appsDir, 'qa/customer.apk'), 'PK of qa'); await writeFile(join(config.appsDir, 'qa/apps.json'), JSON.stringify({ customer: { version: '2.0.0', versionCode: 2, bytes: 8, builtAt: new Date().toISOString(), opens: 'http://x' } }));
+    expect(ok(await http().get('/api/v1/public/apps/customer?of=qa')).build.versionCode).toBe(2); expect((await http().get('/api/v1/public/apps/customer/download?of=qa')).headers['content-length']).toBe('8'); expect((await http().get('/api/v1/public/apps/customer/download')).headers['content-length']).toBe('7');
+    const real = globalThis.fetch; config.APPS_AT = 'https://dev.test';
+    globalThis.fetch = (async (u: any, o: any) => (String(u).startsWith('https://dev.test/') ? new Response(JSON.stringify({ data: { build: String(u).includes('/customer?') ? { version: '2.0.0', versionCode: 2, bytes: 8, builtAt: '' } : null } })) : real(u, o))) as typeof fetch;
+    try {
+      expect(ok(await http().get('/api/v1/public/apps/customer')).build.versionCode).toBe(2); expect(ok(await root.get('/admin/apps')).map((a: any) => !!a.build)).toEqual([true, false, false]);
+      const go = await http().get('/api/v1/public/apps/customer/download').redirects(0); expect([go.status, go.headers.location]).toEqual([302, `https://dev.test/api/v1/public/apps/customer/download?of=${config.APP_ENV}`]);
+    } finally { globalThis.fetch = real; config.APPS_AT = ''; }
   });
   it('accepts only Google Play links', async () => {
     const s = ok(await root.get('/admin/settings'));

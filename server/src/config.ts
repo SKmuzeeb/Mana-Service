@@ -39,6 +39,8 @@ const parsed = z.object({
   ONE_ADDRESS: z.enum(['', 'true']).default(''),
   DATABASE_CA: z.string().default('').transform((s) => s.replaceAll('\\n', '\n')),
   DB_POOL_MAX: z.coerce.number().int().min(1).default(15),
+  /** The address of the environment that keeps our Android apps, when they are not in our own database. QA's are in Dev's. */
+  APPS_AT: z.string().default(''),
   DB_LIMIT_MB: z.coerce.number().int().min(0).default(0),
   DATABASE_URL: z.string().min(1),
   TEST_DATABASE_URL: z.string().optional(),

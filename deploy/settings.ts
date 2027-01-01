@@ -9,6 +9,8 @@ export type Env = keyof typeof APPS;
 export const DOMAIN: Partial<Record<Env, string>> = { prod: 'https://homiwell.techenzo.com' };
 /** The address before the company was renamed. It still works. */
 const BEFORE: Partial<Record<Env, string>> = { prod: 'https://sevaconnect.techenzo.com' };
+/** Dev's database keeps the Android apps of QA too, so that QA's holds only its data. Production keeps its own. */
+export const APPS_IN: Partial<Record<Env, Env>> = { qa: 'dev' };
 export const PROJECT = process.env.CATALYST_PROJECT_ID || '102781000000369001', ORG = process.env.CATALYST_ORG_ID || '60094972413';
 export const root = join(import.meta.dirname, '..');
 /** Known after the first deployment of each environment. */
@@ -25,6 +27,7 @@ export function settings(env: Env): Record<string, string> {
   return {
     RESET_CODES: '', MAIL_USER: '', MAIL_PASSWORD: '', ...saved, // an empty value stops server/.env of this computer from filling it in
     NODE_ENV: 'production', APP_ENV: env, ONE_ADDRESS: 'true', TRUST_PROXY: '1',
+    ...(APPS_IN[env] ? { APPS_AT: ADDRESSES[APPS_IN[env]] } : {}),
     ...(at ? { WEB_ORIGIN: [...new Set([at, at.replace('.development.', '.'), open, BEFORE[env] ?? open])].join(','), /* the second is its promoted copy */ SITE_URL: open, PROVIDER_URL: `${open}/work` } : {}),
   };
 }

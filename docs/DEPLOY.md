@@ -54,6 +54,8 @@ Set up once:
     npm run apps:upload prod      # builds both apps for that environment and puts them behind the QR codes in Admin > Mobile apps
     npm run apps:store prod       # makes the files for Google Play
 
+Dev's database keeps the apps of Dev and QA (`APPS_IN` in `deploy/settings.ts`), and QA's download links lead there. Production keeps its own.
+
 Download pages: https://homiwell.techenzo.com/app (customers) and https://homiwell.techenzo.com/work/app (providers). dev and QA have the same two pages, `/app` and `/work/app`, on their own addresses.
 
 Commit and push `mobile/` and `shared/` first: the build waits for the "App code" run on GitHub. Keep each app under about 30 MB, because Catalyst sends an empty file above that.
