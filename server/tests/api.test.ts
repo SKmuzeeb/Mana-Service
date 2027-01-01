@@ -378,7 +378,7 @@ describe('booking lifecycle across both apps', () => {
     expect((await http().get('/mcp/authorize').query({ ...ask, redirect_uri: 'https://claude.ai/other' })).status).toBe(400);
     const email = 'talker@test.example'; ok(await http().post('/api/v1/auth/register/customer').send({ fullName: 'Talking Person', email, phone: '9000000177', password: PASSWORD, locationId: village.id }), 201);
     expect((await http().post('/mcp/authorize').type('form').send({ ...ask, login: email, password: 'wrong-password-1' })).status).toBe(401);
-    const done = await http().post('/mcp/authorize').type('form').send({ ...ask, login: email, password: PASSWORD });
+    const done = await http().post('/mcp/authorize').type('form').send({ ...ask, login: email, password: PASSWORD, can: ['book', 'change', 'pay', 'nonsense'] });
     expect(done.status).toBe(303); const to = new URL(done.headers.location!); expect(to.searchParams.get('state')).toBe('abc');
     const trade = (over = {}) => http().post('/mcp/token').type('form').send({ grant_type: 'authorization_code', client_id, redirect_uri: back, code: to.searchParams.get('code'), code_verifier: verifier, ...over });
     expect((await trade({ code_verifier: 'x'.repeat(64) })).status).toBe(400);
@@ -389,7 +389,7 @@ describe('booking lifecycle across both apps', () => {
     const rpc = async (method: string, params?: object) => (await http().post('/mcp').set('Authorization', `Bearer ${access_token}`).send({ jsonrpc: '2.0', id: 1, method, params })).body.result;
     const use = async (name: string, args = {}) => { const x = await rpc('tools/call', { name, arguments: args }); return x.isError ? x.content[0].text as string : JSON.parse(x.content[0].text); };
     expect((await rpc('initialize', { protocolVersion: '2025-06-18' })).protocolVersion).toBe('2025-06-18');
-    const { tools } = await rpc('tools/list'); expect(tools.length).toBe(12); for (const x of tools) expect(x.inputSchema.type).toBe('object');
+    const { tools } = await rpc('tools/list'); expect(tools.length).toBe(15); expect(tools.map((x: any) => x.name)).not.toContain('send_message'); for (const x of tools) expect(x.inputSchema.type).toBe('object');
     expect((await use('find_places', { search: village.name })).data[0].id).toBe(village.id);
     expect((await use('find_services', { locationId: village.id })).data.some((x: any) => x.id === svc.id)).toBe(true);
     expect((await use('service_details', { slug: svc.slug })).data.id).toBe(svc.id);
@@ -400,6 +400,9 @@ describe('booking lifecycle across both apps', () => {
     expect((await use('my_bookings')).data.map((x: any) => x.id)).toEqual([made.data.id]);
     expect(await use('booking_details', { id: '../me' })).toContain('missing');
     expect((await stranger.get(`/customer/bookings/${made.data.id}`)).status).toBe(404);
+    expect(await use('send_message', { id: made.data.id, body: 'Hi' })).toContain('did not allow');
+    expect('startCode' in (await use('booking_details', { id: made.data.id })).data).toBe(false); // codes were not allowed
+    expect((await use('send_pay_alert', { id: made.data.id }))).toBeTruthy();
     expect((await use('cancel_booking', { id: made.data.id, reason: 'Changed my mind' })).done).toBe(true);
     expect((await use('booking_details', { id: made.data.id })).data.status).toBe('cancelled');
   });
@@ -472,9 +475,14 @@ describe('booking lifecycle across both apps', () => {
       expect((await hook(id, 'wrong')).status).toBe(400);
       expect(ok(await hook(id)).status).toBe('open'); // the message alone proves nothing
       expect(ok(await stranger.post(`${at}/pay/check`)).paymentStatus).toBe('unpaid');
+      expect(ok(await stranger.post(`${at}/pay/alert`))).toMatchObject({ sent: false, amount: expect.any(Number) }); // no phone is signed in
+      await stranger.put('/customer/me/device', { token: 'pay-alert-phone-'.repeat(3) });
+      expect(ok(await stranger.post(`${at}/pay/alert`))).toMatchObject({ sent: true }); expect(ok(await stranger.post(`${at}/pay/alert`)).sent).toBe(false);
       orders.get(id).order_status = 'PAID';
       await Promise.all([hook(id), hook(id), stranger.post(`${at}/pay/check`)]);
+      expect(await one(`SELECT title FROM notifications WHERE link LIKE $1 AND title LIKE 'Pay %'`, [`%${at.split('/').pop()}%`])).toBeTruthy(); await rows(`DELETE FROM devices WHERE token LIKE 'pay-alert%'`);
       expect(ok(await hook(id)).status).toBe('paid');
+      expect(ok(await stranger.post(`${at}/pay/alert`))).toMatchObject({ sent: false, amount: 0 });
       expect(ok(await hook('unknown')).status).toBe('ignored');
       expect(ok(await stranger.get(at))).toMatchObject({ paymentStatus: 'paid', payNow: 0, finishCode: expect.stringMatching(/^\d{4}$/) });
       expect(ok(await support.get(`/admin/bookings/${x.id}`)).payments).toMatchObject([{ kind: 'payment', amount: 500, method: 'gateway', reference: '77' }]);
