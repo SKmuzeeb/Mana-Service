@@ -17,6 +17,7 @@ import androidx.core.content.ContextCompat;
 import androidx.credentials.Credential;
 import androidx.credentials.CredentialManager;
 import androidx.credentials.CredentialManagerCallback;
+import androidx.credentials.CredentialOption;
 import androidx.credentials.GetCredentialRequest;
 import androidx.credentials.GetCredentialResponse;
 import androidx.credentials.exceptions.GetCredentialCancellationException;
@@ -31,6 +32,7 @@ import com.facebook.react.bridge.ReadableArray;
 import com.facebook.react.bridge.ReadableMap;
 import com.facebook.react.bridge.WritableMap;
 import com.facebook.react.modules.core.DeviceEventManagerModule;
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption;
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption;
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
 import com.google.android.play.core.appupdate.AppUpdateInfo;
@@ -210,7 +212,12 @@ public class PhoneModule extends ReactContextBaseJavaModule {
     @ReactMethod public void googleSheet(String clientId, Promise done) {
         Activity a = getReactApplicationContext().getCurrentActivity();
         if (a == null) { done.resolve(null); return; }
-        GetCredentialRequest ask = new GetCredentialRequest.Builder().addCredentialOption(new GetSignInWithGoogleOption.Builder(clientId).build()).build();
+        sheet(a, clientId, false, done);
+    }
+    /** Some phones refuse the first kind of window but can show the second. An answer with `!` says why neither came. */
+    private void sheet(Activity a, String clientId, boolean second, Promise done) {
+        CredentialOption kind = second ? new GetGoogleIdOption.Builder().setServerClientId(clientId).setFilterByAuthorizedAccounts(false).build() : new GetSignInWithGoogleOption.Builder(clientId).build();
+        GetCredentialRequest ask = new GetCredentialRequest.Builder().addCredentialOption(kind).build();
         CredentialManager.create(a).getCredentialAsync(a, ask, new CancellationSignal(), ContextCompat.getMainExecutor(a), new CredentialManagerCallback<GetCredentialResponse, GetCredentialException>() {
             @Override public void onResult(GetCredentialResponse r) {
                 Credential x = r.getCredential();
@@ -219,7 +226,9 @@ public class PhoneModule extends ReactContextBaseJavaModule {
             @Override public void onError(GetCredentialException e) {
                 android.util.Log.w("Homiwell", "Google sheet: " + e.getType() + " " + e.getMessage());
                 // Google also says "cancelled" when it could not check the account, which is no choice of the person.
-                done.resolve(e instanceof GetCredentialCancellationException && !String.valueOf(e.getMessage()).contains("reauth") ? "cancelled" : null);
+                if (e instanceof GetCredentialCancellationException && !String.valueOf(e.getMessage()).contains("reauth")) done.resolve("cancelled");
+                else if (!second) sheet(a, clientId, true, done);
+                else done.resolve("!" + e.getType() + " " + e.getMessage());
             }
         });
     }

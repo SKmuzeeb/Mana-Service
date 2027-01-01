@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chat, match, understand } from '../../mobile/src/lib/talk.ts';
+import { chat, languageIn, match, messageIn, starsIn, understand } from '../../mobile/src/lib/talk.ts';
 
 const said = (s: string) => understand(s, '2027-01-01'); // a Friday
 describe('the voice button', () => {
@@ -16,6 +16,12 @@ describe('the voice button', () => {
   it('answers friendly words, and takes short answers', () => {
     for (const [s, c] of [['Hello', 'hello'], ['హలో', 'hello'], ['नमस्ते', 'hello'], ['hey, how are you?', 'how'], ['who are you', 'who'], ['thank you', 'thanks'], ['yes', 'yes'], ['అవును', 'yes'], ['नहीं', 'no'], ['bye', 'bye'], ['hello book a plumber', null], ['sofa cleaning', null]]) expect([s, chat(s!)]).toEqual([s, c]);
     expect(said('at 10').time).toBe('10:00'); expect(said('at పది').time).toBe('10:00'); expect(said('at 4').time).toBe('16:00'); expect(said('tomorrow').day).toBe('2027-01-02'); expect(said('hello').words).toEqual([]);
+  });
+  it('does the rest of the app', () => {
+    for (const [s, wish] of [['where is my order', 'status'], ['నా ఆర్డర్ ఎక్కడ ఉంది?', 'status'], ['मेरा ऑर्डर कहाँ है?', 'status'], ['call the plumber', 'call'], ['sign out', 'signout'], ['open my basket', 'basket'], ['place the order', 'checkout'], ['go back', 'back'], ['tell them I will be late', 'message'], ['give 5 stars', 'rate'], ['change my location', 'place'], ['my notifications', 'notices'], ['show my addresses', 'addresses'], ['order 1 kg chicken', 'book'], ['నా కోడ్ ఏంటి?', 'code']]) expect([s, said(s!).wish]).toEqual([s, wish]);
+    expect([languageIn('speak in Telugu'), languageIn('हिंदी में बोलो'), languageIn('sofa')]).toEqual(['te', 'hi', null]);
+    expect([starsIn('give 5 stars'), starsIn('four'), starsIn('౩'), starsIn('४ स्टार'), starsIn('good')]).toEqual([5, 4, 3, 4, null]);
+    expect([messageIn('tell them I will be late'), messageIn('send a message to the plumber that the gate is open'), messageIn('send a message')]).toEqual(['I will be late', 'the gate is open', '']);
   });
   it('is sure only when the name has the words', async () => {
     const all = [{ id: '1', name: 'Spinach' }, { id: '2', name: 'Tap repair' }, { id: '3', name: 'AC service' }], find = async (w: string) => (w === 'plumb' || w === 'plumber' ? [all[1]!] : all.filter((x) => x.name.toLowerCase().includes(w)));

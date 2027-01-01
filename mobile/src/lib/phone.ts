@@ -31,7 +31,7 @@ interface Phone {
   openPayApp: (url: string) => Promise<boolean>;
   /** Lets the payment page see and open the UPI apps on this phone. Call it before the page loads. */
   payBridge: () => Promise<boolean>;
-  /** Google's token, 'cancelled', or null when this phone cannot show the sheet. */
+  /** Google's token, 'cancelled', null when this phone cannot show the sheet, or `!` and why Google refused. */
   googleSheet: (clientId: string) => Promise<string | null>;
   googleSignIn: () => Promise<boolean>;
   googleSecret: () => Promise<string | null>;

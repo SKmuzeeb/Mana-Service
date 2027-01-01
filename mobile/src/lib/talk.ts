@@ -1,5 +1,5 @@
 // What a customer said to the voice button, in English, Telugu or Hindi. All of it is worked out on the phone: no AI service, no cost.
-export type Wish = 'book' | 'show' | 'cancel' | 'move' | 'code' | 'pay' | 'bookings' | 'history' | 'account' | 'addresses' | 'help' | 'home' | 'services';
+export type Wish = 'book' | 'show' | 'cancel' | 'move' | 'code' | 'pay' | 'bookings' | 'history' | 'account' | 'addresses' | 'help' | 'home' | 'services' | 'message' | 'rate' | 'language' | 'signout' | 'basket' | 'checkout' | 'status' | 'notices' | 'call' | 'back' | 'place' | 'password' | 'details';
 export interface Said { wish: Wish; /** The words that may name a service. */ words: string[]; day: string; time: string; quantity: number | null }
 
 const has = (s: string, list: string) => list.split('|').some((w) => (/^[a-z ]+$/.test(w) ? new RegExp(`\\b${w}\\b`).test(s) : s.includes(w)));
@@ -9,9 +9,12 @@ const NUMBERS = ['one|ఒకటి|एक', 'two|రెండు|दो', 'three
 const TODAY = 'today|tonight|now|ఈరోజు|ఈ రోజు|ఇవాళ|ఇప్పుడు|आज|अभी', TOMORROW = 'tomorrow|రేపు|రేపటికి|कल', AFTER = 'day after tomorrow|ఎల్లుండి|परसों';
 const MORNING = 'morning|am|a m|ఉదయం|పొద్దున|सुबह', NOON = 'afternoon|మధ్యాహ్నం|दोपहर', EVENING = 'evening|tonight|night|pm|p m|సాయంత్రం|రాత్రి|शाम|रात';
 const WISH: [Wish, string][] = [
+  ['message', 'message|tell him|tell her|tell them|మెసేజ్|मैसेज|संदेश'], ['signout', 'sign out|log out|logout|లాగౌట్|లాగ్ అవుట్|लॉग आउट|लॉगआउट'], ['language', 'language|భాష|भाषा'], ['rate', 'rate my|rate the|rating|star|stars|review|రేటింగ్|స్టార్|रेटिंग|स्टार'],
+  ['checkout', 'place order|place the order|place my order|checkout|check out'], ['basket', 'basket|cart|బాస్కెట్|కార్ట్|टोकरी|बास्केट|कार्ट'], ['password', 'password|పాస్‌వర్డ్|पासवर्ड'], ['call', 'call him|call her|call them|call the|call my|కాల్ చేయి|కాల్ చెయ్|कॉल करो|कॉल कर'],
+  ['notices', 'notification|notifications|నోటిఫికేషన్|नोटिफिकेशन|सूचना'], ['back', 'go back|వెనక్కి|वापस'], ['place', 'my location|change location|change the location|change place|లొకేషన్|लोकेशन'], ['details', 'my details|my name|my email|నా వివరాలు|मेरी जानकारी'],
   ['cancel', 'cancel|క్యాన్సిల్|క్యాన్సల్|రద్దు|कैंसिल|कैंसल|रद्द'], ['move', 'reschedule|postpone|change the time|change time|change my booking|టైం మార్చు|సమయం మార్చు|రీషెడ్యూల్|समय बदल|टाइम बदल|रीशेड्यूल'],
   ['code', 'code|otp|o t p|pin|కోడ్|ఓటీపీ|ఓటిపి|कोड|ओटीपी'], ['pay', 'pay|payment|పే|పేమెంట్|చెల్లించ|पेमेंट|भुगतान|पे'],
-  ['bookings', 'my bookings|my booking|my orders|my order|show bookings|where is my|నా బుకింగ్|నా ఆర్డర్|मेरी बुकिंग|मेरे ऑर्डर|मेरा ऑर्डर'], ['history', 'history|హిస్టరీ|हिस्ट्री|इतिहास'],
+  ['status', 'where is|status|who is coming|when will|ఎక్కడ ఉంది|ఎక్కడ ఉన్నా|ఎప్పుడు వస్తా|कहाँ है|कहां है|कब आएगा|कब आएंगे|स्टेटस|స్టేటస్'], ['bookings', 'my bookings|my booking|my orders|my order|show bookings|నా బుకింగ్|నా ఆర్డర్|मेरी बुकिंग|मेरे ऑर्डर|मेरा ऑर्डर'], ['history', 'history|హిస్టరీ|हिस्ट्री|इतिहास'],
   ['addresses', 'my address|my addresses|నా అడ్రస్|నా చిరునామా|मेरा पता|मेरे पते'], ['account', 'account|profile|అకౌంట్|ప్రొఫైల్|अकाउंट|खाता|प्रोफाइल'], ['help', 'help|problem|complaint|support|సహాయం|సమస్య|ఫిర్యాదు|मदद|समस्या|शिकायत'],
 ];
 const BOOK = 'book|order|buy|need|want|send|get me|బుక్|ఆర్డర్|కావాలి|పంపండి|పంపు|బుక్ చేయి|बुक|ऑर्डर|चाहिए|भेजो|मंगाओ|मंगवा';
@@ -84,3 +87,10 @@ const CHAT: [Chat, string][] = [
 ];
 /** Friendly words, when that is all they said. */
 export const chat = (heard: string): Chat | null => { const s = ` ${heard.toLowerCase().normalize('NFC').replace(/[,.?!।"']/g, ' ')} `; return s.trim().split(/\s+/).length > 6 || has(s, BOOK) ? null : CHAT.find(([, w]) => w.split('|').some((x) => s.includes(` ${x} `)))?.[0] ?? null; };
+
+/** The language they name, if any. */
+export const languageIn = (heard: string) => ([['te', 'telugu|తెలుగు|तेलुगु'], ['hi', 'hindi|హిందీ|हिंदी|हिन्दी'], ['en', 'english|ఇంగ్లీష్|ఇంగ్లీషు|अंग्रेज़ी|अंग्रेजी|इंग्लिश']] as const).find(([, w]) => has(heard.toLowerCase(), w))?.[0] ?? null;
+/** 1 to 5 stars, from digits or words. */
+export const starsIn = (heard: string) => { const s = ` ${heard.toLowerCase().replace(/[,.?!।]/g, ' ')} `, n = /[1-5౧-౫१-५]/.exec(s)?.[0]; if (n) return n.charCodeAt(0) < 99 ? Number(n) : (n.charCodeAt(0) & 15) - 6 * Number(n.charCodeAt(0) < 0x0a00 || n.charCodeAt(0) > 0x0c00); const i = NUMBERS.slice(0, 5).findIndex((w) => w.split('|').some((x) => s.includes(` ${x} `))); return i < 0 ? null : i + 1; };
+/** What to write to the professional, after "message" or "tell them". */
+export const messageIn = (heard: string) => heard.replace(/^.*?(?:tell (?:him|her|them)(?: that)?|message(?: to)?(?: the| my)?(?: professional| plumber| provider| driver| delivery (?:boy|person|man)| him| her| them)?(?: that| saying)?|మెసేజ్(?: చేయి| పంపు)?|मैसेज(?: करो| भेजो)?|संदेश(?: भेजो)?)\s*/i, '').trim();
