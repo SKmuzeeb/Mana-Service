@@ -43,7 +43,7 @@ export function useForm<V extends object>(first: V, check: (v: V) => Errors<V>, 
       setErrors(known); setError(Object.keys(known).length ? '' : Object.values(f)[0] ?? (e as Error).message);
     } finally { setBusy(false); }
   };
-  return { v, put, errors, error, busy, dirty, submit };
+  return { v, put, errors, error, busy, dirty, submit, /** Nothing is missing. */ full: !Object.values(check(v)).some(Boolean) };
 }
 export const need = (x: string, m: string) => (x.trim() ? undefined : m);
 export const phoneError = (x: string) => (/^[6-9]\d{9}$/.test(cleanPhone(x)) ? undefined : 'Enter a valid 10-digit mobile number');

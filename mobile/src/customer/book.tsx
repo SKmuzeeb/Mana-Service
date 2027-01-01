@@ -1,5 +1,5 @@
 import type { RouteProp } from '@react-navigation/native';
-import { useRoute } from '@react-navigation/native';
+import { useIsFocused, useRoute } from '@react-navigation/native';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useRef, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
@@ -20,16 +20,17 @@ import { Amount, Questions } from './ask';
 import { askedOf, basket, pickBasket, Step, useBaskets, useInside, useTidy, type Want } from './basket';
 import { priceNote } from './service';
 import { usePlace } from './place';
+import { Soon } from './voice';
 import { When } from './when';
 
 interface Quote extends Sums { offer: string | null; advance: number; items?: { serviceId: string; price: number | null }[] }
 const Part = ({ n, title, children }: { n: number; title: string; children: ReactNode }) => <Card style={{ gap: 12 }}><View style={[row, { gap: 8 }]}><View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: C.gold, alignItems: 'center', justifyContent: 'center' }}><T s="tiny" w="semi" color={C.goldInk}>{n}</T></View><T s="title" w="bold" accessibilityRole="header" style={{ flex: 1 }}>{title}</T></View>{children}</Card>;
 export function BookPage() {
-  const { slug } = useRoute<RouteProp<Pages, 'Book'>>().params, t = useT(), { user } = useSession(), { data: s, error, refetch } = useGet<Service>(`/public/services/${slug}`);
+  const { slug, ...told } = useRoute<RouteProp<Pages, 'Book'>>().params, t = useT(), { user } = useSession(), { data: s, error, refetch } = useGet<Service>(`/public/services/${slug}`);
   if (error && !s) return <Screen head={<Head title={t('Book a visit')} />}><Failed error={error} retry={refetch} /></Screen>;
   if (!user) return <AskIn title="Book a visit" />;
   if (!s) return <Screen head={<Head title={t('Book a visit')} />}><Loading rows={3} height={170} /></Screen>;
-  return <BookForm s={s} />;
+  return <BookForm s={s} told={told} />;
 }
 function AskIn({ title }: { title: string }) {
   const t = useT(), nav = useGo();
@@ -37,7 +38,7 @@ function AskIn({ title }: { title: string }) {
 }
 /** Everything they chose from one group, and the order itself on the same page. */
 export function BasketPage() {
-  const { group } = useRoute<RouteProp<Pages, 'Basket'>>().params, t = useT(), nav = useGo(), { user } = useSession(), all = useBaskets(), g = pickBasket(all, group), list = g ? all[g]!.list : [], q = useInside(list);
+  const { group, go } = useRoute<RouteProp<Pages, 'Basket'>>().params, t = useT(), nav = useGo(), { user } = useSession(), all = useBaskets(), g = pickBasket(all, group), list = g ? all[g]!.list : [], q = useInside(list);
   useTidy(g ?? '', list, q.data, !q.isPlaceholderData);
   const others = Object.keys(all), head = <Head title={t('Your basket')} sub={g ? all[g]!.name : undefined} />;
   const back = () => (g && q.data?.stall ? nav.navigate('Stall', { id: g, name: all[g]!.name }) : nav.canGoBack() ? nav.goBack() : nav.navigate('Tabs'));
@@ -48,7 +49,7 @@ export function BasketPage() {
   const items = q.data.items.filter((x) => list.some((w) => w.id === x.id));
   if (!items.length) return <Screen head={head}><Loading rows={3} height={150} /></Screen>;
   if (!user) return <Screen head={head}>{top}<Card style={{ gap: 14 }}><Things group={g} list={list} items={items} tried={false} /></Card><Card style={{ gap: 14 }}><T center>{t('Sign in to place your order. Your basket stays as it is.')}</T><Button next onPress={() => nav.navigate('SignIn')}>{t('Sign in')}</Button><Button kind="line" onPress={() => nav.navigate('SignUp')}>{t('Create account')}</Button></Card></Screen>;
-  return <BookForm key={g} s={{ ...items[0]!, ...q.data, slug: items.map((x) => x.slug).join(','), kind: 'goods', fields: [], pricing: null as never, bookingRequirements: null } as unknown as Service} bag={{ group: g, stall: q.data.stall ?? null, list, items, head, top, more: back }} />;
+  return <BookForm key={g} told={{ go }} s={{ ...items[0]!, ...q.data, slug: items.map((x) => x.slug).join(','), kind: 'goods', fields: [], pricing: null as never, bookingRequirements: null } as unknown as Service} bag={{ group: g, stall: q.data.stall ?? null, list, items, head, top, more: back }} />;
 }
 interface Bag { group: string; stall: InBasket['stall']; list: Want[]; items: InBasket['items']; head: ReactNode; top: ReactNode; more: () => void }
 /** What is in the basket, each with its amount and the questions about it. */
@@ -57,19 +58,19 @@ function Things({ group, list, items, prices, tried }: Pick<Bag, 'group' | 'list
   return <>{items.map((s, i) => { const w = list.find((x) => x.id === s.id)!, now = prices?.find((x) => x.serviceId === s.id)?.price; return <View key={s.id} style={{ gap: 12, borderTopWidth: i ? 1 : 0, borderColor: C.line, paddingTop: i ? 14 : 0 }}><View style={[row, { gap: 12 }]}><Photo src={s.thumbnailUrl} icon={s.categoryIcon} style={{ width: 60, height: 60 }} /><View style={{ flex: 1, gap: 2 }}><T w="semi">{s.name}</T><T s="small" color={C.soft}>{price(s.pricing, t)}</T></View><View style={{ width: 124, gap: 4 }}><Step s={s} />{now != null && <T s="small" w="bold" color={C.navy} center>{inr(now)}</T>}</View></View>
     {asked.own(s).length > 0 && <Questions list={asked.own(s)} value={w.answers} onChange={(answers) => basket.put(group, { ...w, answers })} tried={tried} />}</View>; })}{asked.all.length > 0 && <View style={{ gap: 12, borderTopWidth: 1, borderColor: C.line, paddingTop: 14 }}><Questions list={asked.all} value={asked.value} onChange={(v) => { for (const w of list) basket.put(group, { ...w, answers: { ...w.answers, ...v } }); }} tried={tried} /></View>}</>;
 }
-function BookForm({ s, bag }: { s: Service; bag?: Bag }) {
+function BookForm({ s, bag, told }: { s: Service; bag?: Bag; /** What they said to the voice button. */ told?: Omit<Pages['Book'], 'slug'> }) {
   const { t, lang } = useI18n(), me = useMe(), { setUser } = useSession(), { place, address: picked } = usePlace(), nav = useGo(), saved = useAddresses();
   const home = s.serviceType === 'home', asks = (k: string) => s.requiredCustomerInfo.includes(k), hourly = s.pricing?.model === 'hourly', min = Math.max(1, s.pricing?.minimumHours ?? 1), goods = s.kind === 'goods', sold = s.pricing?.model === 'unit', fields = s.fields ?? [];
   // The address where they are, or the one they chose last. It brings its own phone number.
   const chosen = home && saved.data?.length ? saved.data.find((a) => a.id === picked?.id) ?? saved.data[0]! : null, needsMark = !!chosen && asks('landmark') && !chosen.landmark;
-  const [change, setChange] = useState(false), [code, setCode] = useState(''), [coupon, setCoupon] = useState(''), [couponError, setCouponError] = useState(''), [checking, setChecking] = useState(false);
+  const [change, setChange] = useState(false), [halt, setHalt] = useState(false), here = useIsFocused(), [code, setCode] = useState(''), [coupon, setCoupon] = useState(''), [couponError, setCouponError] = useState(''), [checking, setChecking] = useState(false);
   // Kept from the first look, so the box does not vanish right after booking. Nobody pays without a number to call.
   const [noPhone] = useState(!me.phone), mustPay = useRef(false);
   /** Their own number, when the address already has it, so it is not asked twice. */
   const ownCall = home && chosen && !chosen.contactName ? chosen.contactPhone : null;
   const asked = bag && askedOf(bag.items, bag.list), unanswered = !!bag?.items.some((x) => x.fields?.some((q) => q.required && !asked!.of(x.id)[q.key]?.trim()));
   const said = (a: Record<string, string>) => Object.entries(a).filter(([, x]) => x.trim()).map(([key, value]) => ({ key, value })), wanted = bag?.items.map((x) => { const w = bag.list.find((y) => y.id === x.id)!; return { serviceId: x.id, quantity: w.quantity, answers: said(asked!.of(x.id)).filter((a) => x.fields?.some((q) => q.key === a.key)) }; });
-  const f = useForm({ day: '', time: '', hours: min, quantity: s.pricing?.minQuantity ?? 1, answers: {} as Record<string, string>, where: '', landmark: '', phone: '', altPhone: '', notes: '' },
+  const f = useForm({ day: told?.day ?? '', time: told?.day ? told.time ?? '' : '', hours: min, quantity: s.pricing?.minQuantity ?? 1, answers: {} as Record<string, string>, where: '', landmark: '', phone: '', altPhone: '', notes: '' },
     (v) => ({ answers: unanswered || fields.some((q) => q.required && !v.answers[q.key]?.trim()) ? 'Please answer the questions' : undefined, phone: !noPhone || ownCall != null ? undefined : v.phone.trim() ? phoneError(v.phone) : mustPay.current ? 'Add your mobile number before you pay' : undefined, day: goods ? undefined : !v.day ? 'Choose a date' : !v.time ? 'Choose a time' : undefined, where: home && !chosen ? 'Add your address' : undefined, landmark: needsMark && v.landmark.trim().length < 2 ? 'Name a place nearby, such as a temple or school' : undefined, altPhone: asks('alternate_phone') || v.altPhone.trim() ? phoneError(v.altPhone) : undefined, notes: !goods && asks('problem_description') && v.notes.trim().length < 5 ? 'Tell us a little about the work' : undefined }),
     async (v) => {
       const near = (chosen?.landmark || v.landmark).trim().replace(/^near\s+/i, ''), address = home ? [chosen!.address, near && `Near ${near}`].filter(Boolean).join(', ') : '';
@@ -98,7 +99,7 @@ function BookForm({ s, bag }: { s: Service; bag?: Bag }) {
   /** Why the button does not work, said beside it, because the longer note is at the top of the page. */
   const stop = shut ? t('This shop is closed for now') : wait ? t(wait.why === 'closed' ? 'This shop is closed now' : wait.why === 'area' ? 'This shop does not deliver to you now' : 'Nobody is delivering at this hour') : less > 0 ? t('Add {amount} more to order', { amount: inr(less) }) : null;
   let n = 0;
-  return <Screen head={bag?.head ?? <Head title={t(goods ? 'Your order' : 'Book a visit')} sub={`${s.name} • ${price(s.pricing, t)}`} />} footer={<>{stop && <T s="small" w="semi" color={C.bad} center>{stop}</T>}<Button next busy={f.busy} disabled={!!stop} onPress={() => void f.submit()}>{quote?.advance ? t(goods ? 'Pay {amount} and order' : 'Pay {amount} and book', { amount: inr(quote.advance) }) : t(goods ? 'Place order' : s.confirmationType === 'instant' ? 'Confirm booking' : 'Send booking request')}</Button></>}>
+  return <Screen head={bag?.head ?? <Head title={t(goods ? 'Your order' : 'Book a visit')} sub={`${s.name} • ${price(s.pricing, t)}`} />} footer={<>{told?.go && !halt && here && !f.dirty && !f.busy && f.full && !stop && !!quote && !q.isPlaceholderData && (goods ? !!now : true) && <Soon total={quote.total} what={s.name} when={goods ? undefined : `${dayName(v.day, t)}, ${clock(v.time)}`} onStop={() => setHalt(true)} onGo={() => { setHalt(true); void f.submit(); }} />}{stop && <T s="small" w="semi" color={C.bad} center>{stop}</T>}<Button next busy={f.busy} disabled={!!stop} onPress={() => void f.submit()}>{quote?.advance ? t(goods ? 'Pay {amount} and order' : 'Pay {amount} and book', { amount: inr(quote.advance) }) : t(goods ? 'Place order' : s.confirmationType === 'instant' ? 'Confirm booking' : 'Send booking request')}</Button></>}>
     {!shut && wait && <Notice tone="red" title={t(wait.why === 'closed' ? 'This shop is closed now' : wait.why === 'area' ? 'This shop does not deliver to you now' : 'Nobody is delivering at this hour')}>{wait.opensAt ? t('Opens: {day}, {time}. Your list stays here until then.', { day: dayName(wait.opensOn!, t), time: clock(wait.opensAt) }) : t('Your list stays here. Please try again later.')}</Notice>}
     {bag && <>{bag.top}{!!bag.top && <Notice tone="amber">{t('Each basket is its own order, because each shop packs its own. The others stay on hold until you order them.')}</Notice>}{shut ? <Notice tone="red" title={t('This shop is closed for now')}>{t('Your list stays here. Please order when it opens again.')}</Notice> : less > 0 && <Notice tone="amber" title={t('Add {amount} more to order', { amount: inr(less) })}>{t('{name} takes orders from {amount}.', { name: bag.stall!.name, amount: inr(bag.stall!.minOrder) })}</Notice>}<Part n={++n} title={t('What we bring')}><Things {...bag} prices={quote?.items} tried={!!f.errors.answers} /><Button kind="soft" small icon={Plus} onPress={bag.more}>{t('Add more')}</Button></Part></>}
     {(sold || fields.length > 0) && <Part n={++n} title={t(sold ? 'How much do you need?' : 'A few details')}>{sold && <Amount p={s.pricing!} value={v.quantity} onChange={f.put('quantity')} />}<Questions list={fields} value={v.answers} onChange={f.put('answers')} tried={!!f.errors.answers} /></Part>}

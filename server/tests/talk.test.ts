@@ -1,0 +1,20 @@
+import { describe, expect, it } from 'vitest';
+import { match, understand } from '../../mobile/src/lib/talk.ts';
+
+const said = (s: string) => understand(s, '2027-01-01'); // a Friday
+describe('the voice button', () => {
+  it('understands bookings in three languages', () => {
+    expect(said('Book sofa cleaning tomorrow at 10')).toMatchObject({ wish: 'book', words: ['sofa', 'cleaning'], day: '2027-01-02', time: '10:00' });
+    expect(said('book a plumber on Monday at 4 pm')).toMatchObject({ day: '2027-01-04', time: '16:00' });
+    expect(said('రేపు ఉదయం 10 గంటలకు సోఫా క్లీనింగ్ బుక్ చేయి')).toMatchObject({ wish: 'book', words: ['sofa', 'clean'], day: '2027-01-02', time: '10:00' });
+    expect(said('कल सुबह दस बजे सोफा क्लीनिंग बुक कर दो')).toMatchObject({ wish: 'book', words: ['sofa', 'clean'], day: '2027-01-02', time: '10:00' });
+    expect(said('నాకు రెండు కిలోల చికెన్ కావాలి')).toMatchObject({ wish: 'book', words: ['chicken'], quantity: 2 });
+  });
+  it('understands what to do with a booking', () => {
+    for (const [s, wish] of [['cancel my booking', 'cancel'], ['what is my code', 'code'], ['show my bookings', 'bookings'], ['pay for my booking', 'pay'], ['change the time of my booking', 'move'], ['నా బుకింగ్‌లు చూపించు', 'bookings'], ['मेरी बुकिंग कैंसिल करो', 'cancel']]) expect(said(s!).wish).toBe(wish);
+  });
+  it('is sure only when the name has the words', async () => {
+    const all = [{ id: '1', name: 'Spinach' }, { id: '2', name: 'Tap repair' }, { id: '3', name: 'AC service' }], find = async (w: string) => (w === 'plumb' || w === 'plumber' ? [all[1]!] : all.filter((x) => x.name.toLowerCase().includes(w)));
+    expect(await match(['ac'], find)).toMatchObject({ s: { id: '3' }, sure: true }); expect(await match(['plumber'], find)).toMatchObject({ s: { id: '2' }, sure: false }); expect(await match(['xyz'], find)).toBeNull();
+  });
+});

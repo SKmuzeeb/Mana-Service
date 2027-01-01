@@ -34,6 +34,7 @@ import { Reports } from './provider/report';
 import { useProvider } from './provider/bits';
 import { Jobs } from './provider/jobs';
 import { Money } from './provider/salary';
+import { VoiceButton } from './customer/voice';
 import { Wallet } from './shared/wallet';
 import { MyServices } from './provider/services';
 import { Menu, DishPage } from './owner/menu';
@@ -60,7 +61,7 @@ const Explore = () => <Services tab />;
 const bar = (p: BottomTabBarProps) => (isProvider ? <WorkBar {...p} /> : <Bar {...p} />);
 /** The wallet of a stall or restaurant opens once they have added it. */
 function Takings() { const { me, stall } = useOwn(); return <Wallet on={!!stall} over={stall?.name} none={me ? <AddStall /> : undefined} />; }
-const Tabs = () => <Tab.Navigator tabBar={bar} screenOptions={{ headerShown: false }}>{isOwner ? <><Tab.Screen name="Orders" component={Orders} /><Tab.Screen name="Menu" component={Menu} /><Tab.Screen name="Takings" component={Takings} /><Tab.Screen name="Account" component={ShopAccount} /></> : isProvider ? <><Tab.Screen name="Jobs" component={Jobs} /><Tab.Screen name="Wallet" component={Money} /><Tab.Screen name="History" component={JobHistory} /><Tab.Screen name="MyServices" component={MyServices} /><Tab.Screen name="Account" component={WorkAccount} /></> : <><Tab.Screen name="Home" component={Home} /><Tab.Screen name="Explore" component={Explore} /><Tab.Screen name="Bookings" component={Bookings} /><Tab.Screen name="History" component={History} /><Tab.Screen name="Account" component={MyAccount} /></>}</Tab.Navigator>;
+const Tabs = () => <View style={{ flex: 1 }}><Tab.Navigator tabBar={bar} screenOptions={{ headerShown: false }}>{isOwner ? <><Tab.Screen name="Orders" component={Orders} /><Tab.Screen name="Menu" component={Menu} /><Tab.Screen name="Takings" component={Takings} /><Tab.Screen name="Account" component={ShopAccount} /></> : isProvider ? <><Tab.Screen name="Jobs" component={Jobs} /><Tab.Screen name="Wallet" component={Money} /><Tab.Screen name="History" component={JobHistory} /><Tab.Screen name="MyServices" component={MyServices} /><Tab.Screen name="Account" component={WorkAccount} /></> : <><Tab.Screen name="Home" component={Home} /><Tab.Screen name="Explore" component={Explore} /><Tab.Screen name="Bookings" component={Bookings} /><Tab.Screen name="History" component={History} /><Tab.Screen name="Account" component={MyAccount} /></>}</Tab.Navigator>{!isProvider && !isOwner && <VoiceButton />}</View>;
 
 /** A notification or an accepted job opens its page, also when the app was closed. */
 function useOpen(ready: boolean, signedIn: boolean) {

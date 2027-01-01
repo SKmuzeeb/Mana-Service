@@ -1,0 +1,76 @@
+// What a customer said to the voice button, in English, Telugu or Hindi. All of it is worked out on the phone: no AI service, no cost.
+export type Wish = 'book' | 'show' | 'cancel' | 'move' | 'code' | 'pay' | 'bookings' | 'history' | 'account' | 'addresses' | 'help' | 'home' | 'services';
+export interface Said { wish: Wish; /** The words that may name a service. */ words: string[]; day: string; time: string; quantity: number | null }
+
+const has = (s: string, list: string) => list.split('|').some((w) => (/^[a-z ]+$/.test(w) ? new RegExp(`\\b${w}\\b`).test(s) : s.includes(w)));
+const DAYS = ['sunday|ఆదివారం|रविवार|इतवार', 'monday|సోమవారం|सोमवार', 'tuesday|మంగళవారం|मंगलवार', 'wednesday|బుధవారం|बुधवार', 'thursday|గురువారం|गुरुवार|बृहस्पतिवार', 'friday|శుక్రవారం|शुक्रवार', 'saturday|శనివారం|शनिवार'];
+const MONTHS = ['january|jan|జనవరి|जनवरी', 'february|feb|ఫిబ్రవరి|फरवरी|फ़रवरी', 'march|మార్చి|मार्च', 'april|ఏప్రిల్|अप्रैल', 'may|మే|मई', 'june|జూన్|जून', 'july|జూలై|जुलाई', 'august|ఆగస్టు|ఆగస్ట్|अगस्त', 'september|సెప్టెంబర్|सितंबर|सितम्बर', 'october|అక్టోబర్|अक्टूबर', 'november|నవంబర్|नवंबर|नवम्बर', 'december|డిసెంబర్|दिसंबर|दिसम्बर'];
+const NUMBERS = ['one|ఒకటి|एक', 'two|రెండు|दो', 'three|మూడు|तीन', 'four|నాలుగు|चार', 'five|ఐదు|पांच|पाँच', 'six|ఆరు|छह|छः', 'seven|ఏడు|सात', 'eight|ఎనిమిది|आठ', 'nine|తొమ్మిది|नौ', 'ten|పది|दस', 'eleven|పదకొండు|ग्यारह', 'twelve|పన్నెండు|बारह'];
+const TODAY = 'today|tonight|now|ఈరోజు|ఈ రోజు|ఇవాళ|ఇప్పుడు|आज|अभी', TOMORROW = 'tomorrow|రేపు|రేపటికి|कल', AFTER = 'day after tomorrow|ఎల్లుండి|परसों';
+const MORNING = 'morning|am|a m|ఉదయం|పొద్దున|सुबह', NOON = 'afternoon|మధ్యాహ్నం|दोपहर', EVENING = 'evening|tonight|night|pm|p m|సాయంత్రం|రాత్రి|शाम|रात';
+const WISH: [Wish, string][] = [
+  ['cancel', 'cancel|క్యాన్సిల్|క్యాన్సల్|రద్దు|कैंसिल|कैंसल|रद्द'], ['move', 'reschedule|postpone|change the time|change time|change my booking|టైం మార్చు|సమయం మార్చు|రీషెడ్యూల్|समय बदल|टाइम बदल|रीशेड्यूल'],
+  ['code', 'code|otp|o t p|pin|కోడ్|ఓటీపీ|ఓటిపి|कोड|ओटीपी'], ['pay', 'pay|payment|పే|పేమెంట్|చెల్లించ|पेमेंट|भुगतान|पे'],
+  ['bookings', 'my bookings|my booking|my orders|my order|show bookings|where is my|నా బుకింగ్|నా ఆర్డర్|मेरी बुकिंग|मेरे ऑर्डर|मेरा ऑर्डर'], ['history', 'history|హిస్టరీ|हिस्ट्री|इतिहास'],
+  ['addresses', 'my address|my addresses|నా అడ్రస్|నా చిరునామా|मेरा पता|मेरे पते'], ['account', 'account|profile|అకౌంట్|ప్రొఫైల్|अकाउंट|खाता|प्रोफाइल'], ['help', 'help|problem|complaint|support|సహాయం|సమస్య|ఫిర్యాదు|मदद|समस्या|शिकायत'],
+];
+const BOOK = 'book|order|buy|need|want|send|get me|బుక్|ఆర్డర్|కావాలి|పంపండి|పంపు|బుక్ చేయి|बुक|ऑर्डर|चाहिए|भेजो|मंगाओ|मंगवा';
+/** Words that never name a service. */
+const FILL = new Set(`a an the i me my we us you your please can could would will for to at on in of and or is it this that by with from some now hey hi hello shaan shan need want book booking order buy send get give make do show see open find search tell what how much price cost rate service services today tonight tomorrow day after morning afternoon evening night am pm oclock clock next around kg kgs kilo kilos gram grams litre litres liter liters packet packets half
+నాకు నా ఒక ఒకటి కావాలి కావాలా చేయి చేయండి చెయ్యి చెయ్యండి చేసి పెట్టు పెట్టండి బుక్ బుకింగ్ ఆర్డర్ పంపు పంపండి చూపించు చూపించండి ఎంత ధర రేటు సర్వీస్ కోసం కి కు గంటలకు గంటలకి గంటల దయచేసి ఈరోజు ఈ రోజు ఇవాళ ఇప్పుడు రేపు రేపటికి ఎల్లుండి ఉదయం పొద్దున మధ్యాహ్నం సాయంత్రం రాత్రి కిలో కిలోల కేజీ లీటర్ లీటర్ల గ్రాములు
+मुझे मेरा मेरी मेरे एक को के का की में पर है हैं हो से और चाहिए करो कर करें कीजिए दो दीजिए बुक बुकिंग ऑर्डर भेजो भेजें मंगाओ मंगवाओ दिखाओ दिखाइए कितना कितने दाम कीमत रेट सर्विस लिए बजे कृपया आज अभी कल परसों सुबह दोपहर शाम रात किलो लीटर ग्राम`.split(/\s+/));
+
+/** English names of work and food, as they are said and written in Telugu and Hindi. */
+const SAME: Record<string, string> = Object.fromEntries(Object.entries({
+  plumber: 'ప్లంబర్ ప్లంబింగ్ प्लंबर प्लम्बर', electrician: 'ఎలక్ట్రీషియన్ కరెంట్ इलेक्ट्रीशियन बिजली', carpenter: 'కార్పెంటర్ వడ్రంగి कारपेंटर बढ़ई', painter: 'పెయింటర్ పెయింటింగ్ पेंटर पेंटिंग', driver: 'డ్రైవర్ ड्राइवर', cook: 'వంట కుక్ कुक रसोइया',
+  sofa: 'సోఫా सोफा सोफ़ा', clean: 'క్లీనింగ్ క్లీన్ శుభ్రం క్లీనర్ क्लीनिंग क्लीन सफाई सफ़ाई', bathroom: 'బాత్రూమ్ బాత్రూం बाथरूम', kitchen: 'కిచెన్ వంటగది किचन रसोई', ac: 'ఏసీ ఏసి ఎసి एसी', fridge: 'ఫ్రిజ్ ఫ్రిడ్జ్ फ्रिज', washing: 'వాషింగ్ वॉशिंग वाशिंग', machine: 'మెషిన్ మెషీన్ मशीन', repair: 'రిపేర్ రిపేరు रिपेयर मरम्मत', tank: 'ట్యాంక్ टैंक टंकी', fan: 'ఫ్యాన్ पंखा', salon: 'సెలూన్ सैलून', pest: 'పెస్ట్ पेस्ट', tv: 'టీవీ टीवी',
+  chicken: 'చికెన్ చికెను चिकन', mutton: 'మటన్ मटन', fish: 'చేప చేపలు ఫిష్ मछली फिश', milk: 'పాలు మిల్క్ दूध', egg: 'గుడ్లు కోడిగుడ్లు अंडे अंडा', curd: 'పెరుగు दही', rice: 'బియ్యం రైస్ चावल', biryani: 'బిర్యానీ बिरयानी', tomato: 'టమాటా టమోటా టమాటాలు टमाटर', onion: 'ఉల్లిపాయ ఉల్లిపాయలు प्याज', vegetables: 'కూరగాయలు सब्जी सब्ज़ी',
+}).flatMap(([en, all]) => all.split(' ').map((w) => [w, en])));
+
+const iso = (from: string, plus: number) => new Date(Date.parse(`${from}T00:00:00Z`) + plus * 864e5).toISOString().slice(0, 10), two = (n: number) => String(n).padStart(2, '0');
+/** `today` is the date in India, such as 2027-01-01. */
+export function understand(heard: string, today: string): Said {
+  // Digits in any script, and number words, become plain digits.
+  let s = ` ${heard.toLowerCase().normalize('NFC')} `.replace(/[౦-౯]/g, (c) => String(c.charCodeAt(0) - 0x0c66)).replace(/[०-९]/g, (c) => String(c.charCodeAt(0) - 0x0966)).replace(/\b([ap])\.\s?m\.?/g, '$1m').replace(/[,?!।"']/g, ' ').replace(/\.(?!\d)/g, ' ');
+  const plain = s, ends = (w: string) => new RegExp(`(?<=\\s)(?:${w})(?=\\s)`, 'g');
+  NUMBERS.forEach((w, n) => { if (n || /\b(one)\s+(o'?clock|pm|am|kg|kilo|litre|liter)\b|ఒకటి\s+గంట|एक\s+(बजे|किलो|लीटर)/.test(s)) s = s.replace(ends(w), String(n + 1)); });
+  s = s.replace(/(?<=\s)दो(?=\s*$)/, ' '); // "कर दो" is not a number
+  if (/कर\s+2(?=\s)/.test(s)) s = s.replace(/कर\s+2(?=\s)/g, 'कर ');
+  const asked = WISH.find(([, w]) => has(plain, w))?.[0], wants = has(plain, BOOK);
+
+  let day = '', time = '', quantity: number | null = null;
+  const take = (r: RegExp) => { const m = r.exec(s); if (m) s = s.replace(m[0], ' '); return m; };
+  const q = take(/(\d+(?:\.\d+)?|\bhalf(?: a)?)\s*(kgs?|kilos?|kilograms?|కిలోలు|కిలోల|కిలో|కేజీ|किलो|grams?|గ్రాములు|గ్రాముల|ग्राम|ml|litres?|liters?|లీటర్లు|లీటర్ల|లీటర్|लीटर|packets?|pieces?|ప్యాకెట్లు|పీస్|पैकेट|पीस)(?=\s)/);
+  if (q) { const n = q[1]!.startsWith('half') ? 0.5 : Number(q[1]); quantity = /^(gram|ml|గ్రా|ग्राम)/.test(q[2]!) ? n / 1000 : n; }
+
+  const date = MONTHS.map((m, i) => { const x = take(new RegExp(`(\\d{1,2})(?:st|nd|rd|th|వ)?\\s*(?:of\\s+)?(?:${m})(?=\\s)|(?<=\\s)(?:${m})\\s*(\\d{1,2})(?:st|nd|rd|th)?(?=\\s)`)); return x && [i + 1, Number(x[1] ?? x[2])]; }).find(Boolean);
+  if (date && date[1]! >= 1 && date[1]! <= 31) { const y = Number(today.slice(0, 4)), at = (n: number) => `${n}-${two(date[0]!)}-${two(date[1]!)}`; day = at(y) < today ? at(y + 1) : at(y); }
+  else if (has(s, AFTER)) day = iso(today, 2);
+  else if (has(s, TOMORROW)) day = iso(today, 1);
+  else if (has(s, TODAY)) day = today;
+  else { const n = DAYS.findIndex((d) => has(s, d)); if (n >= 0) day = iso(today, ((n - new Date(`${today}T00:00:00Z`).getUTCDay() + 7) % 7) || 7); }
+
+  const noon = has(s, NOON), late = has(s, EVENING), early = has(s, MORNING);
+  const h = take(/(\d{1,2})[:.](\d{2})/) ?? take(/(?:\bat|\baround|\bby)\s+(\d{1,2})(?=\s|[ap]m)/) ?? take(/(\d{1,2})\s*(?:o ?clock|am\b|pm\b|a m\b|p m\b|గంట\S*|बजे)/) ?? (noon || late || early ? take(/(?<=\s)(\d{1,2})(?=\s)/) : null);
+  if (h && Number(h[1]) <= 24) {
+    let x = Number(h[1]) % 24; const m = h[2] ?? '00';
+    if (x < 12 && (noon || late || (!early && x >= 1 && x <= 6))) x += 12; else if (x === 12 && early) x = 0;
+    if (Number(m) < 60) time = `${two(x)}:${m}`;
+  }
+  const words = [...new Set(s.split(/\s+/).filter((w) => w.length > 1 && !/^\d/.test(w) && !FILL.has(w) && !DAYS.some((d) => d.split('|').includes(w))).map((w) => SAME[w] ?? w))].slice(0, 5);
+  // "Order a pay phone repair" is about a service, "pay for my order" is not: what they can do with a booking wins.
+  const wish: Wish = asked ?? (wants && words.length ? 'book' : words.length ? (has(plain, 'home|హోమ్|होम') && words.every((w) => /home|page|go|back|హోమ్|होम/.test(w)) ? 'home' : 'show') : 'services');
+  return { wish, words, day, time, quantity };
+}
+
+/** The service that most of the words point to. `find` asks our search for one word. `sure` when its own name has the words: nothing else may be booked by itself. */
+export async function match<S extends { id: string; name: string }>(words: string[], find: (word: string) => Promise<S[]>): Promise<{ s: S; sure: boolean } | null> {
+  const stem = (w: string) => (/^[a-z]{5,}$/.test(w) ? w.replace(/(ings?|ers?|es|s)$/, '') : w), lists = await Promise.all(words.map((w) => find(stem(w)))), score = new Map<string, { s: S; n: number; named: number }>();
+  lists.forEach((l, i) => { for (const s of l) {
+    const x = score.get(s.id) ?? { s, n: 0, named: 0 }, w = stem(words[i]!), name = s.name.toLowerCase().split(/[\s,()/&-]+/), own = name.includes(words[i]!) || name.includes(w) ? 2 : w.length > 3 && name.some((y) => y.startsWith(w)) ? 1.5 : 0;
+    if (w.length < 4 && !own) continue; // "ac" is also inside "spinach"
+    x.n += 10 + own * 10; if (own) x.named++; score.set(s.id, x);
+  } });
+  const best = [...score.values()].sort((a, b) => b.n - a.n || a.s.name.length - b.s.name.length)[0];
+  return best ? { s: best.s, sure: best.named === words.length } : null;
+}

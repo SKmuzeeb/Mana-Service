@@ -21,6 +21,11 @@ interface Phone {
   update: (build: number, bytes: number) => Promise<boolean>;
   /** For copies from Google Play: whether Play has a newer version, and with `start` its own update screen. */
   playUpdate: (start: boolean) => Promise<boolean>;
+  /** The phone's own free speech recognition and voice. Only the customer app uses them. */
+  canListen: () => Promise<boolean>;
+  listen: (lang: string) => void;
+  stopListening: () => void;
+  say: (text: string, lang: string) => void;
   openPayApp: (url: string) => Promise<boolean>;
   /** Lets the payment page see and open the UPI apps on this phone. Call it before the page loads. */
   payBridge: () => Promise<boolean>;
@@ -75,4 +80,11 @@ export async function locate() {
     if (!Object.values(r).includes('granted')) { if (Object.values(r).includes('never_ask_again')) phone.allow('location'); return null; }
   }
   return phone.locate();
+}
+export interface Voice { kind: 'heard' | 'final' | 'level' | 'error'; text: string; level: number }
+export function onVoice(run: (v: Voice) => void) { const s = DeviceEventEmitter.addListener('voice', run); return () => s.remove(); }
+/** Asks for the microphone. 'never' means only the settings page can turn it on. */
+export async function askMicrophone(): Promise<'yes' | 'no' | 'never'> {
+  const r = await inTurn(() => PermissionsAndroid.request('android.permission.RECORD_AUDIO')).catch(() => 'denied');
+  return r === 'granted' ? 'yes' : r === 'never_ask_again' ? 'never' : 'no';
 }
