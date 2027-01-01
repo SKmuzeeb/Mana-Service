@@ -39,6 +39,8 @@ describe('the voice button', () => {
   });
   it('wakes up only when it is called', () => {
     for (const s of ['hey shaan', 'Hey Shawn', 'హే షాన్', 'हे शान', 'Shaan, are you there?', 'shan are you there', 'షాన్ ఉన్నావా']) expect([s, called(s)]).toEqual([s, '']);
+    for (const s of ['hey Sean', 'hey son', 'heyshaan', 'hi shan', 'he Shah', 'hey Siri\nhey Sharn\nhey Shaan', 'హేషాన్', 'హే షా', 'हे शाम', 'hey shaun are you there']) expect([s, called(s)]).toEqual([s, '']);
+    for (const s of ['hey what is this\nhey what is the', 'he is soon here', 'the son is here', 'hello sir', 'hi siri']) expect([s, called(s)]).toEqual([s, null]);
     expect(called('Hey Shaan book sofa cleaning tomorrow at 10')).toBe('book sofa cleaning tomorrow at 10'); expect(called('shaan please book a plumber')).toBe('please book a plumber');
     for (const s of ['shaan', 'Shaan.', 'I met shaan yesterday', 'shaan is my friend', 'hey what is this', 'the sun is hot', 'shaandaar', '']) expect([s, called(s)]).toEqual([s, null]);
   });

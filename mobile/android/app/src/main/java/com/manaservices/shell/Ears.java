@@ -15,6 +15,7 @@ import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import android.speech.tts.Voice;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Locale;
 
 /** Listens and speaks with what the phone already has, so it costs nothing. Use it on the main thread. */
@@ -40,7 +41,7 @@ final class Ears {
         mine.setRecognitionListener(new RecognitionListener() {
             private void say(String kind, Bundle b) {
                 ArrayList<String> l = b == null ? null : b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                if (ear == mine && l != null && !l.isEmpty() && (kind.equals("final") || !l.get(0).isEmpty())) to.tell(kind, l.get(0), 0);
+                if (ear == mine && l != null && !l.isEmpty() && (kind.equals("final") || !l.get(0).isEmpty())) to.tell(kind, waiting ? String.join("\n", l) : l.get(0), 0); // every guess, because a name is easily heard as another word
             }
             @Override public void onReadyForSpeech(Bundle b) { }
             @Override public void onBeginningOfSpeech() { }
@@ -51,8 +52,8 @@ final class Ears {
                 if (ear != mine) return;
                 quiet(c);
                 stop();
-                if (inside && (e == 12 || e == 13)) { noInside = true; to.tell("error", "quiet", 0); return; } // this language is not on the phone: use the usual service
-                to.tell("error", e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ? "quiet" : e == SpeechRecognizer.ERROR_NETWORK || e == SpeechRecognizer.ERROR_NETWORK_TIMEOUT ? "net" : e == 12 || e == 13 ? "language" : "other", 0);
+                if (inside && e != SpeechRecognizer.ERROR_NO_MATCH && e != SpeechRecognizer.ERROR_SPEECH_TIMEOUT) { noInside = true; to.tell("error", "again", e); return; } // it does not work on this phone, or not in this language: use the usual service
+                to.tell("error", e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ? "quiet" : e == SpeechRecognizer.ERROR_NETWORK || e == SpeechRecognizer.ERROR_NETWORK_TIMEOUT ? "net" : e == 12 || e == 13 ? "language" : "other", e);
             }
             @Override public void onResults(Bundle b) { if (ear == mine) quiet(c); say("final", b); if (ear == mine) stop(); }
             @Override public void onPartialResults(Bundle b) { say("heard", b); }
@@ -63,7 +64,10 @@ final class Ears {
         final Intent ask = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang).putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true).putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1).putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, c.getPackageName())
             .putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_DETECTION, !waiting);
-        if (waiting) ask.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 20000); // fewer, longer tries
+        if (waiting) { // fewer, longer tries, and it expects the name
+            ask.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 20000).putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5);
+            if (Build.VERSION.SDK_INT >= 33) ask.putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, new ArrayList<>(Arrays.asList("Hey Shaan", "Shaan", "Shaan are you there")));
+        }
         mine.startListening(ask);
     }
     /** Turns the microphone off. */

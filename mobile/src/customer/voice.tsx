@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../lib/api';
 import { clock, dayName, inr, today } from '../lib/format';
 import { LANGUAGES, useI18n } from '../lib/i18n';
-import { askMicrophone, kept, mayListen, onVoice, phone, setWake, useWake } from '../lib/phone';
+import { about, askMicrophone, kept, mayListen, onVoice, phone, setWake, useWake } from '../lib/phone';
 import { useConfig } from '../lib/hooks';
 import { useSession } from '../lib/session';
 import { beyond, called, chat, interrupts, languageIn, match, messageIn, onlyStop, SPOKEN, starsIn, understand, wantsAgain, type Meant, type Said } from '../lib/talk';
@@ -39,27 +39,29 @@ export function Soon({ total, what, when, onGo, onStop }: { total: number | null
 const OFF = ['Pay', 'SignIn', 'SignUp', 'Reset', 'Password', 'DeleteAccount', 'Welcome', ''];
 /** Waits for "Hey Shaan" while the app is open, then opens the assistant. There is no button. */
 export function HeyShaan({ page }: { page: string }) {
-  const { t, lang } = useI18n(), { user } = useSession(), wake = useWake(), [can, setCan] = useState(false), [open, setOpen] = useState<string | null>(null), [front, setFront] = useState(AppState.currentState === 'active');
+  const { t, lang } = useI18n(), { user } = useSession(), wake = useWake(), [can, setCan] = useState(false), [open, setOpen] = useState<string | null>(null), [seen, setSeen] = useState(''), i = useSafeAreaInsets(), [front, setFront] = useState(AppState.currentState === 'active');
   useEffect(() => { phone.canListen().then(setCan, () => {}); const a = AppState.addEventListener('change', (x) => setFront(x === 'active')); return () => a.remove(); }, []);
   const quiet = OFF.includes(page), tongue = kept.talk || lang;
   useEffect(() => {
     if (!can || wake !== '1' || open !== null || !front || quiet) return;
     let on = true, h: ReturnType<typeof setTimeout> | undefined, heard = '', fails = 0, soon: ReturnType<typeof setTimeout> | undefined;
-    const again = (ms: number) => { clearTimeout(h); h = setTimeout(() => { void mayListen().then((ok) => { if (on && ok) { heard = ''; phone.waitForName(`${tongue}-IN`); } }); }, ms); };
+    const again = (ms: number) => { clearTimeout(h); h = setTimeout(() => { void mayListen().then((ok) => { if (!on || !ok) { if (on) show('no microphone'); return; } heard = ''; show('waiting'); phone.waitForName(`${tongue}-IN`); again(30_000); }); }, ms); }; // also when the phone never answers
+    const show = (x: string) => { if (about.stage) setSeen(x); };
     const take = (x: string) => { const rest = called(x); if (rest === null) return false; on = false; setOpen(rest); return true; };
     const off = onVoice((v) => {
       if (!on) return;
       if (v.kind === 'level') return;
       clearTimeout(soon);
+      if (v.kind === 'heard' || v.kind === 'final') show(`heard: ${v.text.split('\n')[0] || '-'}`); else if (v.kind === 'error' && v.text !== 'quiet') show(`${v.text} ${v.level}`);
       if (v.kind === 'heard') { heard = v.text; fails = 0; if (called(heard) !== null) soon = setTimeout(() => { if (on) take(heard); }, 1000); } // at once, when they say no more
-      else if (v.kind === 'final') { fails = 0; if (!take(v.text || heard)) again(250); }
-      else if (v.kind === 'error') { if (heard && take(heard)) return; if (v.text === 'quiet') fails = 0; else fails++; again(v.text === 'quiet' ? 250 : v.text === 'busy' ? 5000 : Math.min(60_000, 2000 * 2 ** fails)); }
+      else if (v.kind === 'final') { fails = 0; if (!take(v.text) && !take(heard)) again(250); }
+      else if (v.kind === 'error') { if (heard && take(heard)) return; if (v.text === 'quiet') fails = 0; else fails++; again(v.text === 'quiet' || v.text === 'again' ? 250 : v.text === 'busy' ? 2000 : Math.min(8000, 700 * fails)); }
     });
-    again(2500); // the last answer may still be spoken
+    again(1500); // the last answer may still be spoken
     return () => { on = false; clearTimeout(h); clearTimeout(soon); off(); phone.stopListening(); };
   }, [can, wake, open, front, quiet, tongue]);
   useEffect(() => { if (quiet) setOpen(null); }, [quiet]);
-  return <>{can && !!user && !wake && page === 'Tabs' && <Sheet open onClose={() => setWake(false)} title={t('Say “Hey Shaan”')} footer={<><Button onPress={() => void askMicrophone().then((r) => setWake(r === 'yes'))}>{t('Turn on')}</Button><Button kind="plain" onPress={() => setWake(false)}>{t('Not now')}</Button></>}><T color={C.soft}>{t('Say “Hey Shaan” to book, order or ask by speaking. While the app is open, the microphone waits for these words. Your phone’s speech service, usually from Google, does the listening. It is off when the app is closed, when you pay and when you sign in. You can turn it off in Account.')}</T></Sheet>}{open !== null && <Listen first={open} onClose={() => setOpen(null)} />}</>;
+  return <>{can && !!user && !wake && page === 'Tabs' && <Sheet open onClose={() => setWake(false)} title={t('Say “Hey Shaan”')} footer={<><Button onPress={() => void askMicrophone().then((r) => setWake(r === 'yes'))}>{t('Turn on')}</Button><Button kind="plain" onPress={() => setWake(false)}>{t('Not now')}</Button></>}><T color={C.soft}>{t('Say “Hey Shaan” to book, order or ask by speaking. While the app is open, the microphone waits for these words. Your phone’s speech service, usually from Google, does the listening. It is off when the app is closed, when you pay and when you sign in. You can turn it off in Account.')}</T></Sheet>}{!!about.stage && wake === '1' && open === null && !quiet && !!seen && <View pointerEvents="none" style={{ position: 'absolute', top: i.top + 2, alignSelf: 'center', backgroundColor: 'rgba(0,45,62,0.85)', borderRadius: R.pill, paddingHorizontal: 10, paddingVertical: 2 }}><T s="tiny" color={C.white} numberOfLines={1}>{seen}</T></View>}{open !== null && <Listen first={open} onClose={() => setOpen(null)} />}</>;
 }
 type State = 'start' | 'talk' | 'listen' | 'think' | 'denied' | 'never';
 /** A low curve in our own colours, from the left side of the phone to the right. A warm light in it grows with the voice. */

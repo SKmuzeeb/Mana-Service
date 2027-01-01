@@ -101,12 +101,17 @@ export interface Meant extends Omit<Said, 'wish'> { wish: Wish | 'chat'; answer:
 export const SPOKEN = [['en', 'English'], ['te', 'తెలుగు'], ['hi', 'हिन्दी'], ['ta', 'தமிழ்'], ['kn', 'ಕನ್ನಡ'], ['ml', 'മലയാളം'], ['mr', 'मराठी'], ['bn', 'বাংলা'], ['gu', 'ગુજરાતી'], ['pa', 'ਪੰਜਾਬੀ'], ['ur', 'اردو'], ['or', 'ଓଡ଼ିଆ']] as const;
 
 const NAME = 'shaan|shan|shaun|shawn|sean|saan|san|shaam|shahn|shon|షాన్|శాన్|సాన్|షాను|शान|शाान|सान|शॉन|ஷான்|ಶಾನ್|ഷാൻ|শান|શાન|ਸ਼ਾਨ|شان', HEY = 'hey|hi|hello|ok|okay|hay|హే|హెయ్|హాయ్|హలో|ఓకే|हे|हाय|हेलो|हैलो|ओके|ஹே|ஹாய்|ಹೇ|ഹേ|হে|হাই|હે|ਹੇ|ہے|ہیلو', THERE = /^(?:are you (?:there|here)|you there|can you hear me|ఉన్నావా|ఉన్నారా|ఉన్నావ|వింటున్నావా|हो क्या|क्या तुम हो|सुन रहे हो|सुनो)/;
+const CALL = `${HEY}|he|hei|hai|hye|heya|హై|హాయి|హేయి|ఏయ్|ఏ|है|हाई|हेय|ए|ऐ`, LIKE = `${NAME}|s[hc]?(?:a|aa|aah|ah|au|aw|ea|o|u|ho|hau)(?:n|nn|ne|m|nt|nd)|shah?|chan|chaan|jaan|seen|షా|షాం|షాన|షన్|శన్|సన్|శాను|ష్యాన్|శాం|చాన్|షాంగ్|शा|शाम|शन|सन|शानू|शाह|श्यान|चान|षान`;
 /**
  * Whether somebody called the assistant. "Hey Shaan" and "Shaan, are you there?" do, and so does "Shaan, book a plumber". The name alone does not.
  * Gives what they said after it, or null when nobody called.
  */
 export function called(heard: string): string | null {
+  if (heard.includes('\n')) return heard.split('\n').map(called).find((x) => x !== null) ?? null; // several guesses of the same words
   const s = heard.toLowerCase().normalize('NFC').replace(/[,.?!।"']/g, ' ').replace(/\s+/g, ' ').trim(), m = new RegExp(`(?:^|\\s)(?:(${HEY})\\s+)?(?:${NAME})(?=\\s|$)\\s*(.*)$`).exec(s);
+  // After "hey", the phone may write the name as another word, or both as one: "hey son", "hey Sean", "heyshaan".
+  const near = new RegExp(`(?:^|\\s)(?:${CALL})\\s*(?:${LIKE})(?=\\s|$)\\s*(.*)$`).exec(s);
+  if (near) { const more = near[1]!.trim(); return THERE.test(more) ? '' : more; }
   if (!m) return null;
   const rest = m[2]!.trim();
   if (THERE.test(rest)) return '';
