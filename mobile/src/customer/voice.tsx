@@ -8,7 +8,7 @@ import { LANGUAGES, useI18n } from '../lib/i18n';
 import { askMicrophone, kept, mayListen, onVoice, phone, setWake, useWake } from '../lib/phone';
 import { useConfig } from '../lib/hooks';
 import { useSession } from '../lib/session';
-import { beyond, called, chat, interrupts, languageIn, match, messageIn, onlyStop, SPOKEN, starsIn, understand, type Meant, type Said } from '../lib/talk';
+import { beyond, called, chat, interrupts, languageIn, match, messageIn, onlyStop, SPOKEN, starsIn, understand, wantsAgain, type Meant, type Said } from '../lib/talk';
 import type { Booking, BookingDetail, Card as Found, Ref } from '../lib/types';
 import { go as nav } from '../shared/nav';
 import { Mic, X } from '../ui/icons';
@@ -23,7 +23,7 @@ const WAIT = 6;
 export function Soon({ total, what, when, onGo, onStop }: { total: number | null; what: string; when?: string; onGo: () => void; onStop: () => void }) {
   const { t, lang } = useI18n(), [left, setLeft] = useState(WAIT), run = useRef(onGo), done = useRef(false);
   run.current = onGo;
-  useEffect(() => { phone.say(t('Booking {name} now. Press Stop if this is wrong.', { name: what }), `${lang}-IN`); }, []); // eslint-disable-line
+  useEffect(() => { const h = setTimeout(() => phone.say(t('Booking {name} now. Press Stop if this is wrong.', { name: what }), `${lang}-IN`), 2000); return () => clearTimeout(h); }, []); // eslint-disable-line
   useEffect(() => {
     if (done.current) return;
     if (left <= 0) { done.current = true; run.current(); return; }
@@ -104,7 +104,7 @@ function Listen({ first, onClose }: { /** What they said together with "Hey Shaa
   const [speak, setSpeak] = useState(() => (kept.talk && SPOKEN.some(([l]) => l === kept.talk) ? kept.talk : lang)), voice = `${speak}-IN`, question = useRef('');
   const translated = async (m: string, l: string) => (l === lang ? m : (await api.post<{ text: string }>('/public/assistant/say', { text: m, lang: l }).catch(() => null))?.text ?? m);
   /** Asks the free AI what was meant. Null when there is none, or it is used up. */
-  const down = useRef(false), think = (heard: string) => api.post<Meant>('/public/assistant', { said: heard.slice(0, 300), lang: speak, asked: asked.current ? question.current : '' }).then((m) => { down.current = false; return m; }, () => { down.current = true; return null; });
+  const before = useRef<string[]>([]), wait = useRef<ReturnType<typeof setTimeout>>(undefined), down = useRef(false), think = (heard: string) => (clearTimeout(wait.current), wait.current = setTimeout(() => { if (on.current && live.current === 'think' && smarter) phone.say(t('One moment…'), `${lang}-IN`); }, 1500), api.post<Meant>('/public/assistant', { said: heard.slice(0, 300), lang: speak, asked: asked.current ? question.current : '', before: before.current.slice(0, -1) }).then((m) => { down.current = false; return m; }, () => { down.current = true; return null; }).finally(() => clearTimeout(wait.current)) ) as Promise<Meant | null>;
   /** The question that waits for an answer. */
   const asked = useRef<Ask | null>(null), silent = useRef(0), live = useRef<State>('start');
   /** At once, because the phone may answer before the next drawing. */
@@ -128,19 +128,20 @@ function Listen({ first, onClose }: { /** What they said together with "Hey Shaa
     setTimeout(() => { if (on.current && turn.current === n && live.current === 'talk') phone.say(w, `${l}-IN`); }, 500); };
   const leave = (run: () => void, words?: string) => { if (on.current) { if (words) void translated(words, speak).then((w) => phone.say(w, voice)); onClose(); run(); } };
   /** Opens a page behind the drawer, so that they see it happen, and stays for the next wish. */
-  const calm = useRef(false), go = (run: () => void, words?: string) => { if (!on.current) return; run(); calm.current = true; return talk(words ?? t('Here it is. Anything else?')); };
-  const tab = (screen: string) => go(() => nav.navigate('Tabs', { screen }));
+  const calm = useRef(false), go = (run: () => void, words?: string, next: Ask | null = null) => { if (!on.current) return; run(); calm.current = true; return talk(words ?? t('Here it is. Anything else?'), next); };
+  const TAB: Record<string, string> = { Home: 'Okay, here is the home page. What do you need?', Explore: 'Sure, here are our services. Which one do you need?', Bookings: 'Okay, here are your bookings. Anything else?', History: 'Sure, here are your past bookings. Anything else?', Account: 'Okay, here is your account. Anything else?' };
+  const tab = (screen: string) => go(() => nav.navigate('Tabs', { screen }), t(TAB[screen]!));
   const whenIs = (b: Booking) => `${dayName(b.scheduledDate, t)}, ${clock(b.startTime)}`;
   /** Asks for the day and the time, whichever is missing. */
-  const when = (name: string, day: string, time: string, run: (day: string, time: string) => unknown) => (day && time ? run(day, time) : talk(t(day ? 'What time should we come?' : time ? 'Which day should we come?' : 'For {name}, which day and time?', { name }), { kind: 'when', day, time, run }));
+  const when = (name: string, day: string, time: string, run: (day: string, time: string) => unknown) => (day && time ? run(day, time) : talk(t(day ? 'What time should we come?' : time ? 'Which day should we come?' : 'Sure, I can book {name}. Which day and time?', { name }), { kind: 'when', day, time, run }));
   const book = (s: Found, x: Said) => {
-    if (s.inStock === false || !s.onlineBooking) return go(() => nav.navigate('Service', { slug: s.slug, name: s.name }));
+    if (s.inStock === false || !s.onlineBooking) return go(() => nav.navigate('Service', { slug: s.slug, name: s.name }), t('{name} cannot be booked here right now. I opened its page for you. Anything else?', { name: s.name }));
     if (inBasket(s)) {
       const g = bagOf(s), p = s.pricing, step = p.step ?? 1, min = p.minQuantity ?? step, n = Math.min(p.maxQuantity ?? 100, Math.max(min, Math.round((x.quantity ?? min) / step) * step)), empty = !bags[g]?.list.length;
-      return leave(() => { basket.put(g, { id: s.id, slug: s.slug, quantity: Number(n.toFixed(3)), amount: p.amount ?? 0, answers: {} }, s.stallName ?? s.categoryName); nav.navigate('Basket', { group: g, go: empty }); });
+      return leave(() => { basket.put(g, { id: s.id, slug: s.slug, quantity: Number(n.toFixed(3)), amount: p.amount ?? 0, answers: {} }, s.stallName ?? s.categoryName); nav.navigate('Basket', { group: g, go: empty }); }, t(empty ? 'Okay, I will order {name} for you.' : 'Okay, I added {name} to your basket.', { name: s.name }));
     }
-    if (!user) return leave(() => { nav.navigate('Book', { slug: s.slug, day: x.day, time: x.time }); nav.navigate('SignIn'); });
-    return when(s.name, x.day, x.time, (day, time) => leave(() => nav.navigate('Book', { slug: s.slug, day, time, go: true })));
+    if (!user) return leave(() => { nav.navigate('Book', { slug: s.slug, day: x.day, time: x.time }); nav.navigate('SignIn'); }, t('Sure, I will book {name}. Please sign in first.', { name: s.name }));
+    return when(s.name, x.day, x.time, (day, time) => leave(() => nav.navigate('Book', { slug: s.slug, day, time, go: true }), t('Okay, I will start booking {name}.', { name: s.name })));
   };
   /** Everything about a booking they already have. */
   const about = async (wish: Said['wish'], heard: string, x: Said, said: string) => {
@@ -159,8 +160,8 @@ function Listen({ first, onClose }: { /** What they said together with "Hey Shaa
     if (!fit.length) return talk(t(wish === 'pay' ? 'Nothing is due now.' : wish === 'code' ? 'There is no code yet. It comes when somebody takes your booking.' : wish === 'cancel' ? 'This booking cannot be cancelled now.' : wish === 'move' ? 'The time of this booking cannot be changed now.' : 'Nobody has taken your booking yet.'));
     const run = async (b: BookingDetail): Promise<unknown> => {
       const open = (words?: string) => go(() => nav.navigate('Booking', { id: b.id }), words);
-      if (wish === 'pay') return leave(() => nav.navigate('Pay', { id: b.id }), t('Here is the payment page. Please pay there yourself.'));
-      if (wish === 'call') return leave(() => void Linking.openURL(`tel:${b.provider!.phone}`).catch(() => {}));
+      if (wish === 'pay') return leave(() => nav.navigate('Pay', { id: b.id }), t('Okay, here is the payment page. Please pay there yourself.'));
+      if (wish === 'call') return leave(() => void Linking.openURL(`tel:${b.provider!.phone}`).catch(() => {}), t('Okay, calling {name}.', { name: b.provider!.name }));
       if (wish === 'code') { const c = b.finishCode ?? b.startCode!; return open(t(b.finishCode ? 'Your finish code is {code}. Tell it only when the work is done.' : 'Your start code is {code}. Tell it when they reach you.', { code: c.split('').join(' ') })); }
       if (wish === 'status') return open(b.provider ? t('{name} is taking care of your {service}, {when}.', { name: b.provider.name, service: b.serviceName, when: whenIs(b) }) : t('We are still finding somebody for your {service}.', { service: b.serviceName }));
       if (wish === 'cancel') return talk(b.cancelFee > 0 ? t('Cancel {name}, {when}? The fee is {fee}. Say yes or no.', { name: b.serviceName, when: whenIs(b), fee: inr(b.cancelFee) }) : t('Cancel {name}, {when}? Say yes or no.', { name: b.serviceName, when: whenIs(b) }), { kind: 'yes', run: async () => { await api.post(`/customer/bookings/${b.id}/cancel`, { reason: 'Cancelled by voice' }); return open(t('Your booking is cancelled.')); } });
@@ -174,7 +175,8 @@ function Listen({ first, onClose }: { /** What they said together with "Hey Shaa
   };
   const act = async (heard: string, smart?: Meant | null): Promise<unknown> => {
     setText(heard); move('think'); silent.current = 0;
-    const q = asked.current; calm.current = false;
+    if (!smart && wantsAgain(heard) && saying.current) return talk(saying.current, asked.current, speak, true);
+    const q = asked.current; calm.current = false; if (!smart) before.current = [...before.current, heard.slice(0, 200)].slice(-5);
     if (!smart && !['en', 'te', 'hi'].includes(speak)) { smart = await think(heard); if (!smart) return talk('AI is down now. You can still speak English, Telugu or Hindi.', null, 'en', true); }
     if (smart?.other && !smart.language) return ignore(q);
     const c = smart ? smart.answer : chat(heard); let x: Said = smart ? { ...smart, wish: smart.wish === 'chat' ? 'services' : smart.wish } : understand(heard, today());
@@ -224,7 +226,7 @@ function Listen({ first, onClose }: { /** What they said together with "Hey Shaa
           case 'help': return go(() => nav.navigate('Tickets'));
           case 'addresses': return go(() => nav.navigate('Addresses'));
           case 'notices': return go(() => nav.navigate('Notices'));
-          case 'password': return leave(() => nav.navigate('Password'));
+          case 'password': return leave(() => nav.navigate('Password'), t('Okay, you can change your password here.'));
           case 'details': return go(() => nav.navigate('Details'));
           case 'signout': return talk(t('Sign out of Shaan? Say yes or no.'), { kind: 'yes', run: () => leave(() => void signOut()) });
         }
@@ -237,7 +239,7 @@ function Listen({ first, onClose }: { /** What they said together with "Hey Shaa
       const s = found.s;
       if (!found.sure && x.wish === 'book') return talk(t('Do you mean {name}?', { name: s.name }), { kind: 'yes', run: () => book(s, x) });
       if (!found.sure) return go(() => nav.navigate('Services', { term: x.words.reduce((a, b) => (b.length > a.length ? b : a)) }));
-      return x.wish === 'show' ? go(() => nav.navigate('Service', { slug: s.slug, name: s.name })) : book(s, x);
+      return x.wish === 'show' ? go(() => nav.navigate('Service', { slug: s.slug, name: s.name }), t('Sure, here is {name}. Shall I book it?', { name: s.name }), { kind: 'yes', run: () => book(s, x) }) : book(s, x);
     } catch (e) { return talk(t((e as Error).message)); }
   };
   /** Speaks another language from now on. The pages change too, when we have them in it. */
@@ -271,7 +273,7 @@ function Listen({ first, onClose }: { /** What they said together with "Hey Shaa
     if (first) void next.current(first); else void start(true);
     const back = BackHandler.addEventListener('hardwareBackPress', () => { onClose(); return true; });
     const a = AppState.addEventListener('change', (x) => { if (x === 'background') onClose(); });
-    return () => { on.current = false; off(); back.remove(); a.remove(); phone.stopListening(); if (live.current === 'talk') phone.hush(); };
+    return () => { on.current = false; clearTimeout(wait.current); off(); back.remove(); a.remove(); phone.stopListening(); if (live.current === 'talk') phone.hush(); };
   }, []); // eslint-disable-line
   const [tongues, setTongues] = useState(false), blocked = state === 'denied' || state === 'never', note = state === 'think' ? 'One moment…' : state === 'listen' ? 'Listening…' : state === 'talk' ? 'Speaking…' : blocked ? 'The microphone is off' : state === 'ask' ? 'Please try again' : 'Shaan';
   const line = blocked ? t('Allow the microphone, so that you can book by speaking.') : state === 'listen' && text ? text : say || text || t('One moment…');

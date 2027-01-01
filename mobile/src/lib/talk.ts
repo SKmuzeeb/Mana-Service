@@ -127,3 +127,5 @@ export function beyond(heard: string, own: string) {
 /** Whether that is enough to stop speaking: two words, or a clear short one. */
 export const interrupts = (rest: string) => rest.includes(' ') || SHORT.split('|').includes(rest);
 export const onlyStop = (s: string) => STOP.split('|').includes(single(s).join(' '));
+/** "Repeat", "say that again": it says its last answer once more. */
+export const wantsAgain = (s: string) => /^(?:(?:please|can you|could you|sorry) )*(?:repeat(?: (?:it|that|again|please|the answer|your answer))*|say (?:it|that) again|tell me again|come again|once more|once again|what did you say|pardon|మళ్ళీ చెప్పు|మళ్లీ చెప్పు|మళ్ళీ చెప్పండి|మళ్లీ చెప్పండి|ఇంకోసారి చెప్పు|ఇంకోసారి చెప్పండి|ఏమన్నావు|ఏమన్నారు|రిపీట్|फिर से बोलो|फिर से बोलिए|फिर से कहो|दोबारा बोलो|दोबारा बोलिए|एक बार और|क्या कहा|रिपीट)(?: please)?$/.test(single(s).join(' '));

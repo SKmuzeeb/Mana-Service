@@ -11,6 +11,7 @@ const { saveFile } = await import('../server/src/lib/storage.ts'), { pool } = aw
 pool.on('connect', (c) => void c.query('SET statement_timeout = 600000')); // sending 30 MB takes a while from home
 for (const [name, type] of [['customer.apk', 'application/vnd.android.package-archive'], ['provider.apk', 'application/vnd.android.package-archive'], ['stall.apk', 'application/vnd.android.package-archive'], ['apps.json', 'application/json']] as const) { // the list goes last, when all files are there
   await saveFile(`apps/${name}`, type, readFileSync(join(root, 'server/apps', env, name)));
+  await pool.query('VACUUM files').catch((e: Error) => console.warn('The space of the old app was not freed:', e.message)); // the next one then goes where the old one was, and the small database does not fill up
 }
 await pool.end();
 console.log(`${env}: all apps are ready to download`);
