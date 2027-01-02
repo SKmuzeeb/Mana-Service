@@ -21,8 +21,21 @@ const series = (r: Range, inner: string, cols: string) => rows(`SELECT to_char(g
 const bucket = (r: Range, col: string) => `date_trunc('${unit(r)}', ${col}::timestamp)`;
 const within = (col: string) => `${col} >= $1::date AND ${col} < $2::date + 1`;
 
-type Report = { title: string; financial?: boolean; run: (r: Range, money: boolean) => Promise<{ rows: Row[]; series?: Row[]; summary?: Row }>; columns: [string, string, 'money'?][] };
+type Report = { title: string; financial?: boolean; run: (r: Range, money: boolean) => Promise<{ rows: Row[]; series?: Row[]; summary?: Row; funnel?: Row[] }>; columns: [string, string, 'money'?][] };
+const STEPS = [['open', 'Opened Shaan'], ['service', 'Looked at a service'], ['book', 'Started to book'], ['time', 'Chose a time'], ['booked', 'Booked']] as const;
 const reports: Record<string, Report> = {
+  steps: {
+    title: 'Where people leave', columns: [['Service', 'name'], ['Looked', 'looked'], ['Started to book', 'started'], ['Booked', 'booked'], ['Booked %', 'rate']],
+    run: async (r) => {
+      // Someone who got further has also been at every step before it, even if they came straight to a booking page from a link.
+      const far = `SELECT visitor, day, max(CASE step WHEN 'open' THEN 1 WHEN 'service' THEN 2 WHEN 'book' THEN 3 WHEN 'time' THEN 4 ELSE 5 END) far FROM visit_steps WHERE day BETWEEN $1::date AND $2::date GROUP BY 1, 2`;
+      const n = (await one(`SELECT ${STEPS.map((_, i) => `count(*) FILTER (WHERE far >= ${i + 1}) s${i + 1}`).join(', ')} FROM (${far}) x`, [r.from, r.to]))!;
+      const funnel = STEPS.map(([key, name], i) => ({ key, name, people: n[`s${i + 1}`], left: i < STEPS.length - 1 ? n[`s${i + 1}`] - n[`s${i + 2}`] : 0, rate: n.s1 ? Math.round((n[`s${i + 1}`] / n.s1) * 100) : 0 }));
+      const list = await rows(`SELECT s.id, ${nameOf('service', 's.id')} AS name, count(DISTINCT (v.visitor, v.day)) looked, count(DISTINCT (v.visitor, v.day)) FILTER (WHERE v.step IN ('book','time','booked')) started, count(DISTINCT (v.visitor, v.day)) FILTER (WHERE v.step = 'booked') booked,
+        round(100.0 * count(DISTINCT (v.visitor, v.day)) FILTER (WHERE v.step = 'booked') / count(DISTINCT (v.visitor, v.day))) rate FROM visit_steps v JOIN services s ON s.id = v.service_id WHERE v.day BETWEEN $1::date AND $2::date GROUP BY s.id ORDER BY looked DESC, name LIMIT 200`, [r.from, r.to]);
+      return { rows: list, funnel, summary: { visits: n.s1, app: (await one(`SELECT count(DISTINCT (visitor, day)) n FROM visit_steps WHERE day BETWEEN $1::date AND $2::date AND source = 'app'`, [r.from, r.to]))!.n, booked: n.s5 } };
+    },
+  },
   bookings: {
     title: 'Booking volume', columns: [['Period', 'period'], ['Bookings', 'bookings'], ['Completed', 'completed'], ['Cancelled', 'cancelled']],
     run: async (r) => {

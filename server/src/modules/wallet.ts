@@ -9,6 +9,7 @@ import { sendCsv } from '../lib/csv.ts';
 import { jobName, jobNameOf, nameOf, requestLanguage, tr } from '../lib/i18n.ts';
 import { getSettings } from '../lib/settings.ts';
 import { bankBody, saveOwnerBank } from './providers.ts';
+import { approvePayout, payoutsReady, runPayouts } from '../lib/payouts.ts';
 import { askStallWithdrawal, askWithdrawal, balanceOf, closeWithdrawal, providerMoney, stallMoney, TODAY } from '../lib/wallet.ts';
 
 /* ---------- provider app ---------- */
@@ -77,15 +78,16 @@ route('post', '/admin/stalls/:id/bank/reveal', { tag: 'Stalls', summary: 'Show t
   return { accountNumber: decrypt(r.a), upiId: r.u ? decrypt(r.u) : null };
 });
 const tag = 'Wallet', view = ['wallet.view', 'wallet.manage'] as const, see = [...view];
-route('get', '/admin/wallet/summary', { tag, summary: 'What we owe providers, what waits to be sent and what we earned', auth: 'admin', perm: see }, async () => ({
+route('get', '/admin/wallet/summary', { tag, summary: 'What we owe providers, what waits to be sent and what we earned', auth: 'admin', perm: see }, async () => ({ payouts: payoutsReady(),
+  ...(await one('SELECT coalesce(sum(amount), 0) in_customer_wallets, coalesce(sum(amount) FILTER (WHERE kind = \'invite\'), 0) for_friends FROM customer_wallet_entries')),
   ...(await one(`SELECT count(*) FILTER (WHERE status = 'requested') waiting, coalesce(sum(amount) FILTER (WHERE status = 'requested'), 0) waiting_amount, coalesce(sum(amount) FILTER (WHERE status = 'paid' AND decided_at >= date_trunc('month', now())), 0) paid_month FROM withdrawals`)),
   ...(await one('SELECT coalesce(sum(n) FILTER (WHERE n > 0), 0) owed, coalesce(-sum(n) FILTER (WHERE n < 0), 0) owed_to_us FROM (SELECT sum(amount) n FROM wallet_entries GROUP BY provider_id) x')),
   ...(await one(`SELECT coalesce(sum(total - gst - provider_earning), 0) commission_month, coalesce(sum(provider_earning) FILTER (WHERE stall_id IS NULL), 0) shared_month FROM bookings WHERE status = 'completed' AND provider_earning IS NOT NULL AND payment_status = 'paid' AND completed_at >= date_trunc('month', now())`)),
 }));
 const wQuery = listQuery.extend({ status: csvList, providerId: uuid.optional() });
-const wFrom = 'FROM withdrawals w LEFT JOIN providers p ON p.id = w.provider_id LEFT JOIN stalls s ON s.id = w.stall_id LEFT JOIN users u ON u.id = w.decided_by';
-const wFilter = (q: z.infer<typeof wQuery>) => new Where().search(q.search, 'coalesce(p.full_name, s.name)', 'coalesce(p.phone, s.phone)', 'w.reference').when(q.status?.length, 'w.status = ANY(?)', q.status).when(q.providerId, 'w.provider_id = ?', q.providerId);
-const wSelect = `SELECT w.*, coalesce(p.full_name, s.name) provider_name, coalesce(p.phone, s.phone) provider_phone, coalesce(p.photo_url, s.photo_url) provider_photo, u.full_name decided_by_name ${wFrom}`;
+const wFrom = 'FROM withdrawals w LEFT JOIN providers p ON p.id = w.provider_id LEFT JOIN stalls s ON s.id = w.stall_id LEFT JOIN customers c ON c.id = w.customer_id LEFT JOIN users u ON u.id = w.decided_by';
+const wFilter = (q: z.infer<typeof wQuery>) => new Where().search(q.search, 'coalesce(p.full_name, s.name, c.full_name)', 'coalesce(p.phone, s.phone, c.phone)', 'w.reference').when(q.status?.length, 'w.status = ANY(?)', q.status).when(q.providerId, 'w.provider_id = ?', q.providerId);
+const wSelect = `SELECT w.*, coalesce(p.full_name, s.name, c.full_name) provider_name, coalesce(p.phone, s.phone, c.phone) provider_phone, coalesce(p.photo_url, s.photo_url) provider_photo, u.full_name decided_by_name ${wFrom}`;
 route('get', '/admin/withdrawals', { tag, summary: 'Withdrawals, waiting ones first', auth: 'admin', perm: see, query: wQuery }, async ({ query: q }) => {
   const w = wFilter(q);
   const [data, total] = await Promise.all([rows(`${wSelect} ${w.sql} ORDER BY w.status <> 'requested', CASE WHEN w.status = 'requested' THEN w.created_at END, w.created_at DESC, w.id ${limit(q)}`, w.values), one(`SELECT count(*) n ${wFrom} ${w.sql}`, w.values)]);
@@ -98,6 +100,8 @@ route('get', '/admin/withdrawals/export', { tag, summary: 'Export withdrawals as
 });
 route('post', '/admin/withdrawals/:id/paid', { tag, summary: 'Record that the money was sent', auth: 'admin', perm: 'wallet.manage', body: z.object({ reference: text(100, 'Reference') }) }, ({ params, body: b, user, res }) => { res.locals.ok = true; return tx(async (db) => { const w = await closeWithdrawal(db, params.id!, 'paid', { id: user.id }, b); await audit(user, 'update', 'withdrawal', w.id, `Marked ₹${w.amount} as sent`, { reference: b.reference }, db); return w; }); });
 route('post', '/admin/withdrawals/:id/reject', { tag, summary: 'Refuse a withdrawal. The money goes back to the wallet.', auth: 'admin', perm: 'wallet.manage', body: z.object({ reason: text(300, 'Reason') }) }, ({ params, body: b, user, res }) => { res.locals.ok = true; return tx(async (db) => { const w = await closeWithdrawal(db, params.id!, 'rejected', { id: user.id }, b); await audit(user, 'update', 'withdrawal', w.id, `Refused a withdrawal of ₹${w.amount}`, { reason: b.reason }, db); return w; }); });
+
+route('post', '/admin/withdrawals/:id/online', { tag, summary: 'Send a withdrawal through Cashfree Payouts, also above the limit or after it failed', auth: 'admin', perm: 'wallet.manage' }, async ({ params, user, res }) => { res.locals.ok = true; const w = (await approvePayout(params.id!))!; await audit(user, 'update', 'withdrawal', w.id, `Sent ₹${w.amount} online`); void runPayouts().catch(() => {}); return { id: w.id }; });
 
 route('get', '/admin/wallets', { tag, summary: 'Providers with their balance', auth: 'admin', perm: see, query: listQuery }, async ({ query: q }) => {
   const w = new Where().add(`p.kind IS DISTINCT FROM 'goods' AND EXISTS (SELECT 1 FROM wallet_entries e WHERE e.provider_id = p.id)`).search(q.search, 'p.full_name', 'p.phone');

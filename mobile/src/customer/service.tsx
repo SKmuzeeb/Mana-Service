@@ -7,6 +7,7 @@ import { ApiError } from '../lib/api';
 import { clock, duration, price } from '../lib/format';
 import { useConfig, useGet } from '../lib/hooks';
 import { useT, type T as Say } from '../lib/i18n';
+import { step } from '../lib/steps';
 import { useSession } from '../lib/session';
 import type { Service as Full, Slot } from '../lib/types';
 import { useGo, type Pages } from '../shared/nav';
@@ -32,6 +33,7 @@ export function ServicePage() {
   if (error && !s) return <Screen head={<Head title={t('Services')} />}>{error instanceof ApiError && error.status === 404 ? <Empty icon={SearchX} title={t('This service is not available')} /> : <Failed error={error} retry={refetch} />}</Screen>;
   const top = <View style={[row, WASH, { paddingTop: i.top + 8, paddingBottom: 8, paddingHorizontal: 16, gap: 12 }]}><PhoneBar /><IconButton icon={ArrowLeft} label={t('Back')} bg={C.white} onPress={() => nav.goBack()} /><T s="lead" center numberOfLines={1} style={{ flex: 1 }}>{(down ? s?.name : s?.categoryName) ?? ''}</T><View style={{ width: 44 }} /></View>;
   if (!s) return <View style={{ flex: 1, backgroundColor: C.bg }}>{top}<View style={{ padding: 16, gap: 16 }}><Skeleton style={{ height: high, borderRadius: R.xl }} /><Loading rows={3} height={130} /></View></View>;
+  step('service', s.id);
   const book = () => { nav.navigate('Book', { slug }); if (!user) nav.navigate('SignIn'); };
   const mine = baskets[bagOf(s)]?.list.some((x) => x.id === s.id), r = s.rules, goods = s.kind === 'goods', shots = [...new Set([s.thumbnailUrl, ...s.gallery].filter(Boolean))] as string[], note = priceNote(s);
   const rules = goods ? [t('We bring it right away. There is no time to choose.'), !r.cancellationAllowed ? t('To cancel, please contact us.') : r.cancellationFeePercent > 0 && r.cancellationWindowHours > 0 ? t('Cancel free until somebody takes your order. After that the fee is {p}% of the price.', { p: r.cancellationFeePercent }) : t('Cancel free until your order reaches you.')] : [r.rescheduleAllowed ? t('Change the time up to {h} hours before the visit.', { h: r.rescheduleWindowHours }) : t('The time cannot be changed online after booking.'), !r.cancellationAllowed ? t('To cancel, please contact us.') : r.cancellationFeePercent > 0 ? t('Cancel free up to {h} hours before a confirmed visit. After that the fee is {p}% of the price.', { h: r.cancellationWindowHours, p: r.cancellationFeePercent }) : t('Cancel free at any time before work starts.')];

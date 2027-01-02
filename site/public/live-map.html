@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"><meta name="robots" content="noindex"><title>Map</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#e8efe9;font-family:system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+#map,#tiles{position:absolute;inset:0}#map{touch-action:none;overflow:hidden;cursor:grab}
+#tiles img{position:absolute;width:256px;height:256px;-webkit-user-drag:none;pointer-events:none}
+.pin{position:absolute;left:0;top:0;will-change:transform;pointer-events:none}.move .pin{transition:transform 1.6s ease-in-out}
+.pin i{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;border:3px solid #fff;box-shadow:0 4px 14px rgba(11,42,28,.38);background:#2f7a5a;box-sizing:border-box;position:absolute;left:-22px;top:-22px}
+#who i{background:#f6b02c}#who::before{content:"";position:absolute;left:-22px;top:-22px;width:44px;height:44px;border-radius:50%;background:#f6b02c;opacity:.45;animation:p 2s ease-out infinite}
+@keyframes p{to{transform:scale(2.1);opacity:0}}@media (prefers-reduced-motion:reduce){#who::before{animation:none}.move .pin{transition:none}}
+.pin svg{width:22px;height:22px}
+#keys{position:absolute;right:10px;top:10px;display:grid;gap:8px}button{width:40px;height:40px;border:0;border-radius:12px;background:#fff;color:#1f5f45;font-size:22px;line-height:1;box-shadow:0 2px 8px rgba(11,42,28,.22);display:grid;place-items:center;padding:0}button svg{width:20px;height:20px}
+#by{position:absolute;right:0;bottom:0;background:rgba(255,255,255,.85);font-size:10px;padding:2px 6px;color:#33413a;border-top-left-radius:8px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body><div id="map" role="img" aria-label="Map"><div id="tiles"></div>
+<div id="home" class="pin" hidden><i><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 12 3l9 8M5 9.5V21h14V9.5M10 21v-6h4v6"/></svg></i></div>
+<div id="who" class="pin" hidden><i><svg viewBox="0 0 24 24" fill="none" stroke="#3a2600" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="7" r="4"/><path d="M4.5 21c.8-4.5 3.8-7 7.5-7s6.7 2.5 7.5 7"/></svg></i></div></div>
+<div id="keys"><button id="in" aria-label="Closer">+</button><button id="out" aria-label="Farther">−</button><button id="both" aria-label="Show both" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button></div>
+<div id="by">© OpenStreetMap</div><script src="/live-map.js?v=1"></script></body>
+</html>

@@ -1,4 +1,4 @@
-import { LogOut } from '@/components/pictures';
+import { CalendarDays, ChevronRight, LogOut, Wallet } from '@/components/pictures';
 import { FormProvider } from 'react-hook-form';
 import { Link, useNavigate } from 'react-router';
 import { z } from 'zod';
@@ -25,6 +25,7 @@ export default function Account() {
   const a = useApiForm<{ fullName: string; phone: string; email: string; address: string; locationId: Ref | null }>(profile, { fullName: u.fullName, phone: u.phone ?? '', email: u.email ?? '', address: u.address ?? '', locationId: u.locationId ? { id: u.locationId, name: u.place ?? '' } : null },
     (v) => api.patch<Me>('/customer/me', { ...v, locationId: v.locationId?.id ?? null, language: lang }), { success: 'Changes saved', onSuccess: (m: Me) => { setUser(m); const l = a.form.getValues('locationId'); if (l) setPlace(l); a.form.reset(a.form.getValues()); } });
   return <div className="wrap max-w-[720px] pt-8 md:pt-10"><div className="flex items-end justify-between gap-4"><div><h1 className="text-[28px] font-semibold tracking-tight">{t('Account')}</h1><p className="tnum mt-1 text-sm text-muted">{[u.phone && phoneText(u.phone), u.email].filter(Boolean).join(' · ')}</p></div><Button variant="outline" onClick={() => signOut().then(() => go('/'))}><LogOut />{t('Sign out')}</Button></div>
+    <nav aria-label={t('Your account')} className="mt-6 grid gap-3 sm:grid-cols-2">{([['/wallet', Wallet, 'Your wallet', 'Your money, and your code for friends.'], ['/repeats', CalendarDays, 'Repeat visits', 'Booked again by themselves']] as const).map(([to, I, a, b]) => <Link key={to} to={to} className="flex items-center gap-4 rounded-panel border p-5 hover:border-brand"><I className="size-6 shrink-0 text-brand" /><span className="min-w-0 flex-1"><b className="block font-semibold">{t(a)}</b><span className="block text-sm text-muted">{t(b)}</span></span><ChevronRight className="size-5 text-muted" /></Link>)}</nav>
     <FormProvider {...a.form}><form onSubmit={a.onSubmit} noValidate className="mt-6 space-y-4 rounded-panel border p-5 sm:p-6"><h2 className="text-lg font-semibold">{t('Your details')}</h2>
       <FormField name="fullName" label={t('Your name')} required>{(f, x) => <Input {...x} {...f} autoComplete="name" />}</FormField>
       <FormField name="phone" label={t('Mobile number')} required hint={t('The person who comes can call you.')}>{(f, x) => <Input {...x} {...f} type="tel" inputMode="tel" autoComplete="tel" placeholder="98765 43210" />}</FormField>

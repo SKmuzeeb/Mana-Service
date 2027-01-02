@@ -33,17 +33,31 @@ Each updates the database, builds and sends the program, waits until it answers 
 
 ## Deploy through GitHub
 
-    push to dev          ->  tests  ->  dev
-    merge dev into qa    ->  tests  ->  QA
-    merge qa into prod   ->  tests  ->  production
+    your branch -> dev   ->  tests  ->  Dev websites, then the Dev apps
+    dev -> qa            ->  tests  ->  QA websites, then the QA apps
+    qa -> main           ->  tests  ->  production's program is sent to Catalyst, then it WAITS for step 4 below, then the production apps
 
-Nothing deploys when a test fails. A pull request into `qa` must come from `dev`, and one into `prod` from `qa`.
+Nothing deploys when a test fails. A pull request into `qa` must come from `dev`, and one into `main` from `qa`.
+
+A release, step by step:
+
+1. Open a pull request from your branch to `dev` and merge it. When the run in GitHub > Actions is green, the Dev websites and apps are new. Try them.
+2. Open a pull request from `dev` to `qa` and merge it. Try the QA websites and apps.
+3. Open a pull request from `qa` to `main` and merge it. Wait until the **deploy** job in GitHub > Actions is green. The new program is now in Catalyst, but homiwell.techenzo.com still shows the old one.
+4. By hand, within 5 hours: Catalyst console > Settings > Environments > Deployments > Create Deployment > Generate Diff > Initiate Deployment > Yes, Proceed. This cannot be done before step 3, because Catalyst would copy the old program.
+5. The **apps** job notices by itself that the new version is online, then sends the production apps. Google may check them first.
+
+If step 4 took longer than 5 hours, do it and press **Re-run failed jobs** in GitHub > Actions.
 
 Set up once:
 
 1. Run `catalyst token:generate` to get a token for step 3.
-2. Make the GitHub environments `dev`, `qa` and `prod`. Limit each to the branch of the same name.
+2. Make the GitHub environments `dev`, `qa` and `prod`. Limit `dev` and `qa` to the branch of the same name, and `prod` to the branch `main`.
 3. In each, save the token as the secret `CATALYST_TOKEN` and the whole of `deploy/private/<env>.json` as the secret `APP_SETTINGS`.
+
+## Automatic payouts
+
+Off until you connect them. In Cashfree, open a **Payouts** account (it is separate from payments and holds its own balance). Put `CASHFREE_PAYOUT_ID`, `CASHFREE_PAYOUT_SECRET` and `CASHFREE_PAYOUT_KEY` (Payouts > Developers > Two-Factor Authentication > Public Key) into `deploy/private/<env>.json`, run `npm run pipeline:keys`, release, and switch on **Admin > Settings > Send payouts by themselves**.
 
 ## Settings
 

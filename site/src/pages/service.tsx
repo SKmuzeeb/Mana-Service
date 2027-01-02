@@ -1,5 +1,5 @@
 import { ChevronRight, CalendarClock, Check, Clock, MapPin, Phone, RotateCcw, SearchX, ShieldCheck, Store, Zap } from '@/components/pictures';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Thumb } from '@/components/icons';
 import { ReviewCard } from '@/components/review-card';
@@ -10,6 +10,7 @@ import { useGet } from '@/lib/hooks';
 import { goldButton } from '@/public/brand';
 import { useI18n } from '@/lib/i18n';
 import { clock, cn, price } from '@/lib/utils';
+import { step } from '~/lib/steps';
 import { duration, useConfig, useTitle, useWhere } from '~/lib/site';
 import { VisitFirst } from '~/components/mix';
 import { Step } from '~/components/basket';
@@ -22,6 +23,7 @@ export default function ServicePage() {
   const { data: s, error, refetch } = useGet<Service>(`/public/services/${slug}?lang=${lang}`);
   const [shot, setShot] = useState(0), [hold, setHold] = useState(false), filled = useBaskets(), go = useNavigate();
   useTitle(s?.seoTitle || s?.name);
+  useEffect(() => { if (s) step('service', s.id); }, [s?.id]); // eslint-disable-line
   if (error) return <div className="wrap py-10">{error instanceof ApiError && error.status === 404 ? <Empty icon={<SearchX />} title={t('This service is not available')} action={<Button asChild variant="outline"><Link to="/services">{t('See all services')}</Link></Button>}>{t('It may have been removed or renamed.')}</Empty> : <ErrorState error={error} retry={() => refetch()} />}</div>;
   if (!s) return <div className="wrap py-10"><DetailSkeleton /></div>;
   const r = s.rules, shots = [...new Set([s.thumbnailUrl, ...s.gallery].filter(Boolean))] as string[];

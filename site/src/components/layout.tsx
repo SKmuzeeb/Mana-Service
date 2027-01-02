@@ -1,4 +1,4 @@
-import { CalendarDays, ChevronDown, House, LayoutGrid, LogOut, Mail, Phone, UserRound } from '@/components/pictures';
+import { CalendarDays, ChevronDown, House, LayoutGrid, LogOut, Mail, Phone, UserRound, Wallet } from '@/components/pictures';
 import { Suspense, useEffect } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { BrandLoader } from '@/components/logo';
@@ -25,10 +25,10 @@ function Header() {
       <Link to="/" className="mr-4 shrink-0 max-sm:mr-1"><Brand dark note="Home concierge" /></Link>
       <nav aria-label={t('Main')} className="hidden items-center md:flex"><NavLink to="/services" className={top}>{t('Services')}</NavLink>{user && <NavLink to="/bookings" className={top}>{t('My bookings')}</NavLink>}{[['/#about', 'About us'], ['/#how', 'How it works'], ['/contact', 'Contact']].filter(([to]) => lang === 'en' || to !== '/#how').map(([to, l]) => <Link key={to} to={to!} className={cn(top({ isActive: false }), 'hidden lg:block')}>{t(l!)}</Link>)}</nav>
       <div className="ml-auto flex items-center gap-1"><LanguageMenu />
-        {!ready ? <Skeleton className="size-9 rounded-full" /> : user ? <><Notifications to="/bookings" empty="Updates about your bookings will appear here." />
+        {!ready ? <Skeleton className="size-9 rounded-full" /> : user ? <><Notifications to="/bookings" pages={{ wallet: '/wallet' }} empty="Updates about your bookings will appear here." />
           <Menu trigger={<button type="button" aria-label={t('Your account')} className="hidden items-center gap-2 rounded-full py-1 pl-1 pr-2 hover:bg-canvas md:flex"><Avatar name={user.fullName} size={34} /><ChevronDown className="size-4 text-muted" /></button>}
             header={<div className="border-b px-3 pb-2.5 pt-2"><p className="text-sm font-medium">{user.fullName}</p><p className="text-xs text-muted">{user.phone ? phoneText(user.phone) : user.email}</p></div>}
-            items={[{ label: t('My bookings'), icon: <CalendarDays />, onSelect: () => go('/bookings') }, { label: t('Account'), icon: <UserRound />, onSelect: () => go('/account') }, { label: t('Sign out'), icon: <LogOut />, separated: true, onSelect: () => { void signOut().then(() => go('/')); } }]} /></>
+            items={[{ label: t('My bookings'), icon: <CalendarDays />, onSelect: () => go('/bookings') }, { label: t('Your wallet'), icon: <Wallet />, onSelect: () => go('/wallet') }, { label: t('Account'), icon: <UserRound />, onSelect: () => go('/account') }, { label: t('Sign out'), icon: <LogOut />, separated: true, onSelect: () => { void signOut().then(() => go('/')); } }]} /></>
           : <><Button asChild variant="ghost" className="hidden text-ink sm:inline-flex"><Link to={`/sign-in${next}`}>{t('Sign in')}</Link></Button><Button asChild className={cn(goldButton, lang !== 'en' && 'max-sm:px-3 max-sm:text-xs')}><Link to={`/sign-up${next}`}>{t('Sign up')}</Link></Button></>}
       </div>
     </div>

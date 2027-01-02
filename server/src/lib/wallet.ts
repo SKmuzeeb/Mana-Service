@@ -1,7 +1,7 @@
 // What each provider and stall has earned, been paid and can still withdraw. The office sends the money by hand; this only keeps the books.
 import { insert, one, update, type Db, type Row } from '../db.ts';
 import { AppError, conflict, invalid, notFound } from '../errors.ts';
-import { notifyProfile, notifyTeam, tellShop } from './activity.ts';
+import { notifyProfile, notifyTeam, tellShop, tellWallet } from './activity.ts';
 import { getSettings } from './settings.ts';
 
 const cents = (n: number) => Math.round(n * 100) / 100;
@@ -54,7 +54,8 @@ export async function settle(db: Db, bookingId: string) {
   else if (more.earning < 0) await notifyProfile('providers', b.provider_id, { type: 'wallet', title: `${rupees(-more.earning)} taken from your wallet`, body: `The customer got money back for ${b.code}`, link: 'wallet' }, db);
 }
 
-export async function askWithdrawal(db: Db, providerId: string, amount: number) {
+/** `quiet`: nobody in the office has to do anything, because it is sent by itself. */
+export async function askWithdrawal(db: Db, providerId: string, amount: number, quiet = false) {
   await lockWallet(db, providerId);
   const p = (await one('SELECT full_name, status, kind FROM providers WHERE id = $1', [providerId], db))!;
   if (p.kind === 'goods') throw conflict('You are on a salary. Please contact our office about your money.');
@@ -65,31 +66,37 @@ export async function askWithdrawal(db: Db, providerId: string, amount: number) 
   await checkAmount(amount, await providerMoney(db, providerId));
   const w = await insert('withdrawals', { providerId, amount, sentTo: `${d.bank_name} ••${d.account_last4}` }, db);
   await insert('wallet_entries', { providerId, withdrawalId: w.id, kind: 'withdrawal', amount: -amount }, db);
-  await notifyTeam('wallet.manage', { type: 'wallet', title: `${p.full_name} wants to withdraw ${rupees(amount)}`, body: 'Send the money, then mark it as paid.', link: '/wallet' }, db);
+  if (!quiet) await notifyTeam('wallet.manage', { type: 'wallet', title: `${p.full_name} wants to withdraw ${rupees(amount)}`, body: 'Send the money, then mark it as paid.', link: '/wallet' }, db);
   return w;
 }
 
 /** The same for the owner of a stall. The waiting amount is off the balance until the office sends it. */
-export async function askStallWithdrawal(db: Db, stallId: string, ownerId: string, amount: number) {
+export async function askStallWithdrawal(db: Db, stallId: string, ownerId: string, amount: number, quiet = false) {
   const x = (await one('SELECT name FROM stalls WHERE id = $1 FOR UPDATE', [stallId], db))!;
   if (await one(`SELECT 1 FROM withdrawals WHERE stall_id = $1 AND status = 'requested'`, [stallId], db)) throw conflict('You already have a withdrawal waiting. You can ask again once it is paid.');
   const d = await one('SELECT bank_name, account_last4 FROM owner_payment_details WHERE owner_id = $1', [ownerId], db);
   if (!d) throw new AppError(409, 'needs_bank', 'Add your bank account first, so that we know where to send the money');
   await checkAmount(amount, await stallMoney(db, stallId));
   const w = await insert('withdrawals', { stallId, amount, sentTo: `${d.bank_name} ••${d.account_last4}` }, db);
-  await notifyTeam('wallet.manage', { type: 'wallet', title: `${x.name} wants to withdraw ${rupees(amount)}`, body: 'Send the money, then mark it as paid.', link: '/wallet' }, db);
+  if (!quiet) await notifyTeam('wallet.manage', { type: 'wallet', title: `${x.name} wants to withdraw ${rupees(amount)}`, body: 'Send the money, then mark it as paid.', link: '/wallet' }, db);
   return w;
 }
 
 /** Closes a waiting withdrawal once. Anything but "paid" puts the money back in the wallet. */
-export async function closeWithdrawal(db: Db, id: string, to: 'paid' | 'rejected' | 'cancelled', by: { id: string; providerId?: string; stallId?: string }, x: { reference?: string; reason?: string } = {}) {
+export async function closeWithdrawal(db: Db, id: string, to: 'paid' | 'rejected' | 'cancelled', by: { id: string | null; providerId?: string; stallId?: string; customerId?: string; /** Cashfree says so itself. */ payout?: boolean }, x: { reference?: string; reason?: string } = {}) {
   const w = await one('SELECT * FROM withdrawals WHERE id = $1 FOR UPDATE', [id], db);
-  if (!w || (by.providerId && w.provider_id !== by.providerId) || (by.stallId && w.stall_id !== by.stallId)) throw notFound('Withdrawal');
+  if (!w || (by.providerId && w.provider_id !== by.providerId) || (by.stallId && w.stall_id !== by.stallId) || (by.customerId && w.customer_id !== by.customerId)) throw notFound('Withdrawal');
   if (w.status !== 'requested') throw conflict(`This withdrawal is already ${w.status}`);
+  if (w.payout_state === 'sending' && !by.payout) throw conflict('This money is already on its way to the bank');
   const done = (await update('withdrawals', id, { status: to, reference: x.reference, reason: x.reason, decidedBy: by.id, decidedAt: new Date() }, db))!;
   if (w.stall_id) {
     if (to === 'paid') await insert('stall_payments', { stallId: w.stall_id, withdrawalId: id, amount: w.amount, reference: x.reference ?? '', createdBy: by.id }, db);
     if (to !== 'cancelled') await tellShop(w.stall_id, to === 'paid' ? 'sent' : 'notsent', { amount: rupees(w.amount), to: w.sent_to, ref: x.reference ?? '', why: x.reason ?? '' }, db);
+    return done as Row;
+  }
+  if (w.customer_id) {
+    if (to !== 'paid') await insert('customer_wallet_entries', { customerId: w.customer_id, withdrawalId: id, kind: 'withdrawal_returned', amount: w.amount, createdBy: by.id }, db);
+    if (to !== 'cancelled') await tellWallet(w.customer_id, to === 'paid' ? 'sent' : 'notsent', { amount: rupees(w.amount), to: w.sent_to, ref: x.reference ?? '', why: x.reason ?? '' }, db);
     return done as Row;
   }
   if (to !== 'paid') await insert('wallet_entries', { providerId: w.provider_id, withdrawalId: id, kind: 'withdrawal_returned', amount: w.amount, createdBy: by.id }, db);

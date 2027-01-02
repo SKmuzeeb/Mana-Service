@@ -6,6 +6,7 @@ import { api, ApiError } from '../lib/api';
 import { clock, dateTime, dayName, inr, phoneText, qty, today, weekdayDate } from '../lib/format';
 import { useAction, useGet } from '../lib/hooks';
 import { spoken, useT } from '../lib/i18n';
+import { locate } from '../lib/phone';
 import { orderMessage } from '../lib/shop';
 import type { JobDetail } from '../lib/types';
 import { Breakdown } from '../shared/bill';
@@ -31,8 +32,8 @@ export function JobPage() {
   const begin = () => { if (!j.startNeedsCode) return start.mutate(undefined); setCode(''); setWrong(''); setAsk('code'); };
   return <Screen head={<Head title={j.serviceName} sub={`#${j.code}`} />} refresh={refetch} footer={!open || !can ? undefined : todo ? <Button kind="book" next busy={start.isPending} onPress={() => (j.instant || j.scheduledDate === today() ? begin() : setAsk('start'))}>{t('Work started')}</Button> : j.finishReady ? <Button kind="book" icon={CircleCheck} onPress={() => { setCode(''); setWrong(''); setAsk(j.finishNeedsCode ? 'done' : 'over'); }}>{t('Finish job')}</Button> : j.salaried && left > 0 ? <Button kind="gold" icon={Payments} onPress={() => setAsk('cash')}>{t('I got {amount} in cash', { amount: inr(left) })}</Button> : undefined}>
     <WarmCard top={<Warm high={196} src={j.service.thumbnailUrl} icon={j.service.icon} tags={<JobStatus value={j.status} delivery={j.delivery} />} price={j.providerEarning != null ? t('You earn {amount}', { amount: inr(j.providerEarning) }) : undefined} over={j.instant ? `${t('Ordered at')} ${clock(j.startTime)}` : dayName(j.scheduledDate, t) !== weekdayDate(j.scheduledDate) ? weekdayDate(j.scheduledDate) : undefined} title={j.instant && open ? t('Bring it now') : j.instant ? dayName(j.scheduledDate, t) : `${dayName(j.scheduledDate, t)}, ${clock(j.startTime)}`} sub={j.instant ? undefined : `${clock(j.startTime)} – ${clock(j.endTime)}`} />} />
-    {can && j.canLeave && <Button kind="book" icon={MapPin} busy={leave.isPending} onPress={() => leave.mutate()}>{t('I am on the way')}</Button>}
-    {todo && !!j.onWayAt && <Notice tone="blue" icon={CircleCheck} title={t('You are on the way')}>{t('The customer knows that you are coming.')}</Notice>}
+    {can && j.canLeave && <Button kind="book" icon={MapPin} busy={leave.isPending} onPress={() => { void locate().catch(() => null); leave.mutate(); }}>{t('I am on the way')}</Button>}
+    {todo && !!j.onWayAt && <Notice tone="blue" icon={CircleCheck} title={t('You are on the way')}>{t('The customer sees you on a map until the work starts. Keep this app open on the way.')}</Notice>}
     {open && <Steps j={j} />}
     {!j.delivery && <WorkPhotos list={j.photos} job={j.id} add={!can ? [] : todo && (!!j.onWayAt || j.scheduledDate <= today()) ? ['before'] : busy ? ['before', 'after'] : []} />}
     {j.review && <Card style={{ gap: 8 }}><H>{t('The customer rated you')}</H><Stars value={j.review.rating} size={20} />{!!j.review.comment && <T>{j.review.comment}</T>}</Card>}

@@ -101,8 +101,8 @@ export function SignIn() {
 }
 export function SignUp() {
   const { t, lang } = useI18n(), nav = useGo(), s = useSession(); useLeave();
-  const f = useForm({ kind: null as Kind | null, fullName: '', email: '', phone: '', password: '', locationId: null as Ref | null, experienceYears: '' }, (v) => ({ kind: isProvider && !v.kind ? 'Choose service work or deliveries' : undefined, fullName: need(v.fullName, 'Enter your name'), email: need(v.email, 'Enter your email address') ?? emailError(v.email), phone: phoneError(v.phone), password: passwordError(v.password), locationId: isProvider && !v.locationId ? 'Choose your village, town or city' : undefined, experienceYears: /^\d{0,2}$/.test(v.experienceYears) && Number(v.experienceYears) <= 70 ? undefined : 'Enter 70 or less' }),
-    (v) => s.signUp({ fullName: v.fullName.trim(), email: v.email.trim(), password: v.password, ...(!isOwner && { locationId: v.locationId?.id ?? null }), phone: cleanPhone(v.phone), language: lang, ...(isProvider ? { kind: v.kind, experienceYears: Number(v.experienceYears || 0) } : {}) }));
+  const f = useForm({ kind: null as Kind | null, fullName: '', email: '', phone: '', password: '', locationId: null as Ref | null, experienceYears: '', inviteCode: '' }, (v) => ({ kind: isProvider && !v.kind ? 'Choose service work or deliveries' : undefined, fullName: need(v.fullName, 'Enter your name'), email: need(v.email, 'Enter your email address') ?? emailError(v.email), phone: phoneError(v.phone), password: passwordError(v.password), locationId: isProvider && !v.locationId ? 'Choose your village, town or city' : undefined, experienceYears: /^\d{0,2}$/.test(v.experienceYears) && Number(v.experienceYears) <= 70 ? undefined : 'Enter 70 or less' }),
+    (v) => s.signUp({ fullName: v.fullName.trim(), email: v.email.trim(), password: v.password, ...(!isOwner && { locationId: v.locationId?.id ?? null }), phone: cleanPhone(v.phone), language: lang, ...(isProvider ? { kind: v.kind, experienceYears: Number(v.experienceYears || 0) } : !isOwner ? { inviteCode: v.inviteCode.trim() || null } : {}) })), c = useConfig();
   if (s.newcomer) return <Newcomer />;
   return <Frame title={t(isProvider ? 'Apply to work with us' : 'Create account')} sub={t(isOwner ? 'First your account, then your shop. It is free.' : isProvider ? 'Our office checks your details and calls you.' : 'You need your email, mobile number and a password')} below={<><Google note={isProvider} /><Other ask={t('Already have an account?')} act={t('Sign in')} onPress={() => nav.navigate('SignIn')} /></>}>
     {isProvider && <KindPick value={f.v.kind} onChange={f.put('kind')} error={f.errors.kind} />}
@@ -112,6 +112,7 @@ export function SignUp() {
     <Input name="Password" placeholder={t('Create a password')} secret autoCapitalize="none" autoComplete="new-password" hint="10+ characters, with at least a letter and a number." value={f.v.password} onChangeText={f.put('password')} error={f.errors.password} />
     {!isOwner && <PlacePick boxes value={f.v.locationId} onChange={f.put('locationId')} error={f.errors.locationId} />}
     {isProvider && <Input name="Years of experience" keyboardType="number-pad" maxLength={2} value={f.v.experienceYears} onChangeText={f.put('experienceYears')} error={f.errors.experienceYears} />}
+    {!isProvider && !isOwner && !!c?.inviteReward && <Input name="Invite code (optional)" hint="If a friend sent you one." autoCapitalize="characters" autoCorrect={false} maxLength={12} value={f.v.inviteCode} onChangeText={f.put('inviteCode')} error={f.errors.inviteCode} />}
     {!!f.error && <Notice tone="red">{t(f.error)}</Notice>}
     <Button next busy={f.busy} onPress={() => void f.submit()}>{t(isProvider ? 'Send application' : 'Create account')}</Button>
   </Frame>;

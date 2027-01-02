@@ -1,7 +1,6 @@
-Easier to read and easier to use.
-- Bigger and darker texts
-- A clear search bar
-- Offers are shown at the top of Home
-- Your start code is easy to see
-- Job history is in the right order
-- Many small fixes
+New in this version.
+- See the person who is coming on a live map
+- Invite a friend and get money in your wallet
+- Use your wallet to pay for bookings
+- Book a visit that repeats every week or month
+- Providers: customers see you on a map while you are on the way

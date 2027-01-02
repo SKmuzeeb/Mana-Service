@@ -9,6 +9,7 @@ import { api, ApiError, audience } from './lib/api';
 import { I18nProvider, useI18n, useT } from './lib/i18n';
 import { about, isOwner, isProvider, kept, phone } from './lib/phone';
 import { report } from './lib/report';
+import { step } from './lib/steps';
 import { SessionProvider, useSession } from './lib/session';
 import { Notices, PasswordPage } from './shared/account';
 import { Reset, SignIn, SignUp, Welcome } from './shared/auth';
@@ -24,6 +25,8 @@ import { Bookings } from './customer/bookings';
 import { Tickets } from './customer/tickets-page';
 import { Home } from './customer/home';
 import { PayPage } from './customer/pay';
+import { Invite, Purse } from './customer/purse';
+import { Repeats } from './customer/repeats';
 import { PlaceProvider } from './customer/place';
 import { ServicePage, ServiceReviews } from './customer/service';
 import { Services } from './customer/services';
@@ -32,7 +35,7 @@ import { Account as WorkAccount, Details as WorkDetails, Hours } from './provide
 import { History as JobHistory, Reviews } from './provider/history';
 import { JobPage } from './provider/job';
 import { Reports } from './provider/report';
-import { useProvider } from './provider/bits';
+import { Coming, useProvider } from './provider/bits';
 import { Jobs } from './provider/jobs';
 import { Money } from './provider/salary';
 import { Wallet } from './shared/wallet';
@@ -73,7 +76,7 @@ const Tabs = () => <Tab.Navigator tabBar={bar} screenOptions={{ headerShown: fal
 function useOpen(ready: boolean, signedIn: boolean) {
   const wanted = useRef<string | null>(null), on = useRef(false);
   on.current = ready && signedIn;
-  const open = () => { if (wanted.current && on.current && go.isReady()) { const id = wanted.current; wanted.current = null; if (id === 'wallet') { if (isProvider || isOwner) go.navigate('Tabs', { screen: isOwner ? 'Takings' : 'Wallet' }); } else go.navigate(isOwner ? 'Order' : isProvider ? 'Job' : 'Booking', { id }); } };
+  const open = () => { if (wanted.current && on.current && go.isReady()) { const id = wanted.current; wanted.current = null; if (id === 'wallet') { if (isProvider || isOwner) go.navigate('Tabs', { screen: isOwner ? 'Takings' : 'Wallet' }); else go.navigate('Purse'); } else go.navigate(isOwner ? 'Order' : isProvider ? 'Job' : 'Booking', { id }); } };
   useEffect(() => {
     const take = (url: string | null | undefined) => { const id = url?.startsWith(`${about.applicationId}://open/`) ? /open\/([0-9a-fA-F-]{36}|wallet)$/.exec(url)?.[1] : undefined; if (id) { wanted.current = id; open(); } };
     void Linking.getInitialURL().then(take); const s = Linking.addEventListener('url', (e) => take(e.url)); return () => s.remove();
@@ -87,13 +90,14 @@ function Root() {
   useEffect(() => { if (user && !isProvider && !isOwner) { kept.seen = '1'; phone.keep('seen', '1'); } }, [user]);
   // The server writes the notifications, so it has to know the language chosen on this phone.
   useEffect(() => { const now = `${user?.id}:${lang}`; if (user && kept.langSaved !== now) api.patch(`/${audience}/me`, { language: lang }).then(() => { kept.langSaved = now; phone.keep('langSaved', now); }, () => {}); }, [user?.id, lang]); // eslint-disable-line
+  useEffect(() => { step('open'); }, []);
   if (user === undefined) return <View style={{ flex: 1, backgroundColor: C.bg }} />;
   const outside = <><Stack.Screen name="Welcome" component={Welcome} /><Stack.Screen name="SignIn" component={SignIn} /><Stack.Screen name="SignUp" component={SignUp} /><Stack.Screen name="Reset" component={Reset} /></>, both = <><Stack.Screen name="Notices" component={Notices} /><Stack.Screen name="Password" component={PasswordPage} /><Stack.Screen name="DeleteAccount" component={DeleteAccount} /></>;
-  return <NavigationContainer ref={go} theme={theme} onReady={open}><Stack.Navigator initialRouteName={isProvider || isOwner ? undefined : user || kept.seen ? 'Tabs' : 'Welcome'} screenOptions={{ headerShown: false, animation: 'ios_from_right', contentStyle: { backgroundColor: C.bg } }}>
+  return <>{isProvider && !!user && <Coming />}<NavigationContainer ref={go} theme={theme} onReady={open}><Stack.Navigator initialRouteName={isProvider || isOwner ? undefined : user || kept.seen ? 'Tabs' : 'Welcome'} screenOptions={{ headerShown: false, animation: 'ios_from_right', contentStyle: { backgroundColor: C.bg } }}>
     {isOwner ? user ? <><Stack.Screen name="Tabs" component={Tabs} /><Stack.Screen name="Order" component={OrderPage} /><Stack.Screen name="Dish" component={DishPage} /><Stack.Screen name="Shop" component={ShopPage} /><Stack.Screen name="Details" component={OwnerDetails} />{both}</> : outside : isProvider ? user ? <><Stack.Screen name="Tabs" component={Tabs} /><Stack.Screen name="Job" component={JobPage} /><Stack.Screen name="Hours" component={Hours} /><Stack.Screen name="Reviews" component={Reviews} /><Stack.Screen name="Tickets" component={Reports} /><Stack.Screen name="Details" component={WorkDetails} />{both}</> : outside
-      : <><Stack.Screen name="Tabs" component={Tabs} />{outside}<Stack.Screen name="Services" component={Services} /><Stack.Screen name="Service" component={ServicePage} /><Stack.Screen name="Shops" component={Shops} /><Stack.Screen name="Stall" component={StallPage} /><Stack.Screen name="ServiceReviews" component={ServiceReviews} /><Stack.Screen name="Book" component={BookPage} /><Stack.Screen name="Basket" component={BasketPage} /><Stack.Screen name="Booking" component={BookingPage} />{user && <><Stack.Screen name="Pay" component={PayPage} /><Stack.Screen name="Tickets" component={Tickets} /><Stack.Screen name="Details" component={MyDetails} /><Stack.Screen name="Address" component={AddressPage} /><Stack.Screen name="Addresses" component={Addresses} />{both}</>}</>}
+      : <><Stack.Screen name="Tabs" component={Tabs} />{outside}<Stack.Screen name="Services" component={Services} /><Stack.Screen name="Service" component={ServicePage} /><Stack.Screen name="Shops" component={Shops} /><Stack.Screen name="Stall" component={StallPage} /><Stack.Screen name="ServiceReviews" component={ServiceReviews} /><Stack.Screen name="Book" component={BookPage} /><Stack.Screen name="Basket" component={BasketPage} /><Stack.Screen name="Booking" component={BookingPage} />{user && <><Stack.Screen name="Pay" component={PayPage} /><Stack.Screen name="Tickets" component={Tickets} /><Stack.Screen name="Details" component={MyDetails} /><Stack.Screen name="Address" component={AddressPage} /><Stack.Screen name="Addresses" component={Addresses} /><Stack.Screen name="Purse" component={Purse} /><Stack.Screen name="Invite" component={Invite} /><Stack.Screen name="Repeats" component={Repeats} />{both}</>}</>}
     <Stack.Screen name="Web" component={WebPage} />
-  </Stack.Navigator></NavigationContainer>;
+  </Stack.Navigator></NavigationContainer></>;
 }
 /** Our name with its lamp takes over from the phone's own first screen and stays until the app knows who is here. */
 function Start() { const ready = useSession().user !== undefined; useEffect(() => { requestAnimationFrame(() => phone.drawn()); }, []); return <Opening ready={ready} />; }

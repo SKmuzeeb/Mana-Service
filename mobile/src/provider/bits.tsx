@@ -85,12 +85,25 @@ export function usePosition(on: boolean) {
   };
   return { allowed, ask };
 }
+/** While someone is on the way, the customer sees them on a map. This sends the place every few seconds, and stops by itself when the work starts. */
+export function Coming() {
+  const q = useGet<Job[]>('/provider/bookings', { status: 'provider_assigned,in_progress', pageSize: 20, sort: 'soonest' }, { every: 20_000 }), on = !!q.data?.some((j) => (j.status === 'provider_assigned' ? !!j.onWayAt : !!j.instant));
+  useEffect(() => {
+    if (!on) return;
+    let busy = false;
+    const send = async () => { if (busy || AppState.currentState !== 'active') return; busy = true; try { const p = (await mayLocate()) && (await phone.locateNow()); if (p) await api.put('/provider/me/position', p); } catch { /* the next one tries again */ } finally { busy = false; } };
+    void send();
+    const h = setInterval(() => void send(), 10_000), a = AppState.addEventListener('change', (s) => { if (s === 'active') void send(); });
+    return () => { clearInterval(h); a.remove(); };
+  }, [on]);
+  return null;
+}
 /** What this phone still needs before a job can ring on it. */
 export function AlertSetup({ near }: { near: ReturnType<typeof usePosition> }) {
   const t = useT(), s = usePhoneState(), [busy, setBusy] = useState(false), steps: [Icon, string, string, string, () => void][] = [];
   if (s && !s.notifications) steps.push([BellRing, 'Turn on job alerts', 'Without this, your phone cannot ring for new jobs.', 'Turn on', () => void askNotifications()]);
   if (s?.notifications && !s.fullScreen) steps.push([Smartphone, 'Show jobs on the locked phone', 'Then you can accept a job without unlocking.', 'Allow', () => phone.allow('fullScreen')]);
-  if (near.allowed === false) steps.push([LocateFixed, 'Get the nearest jobs first', 'Share where you are. Customers do not see it.', 'Share', () => { setBusy(true); void near.ask().finally(() => setBusy(false)); }]);
+  if (near.allowed === false) steps.push([LocateFixed, 'Get the nearest jobs first', 'Share where you are. Customers see it only while you are on the way to them.', 'Share', () => { setBusy(true); void near.ask().finally(() => setBusy(false)); }]);
   if (!steps.length) return null;
   return <Card style={{ gap: 16 }}><H>{t('Get this phone ready')}</H>{steps.map(([I, a, b, act, run]) => <View key={a} style={[row, { gap: 12 }]}><Dot icon={I} tone="amber" /><View style={{ flex: 1 }}><T s="lead">{t(a)}</T><T s="small" color={C.soft}>{t(b)}</T></View><Button small busy={act === 'Share' && busy} onPress={run}>{t(act)}</Button></View>)}</Card>;
 }

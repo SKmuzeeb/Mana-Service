@@ -80,6 +80,20 @@ const SHOP = {
   live: { en: ['{shop} is open on Shaan', 'Customers can order from you now. Keep this phone near you.'], te: ['{shop} షాన్‌లో మొదలైంది', 'కస్టమర్లు ఇప్పుడు ఆర్డర్ చేయవచ్చు. ఈ ఫోన్ దగ్గర ఉంచుకోండి.'], hi: ['{shop} शान पर चालू है', 'ग्राहक अब आपसे ऑर्डर कर सकते हैं। यह फोन पास रखें।'] },
   change: { en: ['Please change something in {shop}', '{why}'], te: ['{shop} వివరాల్లో కొంచెం మార్చాలి', '{why}'], hi: ['{shop} की जानकारी में कुछ बदलें', '{why}'] },
 } as const;
+/** About the wallet of a customer. */
+const PURSE = {
+  friend: { en: ['{amount} added to your wallet', '{name} joined Shaan with your code. Use it for your next booking.'], te: ['మీ వాలెట్‌లో {amount} వచ్చాయి', '{name} మీ కోడ్‌తో షాన్‌లో చేరారు. తర్వాతి బుకింగ్‌కి వాడుకోండి.'], hi: ['आपके वॉलेट में {amount} आ गए', '{name} आपके कोड से शान पर आए। अगली बुकिंग में इस्तेमाल करें।'] },
+  back: { en: ['{amount} is back in your wallet', '{code} did not go ahead. You can use it for your next booking.'], te: ['{amount} మళ్లీ మీ వాలెట్‌లోకి వచ్చాయి', '{code} జరగలేదు. తర్వాతి బుకింగ్‌కి వాడుకోవచ్చు.'], hi: ['{amount} आपके वॉलेट में वापस आ गए', '{code} नहीं हुआ। अगली बुकिंग में इस्तेमाल कर सकते हैं।'] },
+  sent: { en: ['We sent you {amount}', '{to} {ref}'], te: ['మీకు {amount} పంపాం', '{to} {ref}'], hi: ['हमने आपको {amount} भेज दिए', '{to} {ref}'] },
+  notsent: { en: ['Your withdrawal of {amount} was not sent', '{why}. The money is back in your wallet.'], te: ['మీ {amount} పంపలేకపోయాం', '{why}. డబ్బు మళ్లీ మీ వాలెట్‌లో ఉంది.'], hi: ['आपके {amount} नहीं भेजे गए', '{why}. पैसा आपके वॉलेट में वापस है।'] },
+} as const;
+export const tellWallet = (customerId: string, what: keyof typeof PURSE, words: Record<string, string>, db: Db) => tell('customers', { id: 'wallet', code: words.code }, customerId, PURSE[what], words, db, 'wallet');
+/** About visits that come again by themselves. */
+const AGAIN = {
+  booked: { en: ['Your next visit is booked', '{service} on {date} at {time}. You can move or cancel it.'], te: ['మీ తర్వాతి పని బుక్ అయింది', '{service}, {date}, {time}. టైమ్ మార్చవచ్చు లేదా క్యాన్సిల్ చేయవచ్చు.'], hi: ['आपकी अगली विज़िट बुक हो गई', '{service}, {date}, {time} बजे। समय बदल या रद्द कर सकते हैं।'] },
+  missed: { en: ['We could not book your next visit', '{service} on {date} at {time} is not possible. We book the one after it.'], te: ['మీ తర్వాతి పని బుక్ చేయలేకపోయాం', '{service}, {date}, {time} కుదరలేదు. దాని తర్వాతది బుక్ చేస్తాం.'], hi: ['आपकी अगली विज़िट बुक नहीं हो सकी', '{service}, {date}, {time} बजे संभव नहीं है। हम उसके बाद वाली बुक करेंगे।'] },
+} as const;
+export const tellRepeat = (b: Row, what: keyof typeof AGAIN, words: Record<string, string>, db: Db) => tell('customers', b, b.customer_id, AGAIN[what], words, db, b.id ? 'booking' : 'repeat');
 export const tellShop = async (stallId: string | null, what: keyof typeof SHOP, words: Record<string, string>, db: Db, b: Row = {}) => { const id = stallId && (await db.query('SELECT owner_id FROM stalls WHERE id = $1', [stallId])).rows[0]?.owner_id; if (id) await tell('owners', b, id, SHOP[what], words, db, b.id ? 'booking' : 'stall'); };
 /** The moments a customer waits for, in their own language. */
 export const tellCustomer = (b: Row, what: keyof typeof NEWS, words: Record<string, string>, db: Db = pool) => tell('customers', b, b.customer_id, (isDelivery(b) && DELIVERIES[what]) || NEWS[what], words, db);

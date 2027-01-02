@@ -1,5 +1,5 @@
 import { api } from '../lib/api';
-import { cleanPhone, emailError, need, phoneError, useForm } from '../lib/hooks';
+import { cleanPhone, emailError, need, phoneError, useConfig, useForm } from '../lib/hooks';
 import { useI18n, useT } from '../lib/i18n';
 import { useMe, useSession } from '../lib/session';
 import type { Customer, Ref } from '../lib/types';
@@ -16,10 +16,11 @@ import { welcome } from '../ui/pictures';
 import { Me, Tiles, Warm, WarmCard } from '../ui/warm';
 
 export function Account() {
-  const t = useT(), nav = useGo(), { user } = useSession();
+  const t = useT(), nav = useGo(), { user } = useSession(), c = useConfig();
   return <Screen head={<Head back={false} title={t('Account')} />}>
     {user ? <><Me photo={welcome} face={<Avatar name={user.fullName} size={84} />}><T s="title" center style={{ marginTop: 4 }}>{user.fullName}</T><T color={C.soft} center>{user.phone ? phoneText(user.phone) : t('Add mobile number')}</T>{!!user.email && <T s="small" color={C.soft} center>{user.email}</T>}</Me>
-      <Tiles list={[{ name: t('Your details'), photo: photos.person, onPress: () => nav.navigate('Details') }, { name: t('Saved addresses'), photo: photos.home, onPress: () => nav.navigate('Addresses') }, { name: t('Your tickets'), photo: photos.support, onPress: () => nav.navigate('Tickets') }]} /></>
+      <Tiles list={[{ name: t('Your details'), photo: photos.person, onPress: () => nav.navigate('Details') }, { name: t('Saved addresses'), photo: photos.home, onPress: () => nav.navigate('Addresses') }, { name: t('Your tickets'), photo: photos.support, onPress: () => nav.navigate('Tickets') }]} />
+      <Tiles list={[{ name: t('Your wallet'), photo: photos.wallet, onPress: () => nav.navigate('Purse') }, ...(c?.inviteReward ? [{ name: t('Invite a friend'), photo: photos.party, onPress: () => nav.navigate('Invite') }] : []), { name: t('Repeat visits'), photo: photos.calendar, onPress: () => nav.navigate('Repeats') }]} /></>
       : <WarmCard top={<Warm photo={welcome} high={210} title={t('Welcome to Shaan')} sub={t('Sign in to book and to follow your visits.')} />}><Button kind="book" next onPress={() => nav.navigate('SignIn')}>{t('Sign in')}</Button><Button kind="line" onPress={() => nav.navigate('SignUp')}>{t('Create account')}</Button></WarmCard>}
     <Common signedIn={!!user} /></Screen>;
 }

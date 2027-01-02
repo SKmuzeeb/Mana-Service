@@ -3,7 +3,7 @@ import { randomInt } from 'node:crypto';
 import type { z } from 'zod';
 import { insert, one, rows, update, type Db, type Row } from '../db.ts';
 import { AppError, conflict, invalid, notFound } from '../errors.ts';
-import { notifyProfile, notifyTeam, tellCustomer, tellShop } from './activity.ts';
+import { notifyProfile, notifyTeam, tellCustomer, tellShop, tellWallet } from './activity.ts';
 import { issueBill } from './bills.ts';
 import { checkAnswers, checkQuantity, isDelivery, type answers } from './groups.ts';
 import { jobNameOf, nameOf } from './i18n.ts';
@@ -291,8 +291,16 @@ export async function callOthers(db: Db, id: string, providerId: string) {
 
 /** Money goes back by hand, so the people who handle payments are told. The customer hears that it is on its way. */
 async function askRefund(db: Db, b: Row, fee: number) {
-  const back = Math.round((await paidSoFar(db, b.id) - fee) * 100) / 100;
+  let back = Math.round((await paidSoFar(db, b.id) - fee) * 100) / 100;
   if (back <= 0) return;
+  // What came out of their wallet goes back there at once. Only the rest needs a hand.
+  const wallet = Math.min(back, Number((await one(`SELECT coalesce(sum(CASE kind WHEN 'payment' THEN amount ELSE -amount END), 0) n FROM payments WHERE booking_id = $1 AND method = 'wallet'`, [b.id], db))!.n));
+  if (wallet > 0) {
+    await recordPayment(db, b.id, { kind: 'refund', amount: wallet, method: 'wallet', reference: '' }, { id: null, name: 'Shaan', type: 'system' });
+    await tellWallet(b.customer_id, 'back', { amount: `₹${wallet}`, code: b.code }, db);
+    back = Math.round((back - wallet) * 100) / 100;
+    if (back <= 0) return;
+  }
   await notifyTeam('refunds.before', { type: 'booking', title: `Return ₹${back} for ${b.code}`, body: 'The customer had already paid. Open the booking to send it back.', link: `/bookings/${b.id}` }, db);
   await tellCustomer(b, 'refundsoon', { amount: `₹${back}` }, db);
 }
@@ -474,8 +482,9 @@ export async function recordPayment(db: Db, id: string, p: { kind: 'payment' | '
     if (p.amount > Math.round((due - net) * 100) / 100) throw invalid('amount', due - net > 0 ? `Only ₹${Math.round((due - net) * 100) / 100} is due` : 'Nothing is due on this booking');
   }
   const saved = await insert('payments', { bookingId: id, ...p, recordedBy: actor.id }, db);
+  if (p.method === 'wallet') await insert('customer_wallet_entries', { customerId: b.customer_id, bookingId: id, kind: p.kind === 'payment' ? 'used' : 'returned', amount: p.kind === 'payment' ? -p.amount : p.amount }, db);
   await syncPayment(db, id);
-  await history(db, id, actor, 'payment', b.status, b.status, `${p.kind === 'refund' ? 'Refunded' : 'Received'} ₹${p.amount} ${p.method === 'gateway' ? 'online' : `by ${label(p.method)}`}${p.reference ? ` (${p.reference})` : ''}`);
+  await history(db, id, actor, 'payment', b.status, b.status, `${p.kind === 'refund' ? 'Refunded' : 'Received'} ₹${p.amount} ${p.method === 'gateway' ? 'online' : p.method === 'wallet' ? `${p.kind === 'refund' ? 'to' : 'from'} the wallet` : `by ${label(p.method)}`}${p.reference ? ` (${p.reference})` : ''}`);
   if (!b.needs_codes && b.status === 'in_progress' && p.kind === 'payment' && b.total != null && net < b.total && net + p.amount >= b.total) await notifyProfile('providers', b.provider_id, { type: 'booking', title: `${b.code} is paid`, body: 'When the work is done, finish the job.', link: id }, db);
   if (b.advance_waiting && p.kind === 'payment' && net + p.amount >= b.advance) await advancePaid(db, b);
   await giveFinishCode(db, id);
@@ -498,5 +507,6 @@ export async function dropUnpaid(db: Db, id: string) {
   if (!b.advance_waiting) return;
   await update('bookings', id, { status: 'cancelled', cancelReason: 'The advance was not paid in time', cancelledBy: 'admin', advanceWaiting: false }, db);
   await history(db, id, { id: null, name: 'Shaan', type: 'system' }, 'status_changed', b.status, 'cancelled', 'The advance was not paid in time');
+  await askRefund(db, b, 0);
   await tellCustomer(b, 'unpaid', {}, db);
 }

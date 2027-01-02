@@ -35,6 +35,7 @@ const Line = ({ icon, children }: { icon: ReactNode; children: ReactNode }) => <
 export function Calls() {
   const { t, lang } = useI18n(), { user } = useSession<Me>(), cache = useQueryClient(), go = useNavigate();
   const { data } = useQuery({ queryKey: ['/provider/offers', lang], queryFn: () => api.get<Offer[]>(`/provider/offers?lang=${lang}`), enabled: !!user, refetchInterval: 4000, refetchIntervalInBackground: true, staleTime: 0 });
+  useComing(!!user);
   const [busy, setBusy] = useState<'yes' | 'no' | null>(null), [gone, setGone] = useState<string[]>([]);
   const list = (user && data ? data : []).filter((o) => !gone.includes(o.id)), o = list[0], silent = useRing(!!o), box = useRef<HTMLDivElement>(null);
   const when = (x: Offer) => x.instant ? t('Bring it now') : `${x.scheduledDate === today() ? t('Today') : x.scheduledDate === today(1) ? t('Tomorrow') : weekdayDate(x.scheduledDate)}, ${clock(x.startTime)}`;
@@ -76,6 +77,16 @@ function usePosition() {
   }, []); // eslint-disable-line
   return { allowed, ask: () => { localStorage.setItem('seva-near', '1'); send(); } };
 }
+/** While someone is on the way, the customer sees them on a map. This sends the place every few seconds, and stops by itself when the work starts. */
+function useComing(signedIn: boolean) {
+  const on = !!useQuery({ queryKey: ['/provider/bookings', 'coming'], queryFn: () => api.page<{ id: string; status: string; onWayAt?: string | null; instant?: boolean }>('/provider/bookings?status=provider_assigned,in_progress&pageSize=20&sort=soonest'), enabled: signedIn, refetchInterval: 20_000 }).data?.data.some((j) => (j.status === 'provider_assigned' ? !!j.onWayAt : !!j.instant));
+  useEffect(() => {
+    if (!on || !navigator.geolocation) return;
+    let last = 0;
+    const w = navigator.geolocation.watchPosition((p) => { if (Date.now() - last < 9000) return; last = Date.now(); void api.put('/provider/me/position', { latitude: p.coords.latitude, longitude: p.coords.longitude }).catch(() => {}); }, () => {}, { enableHighAccuracy: true, maximumAge: 5000 });
+    return () => navigator.geolocation.clearWatch(w);
+  }, [on]);
+}
 /** What this phone still needs before a job can ring on it. */
 export function AlertSetup({ me }: { me: Me }) {
   const t = useT(), phone = usePhone(), near = usePosition();
@@ -84,7 +95,7 @@ export function AlertSetup({ me }: { me: Me }) {
   if (linked && phone && !phone.notifications) steps.push({ icon: <BellRing />, title: 'Turn on job alerts', text: 'Without this, your phone cannot ring for new jobs.', action: <Button size="sm" onClick={() => tellPhone({ type: 'allow', what: 'notifications' })}>{t('Turn on')}</Button> });
   if (linked && phone?.notifications && !phone.fullScreen) steps.push({ icon: <Smartphone />, title: 'Show jobs on the locked phone', text: 'Then you can accept a job without unlocking.', action: <Button size="sm" onClick={() => tellPhone({ type: 'allow', what: 'fullScreen' })}>{t('Allow')}</Button> });
   if (!linked && android) steps.push({ icon: <Smartphone />, title: inApp ? 'Update the app' : 'Get the app', text: 'The new app rings for jobs even when your phone is locked.', action: inApp ? <Button size="sm" asChild><a href="/api/v1/public/apps/provider/download">{t('Update')}</a></Button> : <Button size="sm" asChild><Link to="/app">{t('Get the app')}</Link></Button> });
-  if (near.allowed === false && navigator.geolocation) steps.push({ icon: <LocateFixed />, title: 'Get the nearest jobs first', text: 'Share where you are. Customers do not see it.', action: <Button size="sm" variant="soft" onClick={near.ask}>{t('Share')}</Button> });
+  if (near.allowed === false && navigator.geolocation) steps.push({ icon: <LocateFixed />, title: 'Get the nearest jobs first', text: 'Share where you are. Customers see it only while you are on the way to them.', action: <Button size="sm" variant="soft" onClick={near.ask}>{t('Share')}</Button> });
   if (!steps.length) return <p className="mt-4 flex items-center gap-2 text-sm text-muted"><BellRing className="size-4 text-brand" />{t(linked ? 'This phone rings when a job near you comes in.' : 'This page rings when a job near you comes in. Keep it open.')}</p>;
   return <ul className="mt-5 divide-y rounded-panel border">{steps.map((s) => <li key={s.title} className="flex items-center gap-3 p-4 [&>svg]:size-5 [&>svg]:shrink-0 [&>svg]:text-brand">{s.icon}<div className="min-w-0 flex-1"><p className="text-sm font-semibold">{t(s.title)}</p><p className="text-xs text-muted">{t(s.text)}</p></div>{s.action}</li>)}</ul>;
 }

@@ -9,7 +9,8 @@ import { AppError, conflict, notFound } from '../errors.ts';
 import { phone, route } from '../http.ts';
 import { notifyTeam, tellCustomer } from '../lib/activity.ts';
 import { amountDue, lock, dropUnpaid, recordPayment, type Actor } from '../lib/booking.ts';
-import { cashfreeOn, createOrder, getOrder, getPayments, signatureValid } from '../lib/cashfree.ts';
+import { cashfreeOn, createOrder, endOrder, getOrder, getPayments, signatureValid } from '../lib/cashfree.ts';
+import { payFromWallet } from '../lib/customer-wallet.ts';
 import { ringSoon } from '../lib/offers.ts';
 import { phoneForPaying } from '../lib/customer.ts';
 import { getSettings } from '../lib/settings.ts';
@@ -80,6 +81,20 @@ route('post', '/customer/bookings/:id/pay/check', { tag: c, summary: 'Ask Cashfr
   if (cashfreeOn()) await settleAll(params.id!);
   res.locals.ok = true;
   return one('SELECT payment_status FROM bookings WHERE id = $1', [params.id]);
+});
+route('post', '/customer/bookings/:id/pay/wallet', { tag: c, summary: 'Pay what is due out of the own wallet, as far as it reaches', auth: 'customer', use: [limited] }, async ({ user, params, res }) => {
+  const id = params.id!;
+  await own(id, user.profileId);
+  // An open payment page still asks for the whole amount, so it is closed first. Nobody pays the same rupee twice.
+  if (cashfreeOn()) for (const o of await rows(`SELECT id FROM payment_orders WHERE booking_id = $1 AND status = 'open'`, [id])) {
+    if (await settle(o.id) !== 'open') continue;
+    if ((await endOrder(o.id)).order_status !== 'TERMINATED' && (await settle(o.id)) === 'open') throw conflict('A payment is still open. Please try again in a minute.');
+    await rows(`UPDATE payment_orders SET status = 'closed', updated_at = now() WHERE id = $1 AND status = 'open'`, [o.id]);
+  }
+  const done = await tx((db) => payFromWallet(db, id, { id: user.id, name: user.name, type: 'customer' }));
+  ringSoon();
+  res.locals.ok = true;
+  return done;
 });
 /** When each booking was last asked about, so that nobody's phone is flooded. */
 const askedToPay = new Map<string, number>();

@@ -28,6 +28,7 @@ import './modules/customers.ts';
 import './modules/bookings.ts';
 import './modules/payments.ts';
 import './modules/wallet.ts';
+import './modules/customer-wallet.ts';
 import './modules/reviews.ts';
 import './modules/promotions.ts';
 import './modules/translations.ts';
@@ -49,10 +50,10 @@ app.use(helmet({
   crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' }, // Google's window reports back to the page
   referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
   crossOriginResourcePolicy: { policy: 'cross-origin' },
-  contentSecurityPolicy: { directives: { 'img-src': ["'self'", 'data:', 'blob:', 'https://*.cashfree.com'], 'style-src': ["'self'", "'unsafe-inline'", 'https://accounts.google.com/gsi/style'],
+  contentSecurityPolicy: { directives: { 'img-src': ["'self'", 'data:', 'blob:', 'https://tile.openstreetmap.org', 'https://*.cashfree.com'], 'style-src': ["'self'", "'unsafe-inline'", 'https://accounts.google.com/gsi/style'],
     // Google's sign-in button and Cashfree's payment window
     'script-src': ["'self'", 'https://accounts.google.com/gsi/client', 'https://sdk.cashfree.com'], 'connect-src': ["'self'", 'https://accounts.google.com/gsi/', 'https://*.cashfree.com'],
-    'frame-src': ['https://accounts.google.com/gsi/', 'https://*.cashfree.com'], 'form-action': ["'self'", 'https://*.cashfree.com'], 'upgrade-insecure-requests': config.isProd ? [] : null } },
+    'frame-src': ["'self'", 'https://accounts.google.com/gsi/', 'https://*.cashfree.com'], 'form-action': ["'self'", 'https://*.cashfree.com'], 'upgrade-insecure-requests': config.isProd ? [] : null } },
 }));
 app.use(cors({ origin: config.webOrigins, credentials: true, exposedHeaders: ['Content-Disposition'] }));
 if (config.APP_ENV !== 'prod') app.use((_q, r, next) => { r.set('X-Robots-Tag', 'noindex'); next(); }); // test copies stay out of search results
