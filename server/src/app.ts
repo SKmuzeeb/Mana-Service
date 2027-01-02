@@ -58,7 +58,7 @@ app.use(cors({ origin: config.webOrigins, credentials: true, exposedHeaders: ['C
 if (config.APP_ENV !== 'prod') app.use((_q, r, next) => { r.set('X-Robots-Tag', 'noindex'); next(); }); // test copies stay out of search results
 app.use('/uploads', images, (_q, r) => { r.status(404).end(); });
 
-app.get('/health', async (_q, r) => { await pool.query('SELECT 1'); r.json({ status: 'ok' }); });
+app.get('/health', async (_q, r) => { await pool.query('SELECT 1'); r.json({ status: 'ok', build: process.env.BUILD }); }); // the build tells the pipeline when production has the new version
 const api = express.Router();
 api.use(rateLimit({ windowMs: 60_000, limit: 600, standardHeaders: 'draft-8', legacyHeaders: false, skip: () => config.isTest, message: { error: { code: 'rate_limited', message: 'Too many requests. Please slow down.' } } }));
 api.use(guardSpace, express.json({ limit: '2mb', verify: (q, _r, buf) => { if (q.url?.startsWith('/payments/')) (q as Request & { raw?: string }).raw = buf.toString('utf8'); } }), cookieParser());

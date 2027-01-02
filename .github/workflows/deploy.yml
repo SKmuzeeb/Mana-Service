@@ -2,6 +2,7 @@
 #   push to `dev`            -> tests, then dev
 #   merge `dev` into `qa`    -> tests, then QA
 #   merge `qa` into `prod`   -> tests, then production
+# After that the phone apps are made and sent too, see apps.yml.
 name: Test and deploy
 on:
   push: { branches: [dev, qa, prod] }
@@ -54,3 +55,8 @@ jobs:
         env:
           CATALYST_TOKEN: ${{ secrets.CATALYST_TOKEN }} # from `catalyst token:generate`
           APP_SETTINGS: ${{ secrets.APP_SETTINGS }} # deploy/private/<env>.json, one per GitHub environment
+  apps:
+    needs: deploy
+    uses: ./.github/workflows/apps.yml
+    with: { env: '${{ github.ref_name }}' }
+    secrets: inherit

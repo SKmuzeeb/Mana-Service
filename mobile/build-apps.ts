@@ -1,6 +1,6 @@
 // Builds the three signed Android apps and puts them where the API serves them. Run with `npm run apps`.
 // Google Play gets the customer and the provider app only; StallResto stays a direct download for now.
-// For a deployed environment: `npm run apps:upload prod` builds them for its address and saves them there. `--store prod` makes the Google Play files.
+// For a deployed environment: `npm run apps:upload prod` builds them for its address and saves them there. `--store prod` makes the Google Play files. `--trial` lets GitHub check that they build, with a throwaway key.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -17,6 +17,7 @@ writeFileSync(join(here, 'local.properties'), `sdk.dir=${sdk.replaceAll('\\', '/
 
 // Every update must be signed with the same key, or phones refuse it. It is made once and never replaced.
 if (!existsSync(join(signing, 'signing.properties'))) {
+  if (process.env.CI && !process.argv.includes('--trial')) { console.error('The signing key is missing. Run `npm run pipeline:keys` on the office computer once.'); process.exit(1); }
   mkdirSync(signing, { recursive: true });
   const password = randomBytes(24).toString('hex');
   execFileSync(process.env.JAVA_HOME ? join(process.env.JAVA_HOME, 'bin/keytool') : 'keytool', ['-genkeypair', '-keystore', join(signing, 'mana.p12'), '-storetype', 'PKCS12', '-alias', 'mana', '-keyalg', 'RSA', '-keysize', '4096', '-validity', '10950', '-dname', 'CN=Mana Services', '-storepass:env', 'MANA_KEY'], { stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, MANA_KEY: password } });
@@ -60,7 +61,7 @@ for (const app of APPS) console.log(`Built ${app}.apk, ${(made[app]!.bytes / 102
 async function appCode(release: boolean) {
   const to = join(here, 'app/js');
   rmSync(to, { recursive: true, force: true });
-  if (!release) { execFileSync(process.execPath, [join(mobile, 'bundle.mjs')], { stdio: 'inherit' }); return; }
+  if (!release || process.env.CI) { execFileSync(process.execPath, [join(mobile, 'bundle.mjs'), ...(process.env.CI ? ['--fast'] : [])], { stdio: 'inherit' }); return; } // GitHub itself can use the tool
   const run = (cmd: string, args: string[]) => execFileSync(cmd, args, { cwd: join(mobile, '..'), encoding: 'utf8' }).trim();
   if (run('git', ['status', '--porcelain', 'mobile', 'shared'])) { console.error('Commit and push the changes in mobile/ and shared/ first.'); process.exit(1); }
   const sha = run('git', ['rev-parse', 'HEAD']);
