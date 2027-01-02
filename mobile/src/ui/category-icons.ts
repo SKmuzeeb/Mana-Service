@@ -1,0 +1,6 @@
+import { photos as p } from './photos';
+
+/** The photo for each icon that our office can give a category. The names are the ones the websites use. */
+export const CATEGORY_PICTURES: Record<string, (typeof p)[keyof typeof p]> = {
+  house: p.broom, wrench: p.tools, hammer: p.carpenter, droplets: p.tap, 'shower-head': p.shower, zap: p.electric, plug: p.electric, lightbulb: p.bulb, fan: p.ac, sparkles: p.broom, 'paint-roller': p.paint, sofa: p.sofa, 'key-round': p.key, bug: p.bug, 'building-2': p.home, smartphone: p.mobile, laptop: p.laptop, computer: p.laptop, monitor: p.tv, tv: p.tv, cpu: p.laptop, cable: p.electric, printer: p.printer, camera: p.camera, refrigerator: p.fridge, 'washing-machine': p.washing, car: p.car, truck: p.van, package: p.package, tractor: p.plant, wheat: p.greens, sprout: p.plant, leaf: p.greens, carrot: p.greens, milk: p.dairy, 'tree-pine': p.plant, 'flower-2': p.plant, 'paw-print': p.dog, scissors: p.scissors, shirt: p.shirt, 'graduation-cap': p.book, 'book-open': p.book, 'heart-pulse': p.health, stethoscope: p.health, baby: p.baby, dumbbell: p.health, 'chef-hat': p.pot, utensils: p.food, 'party-popper': p.party, 'file-text': p.form, 'hand-helping': p.help, bike: p.car, music: p.music,
+};

@@ -81,6 +81,27 @@ route('post', '/customer/bookings/:id/pay/check', { tag: c, summary: 'Ask Cashfr
   res.locals.ok = true;
   return one('SELECT payment_status FROM bookings WHERE id = $1', [params.id]);
 });
+/** When each booking was last asked about, so that nobody's phone is flooded. */
+const askedToPay = new Map<string, number>();
+route('post', '/customer/bookings/:id/pay/alert', { tag: c, summary: 'Send an alert to the own phone that opens the booking to pay what is due', auth: 'customer', use: [limited] }, async ({ user, params, res }) => {
+  const id = params.id!;
+  await own(id, user.profileId);
+  if (!(await payOnline())) throw conflict('Online payment is not available');
+  await settleAll(id);
+  res.locals.ok = true;
+  const sent = await tx(async (db) => {
+    const b = await lock(db, id), due = await amountDue(db, b);
+    if (due <= 0) return { amount: 0, sent: false, why: 'Nothing is due on this booking now' };
+    for (const [k, at] of askedToPay) if (Date.now() - at > 60_000) askedToPay.delete(k);
+    if (askedToPay.has(id)) return { amount: due, sent: false, why: 'An alert was sent less than a minute ago' };
+    if (!(await one('SELECT 1 FROM devices d JOIN sessions s ON s.id = d.session_id AND s.revoked_at IS NULL WHERE d.user_id = $1', [user.id], db))) return { amount: due, sent: false, why: 'No phone is signed in to the Shaan app. Pay on the website instead.' };
+    askedToPay.set(id, Date.now());
+    await tellCustomer(b, 'payask', { amount: `₹${due.toLocaleString('en-IN')}` }, db);
+    return { amount: due, sent: true };
+  });
+  if (sent.sent) ringSoon();
+  return sent;
+});
 // Cashfree calls this when a payment ends, so it counts even if the customer closed the page.
 route('post', '/payments/cashfree', { tag: 'Payments', summary: 'Cashfree webhook. Signed by Cashfree.' }, async ({ req, res }) => {
   const raw = (req as Request & { raw?: string }).raw ?? '';

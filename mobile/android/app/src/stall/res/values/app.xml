@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">StallResto</string>
+    <color name="icon_background">#BFDECB</color>
+    <string name="channel_news">News about your orders</string>
+    <string name="channel_jobs">New orders that ring</string>
+    <string name="new_job">New order</string>
+    <string name="more_jobs">%1$d orders are waiting for your answer</string>
+    <string name="job_yours">Accepted. We are calling a delivery person.</string>
+    <string name="job_taken">This order was already answered or cancelled</string>
+    <string name="answer_first">Please accept or decline the order</string>
+</resources>

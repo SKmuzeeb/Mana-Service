@@ -1,19 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="offline_title">కనెక్ట్ కాలేదు</string>
-    <string name="offline_body">మీ ఇంటర్నెట్ కనెక్షన్ చూసి మళ్లీ ప్రయత్నించండి.</string>
-    <string name="retry">మళ్లీ ప్రయత్నించండి</string>
-    <string name="no_app">ఈ లింక్ తెరవడానికి ఫోన్‌లో యాప్ లేదు</string>
-    <string name="test_help">ఇది టెస్ట్ వెర్షన్. Homiwell నడుస్తున్న కంప్యూటర్ ఉన్న Wi-Fiలోనే ఇది పనిచేస్తుంది. కంప్యూటర్ చిరునామా మారితే కొత్తది ఇవ్వండి.</string>
-    <string name="test_address">సర్వర్ చిరునామా</string>
-    <string name="channel_news">మీ బుకింగ్‌ల సమాచారం</string>
+    <string name="offline_body">మీ ఇంటర్నెట్ కనెక్షన్ చూసి మళ్లీ ట్రై చేయండి.</string>
+    <string name="retry">మళ్లీ ట్రై చేయండి</string>
+    <string name="no_app">ఈ లింక్ ఓపెన్ చేయడానికి ఫోన్‌లో యాప్ లేదు</string>
+    <string name="test_help">ఇది టెస్ట్ వెర్షన్. Shaan నడుస్తున్న కంప్యూటర్ ఉన్న Wi-Fiలోనే ఇది పనిచేస్తుంది. కంప్యూటర్ అడ్రస్ మారితే కొత్తది ఇవ్వండి.</string>
+    <string name="test_address">సర్వర్ అడ్రస్</string>
+    <string name="channel_news">మీ బుకింగ్‌ల అప్‌డేట్స్</string>
     <string name="channel_jobs">మోగే కొత్త పనులు</string>
-    <string name="new_job">మీ దగ్గరలో కొత్త పని</string>
-    <string name="accept">అంగీకరించు</string>
+    <string name="new_job">మీ దగ్గర్లో కొత్త పని</string>
+    <string name="accept">తీసుకుంటాను</string>
     <string name="decline">వద్దు</string>
-    <string name="away">మీ నుండి %1$s</string>
-    <string name="more_jobs">%1$d పనులు మీ జవాబు కోసం ఎదురుచూస్తున్నాయి</string>
-    <string name="job_yours">ఈ పని మీదే. కస్టమర్‌కు తెలియజేశాము.</string>
-    <string name="job_taken">ఈ పని ఇప్పుడు అందుబాటులో లేదు</string>
-    <string name="answer_first">దయచేసి పనిని అంగీకరించండి లేదా వద్దనండి</string>
+    <string name="away">మీకు %1$s దూరంలో</string>
+    <string name="more_jobs">%1$d పనులు మీ జవాబు కోసం చూస్తున్నాయి</string>
+    <string name="job_yours">ఈ పని మీదే. కస్టమర్‌కు చెప్పాం.</string>
+    <string name="job_taken">ఈ పని ఇప్పుడు లేదు</string>
+    <string name="job_too_far">మీరు ఇప్పుడు చాలా దూరంలో ఉన్నారు, అందుకే ఈ పని దగ్గర ఉన్నవారికి వెళ్తుంది</string>
+    <string name="job_no_time">మీ ఇంకో పని నుంచి ఇక్కడికి టైమ్‌కి రాలేరు</string>
+    <string name="answer_first">“తీసుకుంటాను” లేదా “వద్దు” నొక్కండి</string>
 </resources>

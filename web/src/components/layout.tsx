@@ -1,27 +1,30 @@
 import { useQuery } from '@tanstack/react-query';
 import { Command } from 'cmdk';
-import { BadgePercent, Bell, CalendarCheck, ChartNoAxesColumn, ChevronRight, CircleUser, HardHat, House, Languages, LayoutGrid, LogOut, MapPin, Menu as MenuIcon, PanelLeft, Search, Settings, Smartphone, Star, Tags, Users, X, type LucideIcon } from 'lucide-react';
+import { BadgePercent, Bell, Bike, CalendarCheck, ChartNoAxesColumn, ChevronDown, ChevronRight, CircleUser, HardHat, House, Languages, Layers, LayoutGrid, LogOut, MapPin, MessageSquareWarning, Menu as MenuIcon, PanelLeft, Search, Settings, Smartphone, Store, Tags, Users, WalletCards, X, type LucideIcon } from '@/components/pictures';
 import { Dialog as D } from 'radix-ui';
 import { Suspense, useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
+import { usePopups, type News } from '@/lib/popups';
 import { api, qs } from '@/lib/api';
 import { useAuth, useCan } from '@/lib/auth';
 import { useAction, useDebounced } from '@/lib/hooks';
 import { LANGUAGES, useI18n, useT } from '@/lib/i18n';
 import { ago, cn } from '@/lib/utils';
-import { BrandLoader, LogoMark } from './logo';
+import { BrandLoader, Logo, LogoMark } from './logo';
 import { Button } from './ui/button';
 import { Avatar, Empty, Skeleton } from './ui/display';
 import { Menu, Popover, Tip } from './ui/overlays';
 
 interface Item { to: string; label: string; icon: LucideIcon; perm?: string[] }
-const NAV: { title?: string; items: Item[] }[] = [
-  { items: [{ to: '/', label: 'Overview', icon: House }, { to: '/bookings', label: 'Bookings', icon: CalendarCheck, perm: ['bookings.view'] }] },
-  { title: 'Catalogue', items: [{ to: '/services', label: 'Services', icon: LayoutGrid, perm: ['services.view'] }, { to: '/categories', label: 'Categories', icon: Tags, perm: ['categories.view'] }, { to: '/locations', label: 'Locations', icon: MapPin, perm: ['locations.view'] }, { to: '/translations', label: 'Languages & Translations', icon: Languages, perm: ['translations.view'] }] },
-  { title: 'People', items: [{ to: '/providers', label: 'Service Providers', icon: HardHat, perm: ['providers.view'] }, { to: '/customers', label: 'Customers', icon: Users, perm: ['customers.view'] }, { to: '/reviews', label: 'Reviews & Ratings', icon: Star, perm: ['reviews.view'] }] },
-  { title: 'Growth', items: [{ to: '/promotions', label: 'Promotions', icon: BadgePercent, perm: ['promotions.view'] }, { to: '/apps', label: 'Mobile apps', icon: Smartphone, perm: ['settings.manage'] }, { to: '/reports', label: 'Reports & Analytics', icon: ChartNoAxesColumn, perm: ['reports.view'] }] },
+/** Two businesses, kept apart: services with their providers, and deliveries with their stalls. What is set up once stays folded. */
+const NAV: { title?: string; folded?: boolean; items: Item[] }[] = [
+  { items: [{ to: '/', label: 'Home', icon: House }, { to: '/bookings', label: 'Bookings & orders', icon: CalendarCheck, perm: ['bookings.view'] }] },
+  { title: 'Services', items: [{ to: '/services', label: 'All services', icon: LayoutGrid, perm: ['services.view'] }, { to: '/providers', label: 'Service providers', icon: HardHat, perm: ['providers.view'] }, { to: '/wallet', label: 'Wallets & withdrawals', icon: WalletCards, perm: ['wallet.view', 'wallet.manage'] }] },
+  { title: 'Deliveries', items: [{ to: '/stalls', label: 'Stalls & items', icon: Store, perm: ['services.view'] }, { to: '/delivery-team', label: 'Delivery team', icon: Bike, perm: ['providers.view'] }] },
+  { title: 'Customers', items: [{ to: '/customers', label: 'Customers', icon: Users, perm: ['customers.view'] }, { to: '/tickets', label: 'Tickets & Reviews', icon: MessageSquareWarning, perm: ['tickets.view', 'reviews.view'] }, { to: '/promotions', label: 'Offers & banners', icon: BadgePercent, perm: ['promotions.view'] }] },
+  { title: 'Setup', folded: true, items: [{ to: '/groups', label: 'Home page tabs', icon: Layers, perm: ['categories.view'] }, { to: '/categories', label: 'Categories', icon: Tags, perm: ['categories.view'] }, { to: '/locations', label: 'Locations', icon: MapPin, perm: ['locations.view'] }, { to: '/reports', label: 'Reports', icon: ChartNoAxesColumn, perm: ['reports.view'] }, { to: '/translations', label: 'Languages', icon: Languages, perm: ['translations.view'] }, { to: '/apps', label: 'Mobile apps', icon: Smartphone, perm: ['settings.manage'] }] },
 ];
-const SETTINGS: Item = { to: '/settings', label: 'Settings', icon: Settings, perm: ['settings.manage', 'team.manage', 'roles.manage', 'audit.view'] };
+const SETTINGS: Item = { to: '/settings', label: 'Settings', icon: Settings, perm: ['settings.manage', 'team.manage', 'roles.manage', 'audit.view', 'problems.view'] };
 const EXTRA: Record<string, string> = { '/account': 'Your account' };
 
 function NavItem({ item, mini, onGo }: { item: Item; mini: boolean; onGo?: () => void }) {
@@ -31,11 +34,12 @@ function NavItem({ item, mini, onGo }: { item: Item; mini: boolean; onGo?: () =>
     {({ isActive }) => <><item.icon className={cn('size-[18px] shrink-0', isActive ? 'text-gold-bright' : 'text-muted group-hover:text-white')} strokeWidth={1.75} />{!mini && <span className="truncate">{t(item.label)}</span>}</>}</NavLink></Tip>;
 }
 function Nav({ mini, onGo }: { mini: boolean; onGo?: () => void }) {
-  const t = useT(); const can = useCan(); const ok = (i: Item) => !i.perm || can(...i.perm);
-  return <><nav aria-label={t('Main')} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 pb-4 [scrollbar-width:thin]">{NAV.map((g, i) => { const items = g.items.filter(ok); return items.length ? <div key={i} className={cn(i && (mini ? 'mt-3 border-t pt-3' : 'mt-5'))}>{g.title && !mini && <div className="mb-1 px-3 text-2xs font-medium text-muted">{t(g.title)}</div>}<div className="space-y-0.5">{items.map((x) => <NavItem key={x.to} item={x} mini={mini} onGo={onGo} />)}</div></div> : null; })}</nav>
+  const t = useT(); const can = useCan(); const ok = (i: Item) => !i.perm || can(...i.perm); const { pathname } = useLocation(), [setup, setSetup] = useState(() => localStorage.getItem('mana-setup') === 'open');
+  const fold = () => { localStorage.setItem('mana-setup', setup ? '' : 'open'); setSetup(!setup); };
+  return <><nav aria-label={t('Main')} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 pb-4 [scrollbar-width:thin]">{NAV.map((g, i) => { const items = g.items.filter(ok), shut = !!g.folded && !mini && !setup && !items.some((x) => pathname.startsWith(x.to)); return items.length ? <div key={i} className={cn(i && (mini ? 'mt-3 border-t pt-3' : 'mt-5'))}>{g.title && !mini && (g.folded ? <button type="button" onClick={fold} aria-expanded={!shut} className="mb-1 flex w-full items-center justify-between rounded-control px-3 py-1 text-2xs font-semibold uppercase tracking-wide text-muted hover:text-white">{t(g.title)}<ChevronDown className={cn('size-3.5 transition-transform', shut && '-rotate-90')} /></button> : <div className="mb-1 px-3 text-2xs font-semibold uppercase tracking-wide text-muted">{t(g.title)}</div>)}<div className={cn('space-y-0.5', shut && 'hidden')}>{items.map((x) => <NavItem key={x.to} item={x} mini={mini} onGo={onGo} />)}</div></div> : null; })}</nav>
     {ok(SETTINGS) && <div className="border-t px-3 py-3"><NavItem item={SETTINGS} mini={mini} onGo={onGo} /></div>}</>;
 }
-const Brand = ({ mini }: { mini: boolean }) => <Link to="/" className="flex items-center gap-2.5" aria-label="Homiwell"><span aria-hidden className="[&_path]:fill-gold-bright"><LogoMark size={36} /></span>{!mini && <span aria-hidden className="text-[20px] font-semibold tracking-tight text-white">Homiwell</span>}</Link>;
+const Brand = ({ mini }: { mini: boolean }) => <Link to="/" className="flex items-center gap-2.5" aria-label="Shaan">{mini ? <LogoMark size={28} plain /> : <span aria-hidden className="flex items-center gap-2.5"><Logo height={44} light className="block" /><span className="block w-fit rounded-[5px] bg-gold px-1.5 text-[10.5px] font-bold uppercase leading-[16px] tracking-[0.06em] text-gold-ink">Admin</span></span>}</Link>;
 
 export function Layout() {
   const t = useT(); const { pathname } = useLocation();
@@ -44,7 +48,7 @@ export function Layout() {
   const all = [...NAV.flatMap((g) => g.items), SETTINGS];
   const root = '/' + (pathname.split('/')[1] ?? ''); const here = all.find((i) => i.to === root)?.label ?? EXTRA[root] ?? '';
   const deep = pathname.split('/').length > 2;
-  useEffect(() => { document.title = here ? `${t(here)} · Homiwell` : 'Homiwell'; window.scrollTo(0, 0); }, [pathname, here, t]);
+  useEffect(() => { document.title = here ? `${t(here)} · Shaan` : 'Shaan'; window.scrollTo(0, 0); }, [pathname, here, t]);
   return <div className="min-h-dvh">
     <a href="#main" className="sr-only z-70 rounded-control bg-brand px-4 py-2 text-white focus:not-sr-only focus:fixed focus:left-4 focus:top-3">{t('Skip to content')}</a>
     <aside className={cn('fixed inset-y-0 left-0 on-navy z-30 hidden flex-col bg-brand transition-[width] duration-200 lg:flex', mini ? 'w-[68px]' : 'w-[252px]')}><div className={cn('flex h-[68px] shrink-0 items-center', mini ? 'justify-center' : 'px-5')}><Brand mini={mini} /></div><Nav mini={mini} /></aside>
@@ -73,8 +77,9 @@ function Account() {
 }
 function Notifications() {
   const t = useT(); const go = useNavigate(); const [open, setOpen] = useState(false);
-  const { data } = useQuery({ queryKey: ['notifications'], queryFn: () => api.get<{ unread: number; items: { id: string; title: string; body: string; link: string | null; readAt: string | null; createdAt: string }[] }>('/admin/notifications'), refetchInterval: 60_000 });
+  const { data } = useQuery({ queryKey: ['notifications'], queryFn: () => api.get<{ unread: number; items: News[] }>('/admin/notifications'), refetchInterval: 30_000 });
   const read = useAction((id?: string) => api.post('/admin/notifications/read', { id }));
+  usePopups(data?.items, (n) => { read.mutate(n.id); if (n.link?.startsWith('/')) go(n.link); });
   return <Popover open={open} onOpenChange={setOpen} className="w-[min(380px,calc(100vw-24px))]" trigger={<Button variant="ghost" size="icon" className="relative" aria-label={data?.unread ? t('Notifications, {n} unread', { n: data.unread }) : t('Notifications')}><Bell />{!!data?.unread && <span className="absolute right-1.5 top-1.5 size-2 rounded-full bg-danger ring-2 ring-canvas" />}</Button>}>
     <div className="flex items-center justify-between border-b px-4 py-3"><span className="text-sm font-semibold">{t('Notifications')}</span>{!!data?.unread && <button onClick={() => read.mutate(undefined)} className="text-xs font-medium text-brand hover:underline">{t('Mark all as read')}</button>}</div>
     <div className="max-h-[60vh] overflow-y-auto">{!data ? <div className="space-y-3 p-4"><Skeleton /><Skeleton className="w-2/3" /></div> : !data.items.length ? <Empty compact icon={<Bell />} title={t('You are all caught up')}>{t('New bookings and applications will appear here.')}</Empty>
@@ -86,10 +91,10 @@ function GlobalSearch() {
   const t = useT(); const go = useNavigate(); const can = useCan();
   const [open, setOpen] = useState(false), [term, setTerm] = useState(''); const q = useDebounced(term.trim(), 200);
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key.toLowerCase() === 'k' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); setOpen((o) => !o); } }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, []);
-  const { data, isFetching } = useQuery({ queryKey: ['search', q], queryFn: () => api.get<Record<string, { id: string; title: string; subtitle: string }[]>>(`/admin/search${qs({ q })}`), enabled: open && q.length > 1 });
+  const { data, isFetching } = useQuery({ queryKey: ['search', q], queryFn: () => api.get<Record<string, { id: string; title: string; subtitle: string; stallId?: string | null }[]>>(`/admin/search${qs({ q })}`), enabled: open && q.length > 1 });
   const pick = (to: string) => { go(to); setOpen(false); setTerm(''); };
-  const groups = (['bookings', 'services', 'providers', 'customers'] as const).filter((k) => data?.[k]?.length);
-  const icons = { bookings: CalendarCheck, services: LayoutGrid, providers: HardHat, customers: Users }, titles = { bookings: 'Bookings', services: 'Services', providers: 'Service Providers', customers: 'Customers' };
+  const groups = (['bookings', 'stalls', 'services', 'providers', 'customers'] as const).filter((k) => data?.[k]?.length);
+  const icons = { bookings: CalendarCheck, stalls: Store, services: LayoutGrid, providers: HardHat, customers: Users }, titles = { bookings: 'Bookings & orders', stalls: 'Stalls & items', services: 'Services', providers: 'Providers and delivery people', customers: 'Customers' };
   const row = 'flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 data-[selected=true]:bg-hover', head = '[&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:pt-2.5 [&_[cmdk-group-heading]]:text-2xs [&_[cmdk-group-heading]]:text-muted';
   const pages: ReactNode = <Command.Group heading={t('Go to')} className={head}>{[...NAV.flatMap((g) => g.items), SETTINGS].filter((i) => (!i.perm || can(...i.perm)) && (!q || t(i.label).toLowerCase().includes(q.toLowerCase()))).map((i) => <Command.Item key={i.to} value={i.to} onSelect={() => pick(i.to)} className={row}><i.icon className="size-4 text-muted" />{t(i.label)}</Command.Item>)}</Command.Group>;
   return <>
@@ -99,7 +104,7 @@ function GlobalSearch() {
         <Command.List className="max-h-[56vh] overflow-y-auto p-2">
           {q.length > 1 && !isFetching && <Command.Empty className="py-10 text-center text-sm text-muted">{t('Nothing found for “{q}”', { q })}</Command.Empty>}
           {q.length > 1 && isFetching && !data && <div className="space-y-2 p-3"><Skeleton /><Skeleton className="w-2/3" /></div>}
-          {q.length > 1 && groups.map((g) => { const I = icons[g]; return <Command.Group key={g} heading={t(titles[g])} className={head}>{data![g]!.map((r) => <Command.Item key={r.id} value={g + r.id} onSelect={() => pick(`/${g}/${r.id}`)} className={row}><I className="size-4 shrink-0 text-muted" /><span className="min-w-0"><span className="block truncate text-sm">{r.title}</span><span className="block truncate text-xs text-muted">{r.subtitle}</span></span></Command.Item>)}</Command.Group>; })}
+          {q.length > 1 && groups.map((g) => { const I = icons[g]; return <Command.Group key={g} heading={t(titles[g])} className={head}>{data![g]!.map((r) => <Command.Item key={r.id} value={g + r.id} onSelect={() => pick(r.stallId ? `/stalls/${r.stallId}` : `/${g}/${r.id}`)} className={row}><I className="size-4 shrink-0 text-muted" /><span className="min-w-0"><span className="block truncate text-sm">{r.title}</span><span className="block truncate text-xs text-muted">{r.subtitle}</span></span></Command.Item>)}</Command.Group>; })}
           {pages}
         </Command.List></Command></D.Content></D.Portal></D.Root></>;
 }

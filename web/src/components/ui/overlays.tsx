@@ -1,4 +1,4 @@
-import { X } from 'lucide-react';
+import { CircleAlert, CircleCheck, pictureUrl, X } from '@/components/pictures';
 import { AlertDialog as A, Dialog as D, DropdownMenu as M, Popover as P, Tooltip as T } from 'radix-ui';
 import { createContext, use, useCallback, useState, type ReactNode } from 'react';
 import { useT } from '@/lib/i18n';
@@ -6,14 +6,17 @@ import { cn } from '@/lib/utils';
 import { Button } from './button';
 import { Field, Textarea } from './fields';
 
-const veil = 'fixed inset-0 z-50 bg-[#0f1e3a]/30 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0';
+const veil = 'fixed inset-0 z-50 bg-[#2f7a5a]/30 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0';
 const box = 'fixed left-1/2 top-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-[14px] bg-white shadow-pop outline-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=open]:zoom-in-97';
 
-interface PanelProps { open: boolean; onClose: () => void; title: ReactNode; description?: ReactNode; children: ReactNode; footer?: ReactNode; className?: string }
+interface PanelProps { open: boolean; onClose: () => void; title: ReactNode; description?: ReactNode; children: ReactNode; footer?: ReactNode; className?: string; /** Opens with this picture on a warm top, such as 'money'. */ art?: string }
+/** The top of a popup: its photo, or an icon where we have none. */
+const Banner = ({ art }: { art: string }) => pictureUrl(art) ? <div aria-hidden className="h-40 shrink-0 overflow-hidden rounded-t-[22px] bg-sand"><img src={pictureUrl(art)} alt="" className="size-full object-cover duration-300 animate-in zoom-in-105" /></div> : <div aria-hidden className="relative grid h-36 shrink-0 place-items-center overflow-hidden rounded-t-[22px] bg-sand"><span className="absolute size-80 rounded-full bg-white/40" /><span className="absolute size-56 rounded-full bg-white/40" /><span className="relative grid size-20 place-items-center rounded-full bg-white text-bronze shadow-card duration-300 animate-in zoom-in-75">{art === 'warning' ? <CircleAlert className="size-10" /> : <CircleCheck className="size-10" />}</span></div>;
 const Head = ({ title, description }: { title: ReactNode; description?: ReactNode }) => { const t = useT(); return <div className="flex items-start justify-between gap-4 px-6 pb-4 pt-5"><div className="min-w-0"><D.Title className="text-base font-semibold">{title}</D.Title>{description ? <D.Description className="mt-1 text-sm text-muted">{description}</D.Description> : <D.Description className="sr-only">{title}</D.Description>}</div><D.Close asChild><Button variant="ghost" size="iconSm" aria-label={t('Close')} className="-mr-2 -mt-1"><X /></Button></D.Close></div>; };
-export function Dialog({ open, onClose, title, description, children, footer, className }: PanelProps) {
+const CloseCorner = () => { const t = useT(); return <D.Close asChild><Button variant="ghost" size="iconSm" aria-label={t('Close')} className="absolute right-3 top-3 rounded-full bg-white/80"><X /></Button></D.Close>; };
+export function Dialog({ open, onClose, title, description, children, footer, className, art }: PanelProps) {
   return <D.Root open={open} onOpenChange={(o) => !o && onClose()}><D.Portal><D.Overlay className={veil} />
-    <D.Content className={cn(box, 'max-w-lg', className)}><Head title={title} description={description} /><div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6">{children}</div>{footer && <div className="flex flex-wrap justify-end gap-2 border-t px-6 py-4">{footer}</div>}</D.Content></D.Portal></D.Root>;
+    <D.Content className={cn(box, 'max-w-lg', art && 'rounded-[22px]', className)}>{art ? <><Banner art={art} /><div className="px-6 pb-4 pt-5 text-center"><D.Title className="text-xl font-semibold">{title}</D.Title>{description ? <D.Description className="mt-1.5 text-sm text-muted">{description}</D.Description> : <D.Description className="sr-only">{title}</D.Description>}</div><CloseCorner /></> : <Head title={title} description={description} />}<div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6">{children}</div>{footer && <div className="flex flex-wrap justify-end gap-2 border-t px-6 py-4">{footer}</div>}</D.Content></D.Portal></D.Root>;
 }
 /** Side panel for create and edit forms, so the list stays in view behind it. */
 export function Sheet({ open, onClose, title, description, children, footer, className }: PanelProps) {
@@ -39,7 +42,7 @@ export function Menu({ trigger, items, align = 'end', header }: { trigger: React
 }
 export const TooltipProvider = ({ children }: { children: ReactNode }) => <T.Provider delayDuration={250}>{children}</T.Provider>;
 
-interface Ask { title: string; body?: ReactNode; confirm: string; /** Label for backing out, where "Cancel" would be ambiguous. */ keep?: string; danger?: boolean; reason?: { label: string; required?: boolean; placeholder?: string }; run: (reason: string) => Promise<unknown> }
+interface Ask { title: string; body?: ReactNode; /** A picture other than the usual warning or tick. */ art?: string; confirm: string; /** Label for backing out, where "Cancel" would be ambiguous. */ keep?: string; danger?: boolean; reason?: { label: string; required?: boolean; placeholder?: string }; run: (reason: string) => Promise<unknown> }
 const ConfirmCtx = createContext<(a: Ask) => void>(null!);
 /** One confirmation dialog for the app. It stays open, with a spinner, until the action finishes. */
 export function ConfirmProvider({ children }: { children: ReactNode }) {
@@ -53,10 +56,10 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
     try { await ask!.run(reason.trim()); setOpen(false); } catch { /* the action has already shown the error */ } finally { setBusy(false); }
   };
   return <ConfirmCtx value={start}>{children}
-    <A.Root open={open} onOpenChange={(o) => !busy && setOpen(o)}><A.Portal><A.Overlay className={veil} /><A.Content className={cn(box, 'max-w-md p-6')}>
-      <A.Title className="text-base font-semibold">{ask?.title}</A.Title><A.Description asChild><div className="mt-1.5 text-sm text-muted">{ask?.body}</div></A.Description>
+    <A.Root open={open} onOpenChange={(o) => !busy && setOpen(o)}><A.Portal><A.Overlay className={veil} /><A.Content className={cn(box, 'max-w-md overflow-hidden rounded-[22px]')}>{ask && <Banner art={ask.art ?? (ask.danger ? 'warning' : 'done')} />}<div className="min-h-0 overflow-y-auto p-6 pt-5">
+      <A.Title className="text-center text-xl font-semibold">{ask?.title}</A.Title><A.Description asChild><div className="mt-1.5 text-center text-sm text-muted">{ask?.body}</div></A.Description>
       {ask?.reason && <Field className="mt-4" label={ask.reason.label} required={ask.reason.required} error={missing && !reason.trim() ? 'This is required' : undefined}>{(a) => <Textarea {...a} autoFocus value={reason} onChange={(e) => setReason(e.target.value)} placeholder={ask.reason!.placeholder} />}</Field>}
-      <div className="mt-6 flex justify-end gap-2"><A.Cancel asChild><Button variant="outline" disabled={busy}>{ask?.keep ?? t('Cancel')}</Button></A.Cancel><Button variant={ask?.danger ? 'danger' : 'primary'} loading={busy} onClick={go}>{ask?.confirm}</Button></div>
-    </A.Content></A.Portal></A.Root></ConfirmCtx>;
+      <div className="mt-6 grid grid-cols-2 gap-2.5 [&>button]:h-auto [&>button]:min-h-11 [&>button]:whitespace-normal [&>button]:py-2"><A.Cancel asChild><Button variant="outline" disabled={busy}>{ask?.keep ?? t('Cancel')}</Button></A.Cancel><Button variant={ask?.danger ? 'danger' : 'primary'} loading={busy} onClick={go}>{ask?.confirm}</Button></div>
+    </div></A.Content></A.Portal></A.Root></ConfirmCtx>;
 }
 export const useConfirm = () => use(ConfirmCtx);

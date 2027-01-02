@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { rows } from '../db.ts';
 
 const storeUrl = z.union([z.literal(''), z.url({ protocol: /^https$/, hostname: /^play\.google\.com$/, error: 'Paste the link from Google Play. It starts with https://play.google.com/' })]).default('');
+const waitDays = z.number('Enter a number of days').int('Enter whole days').min(1, 'Enter 1 or more').max(365, 'Enter 365 or less').default(1);
 export const settingsSchema = z.object({
   businessName: z.string().trim().min(1, 'Business name is required').max(80),
   tagline: z.string().trim().max(120),
@@ -13,11 +14,26 @@ export const settingsSchema = z.object({
   paymentsEnabled: z.boolean(),
   acceptNewProviders: z.boolean(),
   requireIdentityForApproval: z.boolean(),
-});
+  /** Rupees. A provider cannot withdraw less at once. */
+  minWithdrawal: z.number('Enter an amount').min(1, 'Enter 1 or more').max(100_000).default(100),
+  /** Whole days that earned money stays before it can be taken out. With 1, what came in up to last midnight can go today. */
+  providerWaitDays: waitDays,
+  ownerWaitDays: waitDays,
+  /** Work that was not good is done again for free within these days. 0 switches the promise off. */
+  redoDays: z.number('Enter a number of days').int('Enter whole days').min(0, 'Enter 0 or more').max(60, 'Enter 60 or less').default(7),
+  /** Rupees added to every visit for coming to the door. With 0 nobody sees it. Orders from shops never have it. */
+  doorstepFee: z.number('Enter an amount').min(0, 'Enter 0 or more').max(10_000, 'Enter 10,000 or less').default(0),
+  /** Who gets the doorstep cost: the person who comes, or Shaan. */
+  doorstepToProvider: z.boolean().default(true),
+  /** Added to every visit. With 0 nobody sees it. */
+  gstPercent: z.number('Enter a percentage').min(0, 'Enter 0 or more').max(40, 'Enter 40 or less').default(0),
+  /** Printed on bills. Empty for a business without GST. */
+  gstin: z.string().trim().toUpperCase().pipe(z.union([z.literal(''), z.string().regex(/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/, 'Enter the 15 characters of your GST number, or leave this empty')])).default(''),
+}).refine((s) => !s.gstPercent || s.gstin, { path: ['gstPercent'], message: 'Enter your GST number first. GST can only be charged with one.' });
 export type Settings = z.infer<typeof settingsSchema>;
 export const defaultSettings: Settings = {
-  businessName: 'Homiwell', tagline: 'Local Services. Made Easy.', supportPhone: '', supportEmail: '', address: '', customerStoreUrl: '', providerStoreUrl: '',
-  paymentsEnabled: true, acceptNewProviders: true, requireIdentityForApproval: false,
+  businessName: 'Shaan', tagline: 'Local Services. Made Easy.', supportPhone: '', supportEmail: '', address: '', customerStoreUrl: '', providerStoreUrl: '',
+  paymentsEnabled: true, acceptNewProviders: true, requireIdentityForApproval: false, minWithdrawal: 100, providerWaitDays: 1, ownerWaitDays: 1, redoDays: 7, doorstepFee: 0, doorstepToProvider: true, gstPercent: 0, gstin: '',
 };
 export async function getSettings(): Promise<Settings> {
   const stored = await rows('SELECT key, value FROM settings');

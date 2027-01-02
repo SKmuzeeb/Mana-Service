@@ -7,7 +7,7 @@ import { splash } from '../web/brand/splash';
 const api = 'http://localhost:4000';
 const dir = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 export default defineConfig({
-  plugins: [react(), tailwindcss(), splash(undefined, true)],
+  plugins: [react(), tailwindcss(), splash()],
   // `@` is the shared design system and helpers in ../web. `~` is this site.
   resolve: { alias: { '@': dir('../web/src'), '~': dir('./src') }, dedupe: ['react', 'react-dom', 'react-router', '@tanstack/react-query'] },
   server: { port: 5174, strictPort: true, proxy: { '/api': api, '/uploads': api } },

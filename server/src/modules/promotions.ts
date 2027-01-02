@@ -15,6 +15,7 @@ const body = z.object({
   name: text(120, 'Name'), description: optText(500), type: z.enum(['campaign', 'banner', 'service_offer', 'coupon', 'featured']), bannerUrl: optUpload, startsAt: isoDate, endsAt: isoDate,
   discountType: z.enum(['percent', 'flat']).nullish(), discountValue: z.number().positive('Enter a value above 0').nullish(), maxDiscount: z.number().positive().nullish(), minOrder: z.number().min(0).default(0),
   allServices: z.boolean().default(true), serviceIds: z.array(uuid).max(500).default([]), isActive: z.boolean().default(true),
+  linkUrl: z.union([z.literal('').transform(() => null), z.url({ protocol: /^https$/, error: 'Paste a link that starts with https://' }).max(500)]).nullish(),
   couponCode: z.string().trim().toUpperCase().nullish(), usageLimit: z.number().int().positive().nullish(), perCustomerLimit: z.number().int().positive().nullish(),
 }).superRefine((b, c) => {
   const bad = (path: string, message: string) => c.addIssue({ code: 'custom', path: [path], message });
@@ -32,7 +33,7 @@ async function save(id: string | null, b: z.infer<typeof body>, db: Db) {
   const { serviceIds, couponCode, usageLimit, perCustomerLimit, ...d } = b;
   const discounted = !['banner', 'featured'].includes(b.type);
   const all = !['featured', 'service_offer'].includes(b.type) && b.allServices;
-  const data = { ...d, allServices: all, bannerUrl: b.bannerUrl ?? null, discountType: discounted ? b.discountType : null, discountValue: discounted ? b.discountValue : null, maxDiscount: discounted && b.discountType === 'percent' ? b.maxDiscount ?? null : null, minOrder: discounted ? b.minOrder : 0 };
+  const data = { ...d, allServices: all, bannerUrl: b.bannerUrl ?? null, linkUrl: b.type === 'banner' ? b.linkUrl ?? null : null, discountType: discounted ? b.discountType : null, discountValue: discounted ? b.discountValue : null, maxDiscount: discounted && b.discountType === 'percent' ? b.maxDiscount ?? null : null, minOrder: discounted ? b.minOrder : 0 };
   const p = id ? await update('promotions', id, data, db) : await insert('promotions', data, db);
   if (!p) throw notFound('Promotion');
   await db.query('DELETE FROM promotion_services WHERE promotion_id = $1', [p.id]);

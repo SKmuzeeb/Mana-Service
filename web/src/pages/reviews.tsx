@@ -1,21 +1,20 @@
-import { ChevronLeft, ChevronRight, MessageSquare, Star } from 'lucide-react';
+import { ChevronLeft, ChevronRight, MessageSquare, Star } from '@/components/pictures';
 import { NoMatches, useSearch } from '@/components/list-page';
 import { Picker } from '@/components/pickers';
 import { ReviewItem } from '@/components/review-item';
 import { Button } from '@/components/ui/button';
-import { Empty, ErrorState, PageHead, Panel, PanelHead, Skeleton, Stars, Tabs } from '@/components/ui/display';
+import { Empty, ErrorState, Panel, PanelHead, Skeleton, Stars, Tabs } from '@/components/ui/display';
 import { FilterSelect, SearchInput } from '@/components/ui/fields';
 import { useGet, useList, useListState } from '@/lib/hooks';
 import { useT } from '@/lib/i18n';
 import { Link } from 'react-router';
 import { cn, num } from '@/lib/utils';
 
-export default function Reviews() {
-  const t = useT(); const { values: v, update, query } = useListState(); const [term, setTerm] = useSearch(v, update); const list = useList<any>('/admin/reviews', query.replace(/&?providerName=[^&]*|&?serviceName=[^&]*/g, '')); const s = useGet('/admin/reviews/summary').data; const d = list.data;
+export function ReviewList() {
+  const t = useT(); const { values: v, update, query } = useListState(); const [term, setTerm] = useSearch(v, update); const list = useList<any>('/admin/reviews', query.replace(/&?(providerName|serviceName|view)=[^&]*/g, '')); const s = useGet('/admin/reviews/summary').data; const d = list.data;
   const pages = d ? Math.ceil(d.meta.total / d.meta.pageSize) : 1; const filtered = v.search || v.status || v.rating || v.responded || v.providerId || v.serviceId; const clear = () => { setTerm(''); update({ search: undefined, status: undefined, rating: undefined, responded: undefined, providerId: undefined, providerName: undefined, serviceId: undefined, serviceName: undefined }); };
   const total = s ? Object.values(s.distribution as Record<string, number>).reduce((a, b) => a + b, 0) : 0;
   return <>
-    <PageHead title={t('Reviews & Ratings')} description={t('Read what customers say, reply, and hide anything abusive.')} />
     <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_300px]"><div className="min-w-0"><Tabs className="mb-4" value={v.status ?? (v.responded === 'false' ? 'unanswered' : '')} onChange={(x) => update({ status: x && x !== 'unanswered' ? x : undefined, responded: x === 'unanswered' ? 'false' : undefined })} items={[{ value: '', label: t('All'), count: s?.total }, { value: 'unanswered', label: t('No reply yet') }, { value: 'flagged', label: t('Flagged'), count: s?.flagged }, { value: 'hidden', label: t('Hidden') }]} />
       <Panel className="overflow-hidden"><div className="flex flex-wrap gap-2 border-b px-4 py-3"><SearchInput value={term} onChange={setTerm} placeholder={t('Search reviews')} className="w-full sm:w-60" /><FilterSelect value={v.rating} onChange={(rating) => update({ rating })} all={t('Any rating')} options={['5', '4', '3', '2', '1', '1,2'].map((r) => ({ value: r, label: r === '1,2' ? t('2 stars or less') : t(r === '1' ? '1 star' : '{n} stars', { n: r }) }))} /><div className="w-full sm:w-44"><Picker source="service" value={v.serviceId ? { id: v.serviceId, name: v.serviceName ?? '' } : null} onChange={(x) => update({ serviceId: x?.id, serviceName: x?.name })} placeholder={t('Any service')} /></div><div className="w-full sm:w-44"><Picker source="provider" value={v.providerId ? { id: v.providerId, name: v.providerName ?? '' } : null} onChange={(x) => update({ providerId: x?.id, providerName: x?.name })} placeholder={t('Any provider')} /></div></div>
         {list.error ? <ErrorState error={list.error} retry={() => list.refetch()} /> : !d ? <div className="space-y-6 p-5">{[1, 2, 3].map((i) => <div key={i} className="flex gap-4"><Skeleton className="size-9 rounded-full" /><div className="flex-1 space-y-2"><Skeleton className="w-40" /><Skeleton className="w-3/4" /></div></div>)}</div> : d.data.length ? <div className={cn('divide-y transition-opacity', list.isPlaceholderData && 'opacity-60')}>{d.data.map((r) => <ReviewItem key={r.id} r={r} />)}</div> : filtered ? <NoMatches clear={clear} /> : <Empty icon={<MessageSquare />} title={t('No reviews yet')}>{t('Customers can review a booking once it is completed.')}</Empty>}

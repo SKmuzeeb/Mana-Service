@@ -18,13 +18,16 @@ export async function requestLanguage(req: Request) {
   return l.codes.includes(wanted) ? wanted : (l.codes.length && req.acceptsLanguages(l.codes)) || l.fallback;
 }
 
-/** SQL for one translated column with fallback. Empty strings also fall back. `lang` is a bound placeholder. */
+/** SQL for one translated column. What the office typed comes first, then our own translation of the English, then the default language. Empty strings also fall back. `lang` is a bound placeholder. */
+/** What a booking is called: its service, and how many more things are in the basket. */
+export const jobName = (lang: string) => `(${tr('service', 'name', 'b.service_id', lang)} || CASE WHEN b.more > 0 THEN ' +' || b.more ELSE '' END)`;
+export const jobNameOf = () => `(${nameOf('service', 'b.service_id')} || CASE WHEN b.more > 0 THEN ' +' || b.more ELSE '' END)`;
 export const tr = (kind: 'service' | 'category', col: string, idSql: string, lang: string) =>
-  `(SELECT x.${col} FROM ${kind}_translations x JOIN languages xl ON xl.code = x.language
-    WHERE x.${kind}_id = ${idSql} AND x.${col}::text NOT IN ('', '{}') AND (x.language = ${lang} OR xl.is_default)
-    ORDER BY (x.language = ${lang}) DESC LIMIT 1)`;
+  `(SELECT CASE WHEN xt.language = ${lang} THEN xt.${col} ELSE coalesce(auto_text(xt.${col}, ${lang}), xt.${col}) END FROM ${kind}_translations xt JOIN languages xl ON xl.code = xt.language
+    WHERE xt.${kind}_id = ${idSql} AND xt.${col}::text NOT IN ('', '{}') AND (xt.language = ${lang} OR xl.is_default)
+    ORDER BY (xt.language = ${lang}) DESC LIMIT 1)`;
 /** Default-language name, for admin tables. */
 export const nameOf = (kind: 'service' | 'category', idSql: string) =>
-  `(SELECT x.name FROM ${kind}_translations x JOIN languages xl ON xl.code = x.language WHERE x.${kind}_id = ${idSql} ORDER BY xl.is_default DESC, xl.sort_order LIMIT 1)`;
+  `(SELECT xt.name FROM ${kind}_translations xt JOIN languages xl ON xl.code = xt.language WHERE xt.${kind}_id = ${idSql} ORDER BY xl.is_default DESC, xl.sort_order LIMIT 1)`;
 export const placeOf = (idSql: string) =>
   `(SELECT string_agg(anc.name, ', ' ORDER BY array_position(plc.path, anc.id) DESC) FROM locations plc JOIN locations anc ON anc.id = ANY(plc.path) AND anc.type NOT IN ('country','state') WHERE plc.id = ${idSql})`;

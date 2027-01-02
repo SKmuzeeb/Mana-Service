@@ -35,7 +35,7 @@ route('put', '/admin/reviews/:id/response', { tag, summary: 'Reply to a review',
   const r = await update('reviews', params.id!, { adminResponse: b.response, respondedAt: new Date() });
   if (!r) throw notFound('Review');
   const out = await get(r.id);
-  await notifyProfile('customers', r.customer_id, { type: 'review', title: 'Homiwell replied to your review', body: b.response.slice(0, 140) });
+  await notifyProfile('customers', r.customer_id, { type: 'review', title: 'Shaan replied to your review', body: b.response.slice(0, 140) });
   await audit(user, 'respond', 'review', r.id, `Replied to the review on ${out!.booking_code}`);
   return out;
 });

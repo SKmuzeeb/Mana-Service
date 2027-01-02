@@ -4,7 +4,7 @@ import { one, pool } from '../src/db.ts';
 import { hashPassword } from '../src/lib/crypto.ts';
 import { migrate } from '../src/lib/migrate.ts';
 import { seed } from '../src/lib/seed.ts';
-import { outbox } from '../src/lib/sms.ts';
+import { outbox } from '../src/lib/mail.ts';
 import { app } from '../src/app.ts';
 
 export const PASSWORD = 'Test-password-1';
@@ -21,15 +21,17 @@ export async function staff(role: string) {
   const r = await http().post('/api/v1/auth/login').send({ email: mail, password: PASSWORD });
   return client(r.body.data.accessToken);
 }
-/** Asks for a code and reads it from the test outbox. */
-export async function codeFor(phone: string, purpose: 'register' | 'reset' = 'register', type: 'customer' | 'provider' = 'customer') {
-  await pool.query("UPDATE phone_codes SET created_at = created_at - interval '1 minute'"); // step past the resend wait
-  const r = await http().post('/api/v1/auth/code').send({ type, phone, purpose });
+/** Asks for a reset code and reads it from the test outbox. */
+export async function codeFor(login: string, type: 'customer' | 'provider' = 'customer') {
+  await pool.query("UPDATE login_codes SET created_at = created_at - interval '1 minute'"); // step past the resend wait
+  const r = await http().post('/api/v1/auth/code').send({ type, login });
   if (r.status !== 200) throw new Error(JSON.stringify(r.body));
   return outbox.at(-1)!.code;
 }
-export async function app_(type: 'customer' | 'provider', phone: string, extra = {}) {
-  const r = await http().post(`/api/v1/auth/register/${type}`).send({ fullName: `Test ${type}`, phone, password: PASSWORD, code: await codeFor(phone, 'register', type), ...extra });
+/** Their email address follows from the phone number. */
+export const mailOf = (phone: string) => `p${phone.replace(/\D/g, '').slice(-10)}@people.test`;
+export async function app_(type: 'customer' | 'provider' | 'owner', phone: string, extra = {}) {
+  const r = await http().post(`/api/v1/auth/register/${type}`).send({ fullName: `Test ${type}`, phone, email: mailOf(phone), password: PASSWORD, ...extra });
   if (r.status !== 201) throw new Error(JSON.stringify(r.body));
   return client(r.body.data.accessToken);
 }

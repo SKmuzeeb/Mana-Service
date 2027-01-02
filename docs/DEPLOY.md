@@ -1,4 +1,4 @@
-# Homiwell: addresses, deploying and limits
+# Shaan: addresses, deploying and limits
 
 Checked on 27 December 2026.
 
@@ -54,6 +54,8 @@ Set up once:
     npm run apps:upload prod      # builds both apps for that environment and puts them behind the QR codes in Admin > Mobile apps
     npm run apps:store prod       # makes the files for Google Play
 
+Dev's database keeps the apps of Dev and QA (`APPS_IN` in `deploy/settings.ts`), and QA's download links lead there. Production keeps its own.
+
 Download pages: https://homiwell.techenzo.com/app (customers) and https://homiwell.techenzo.com/work/app (providers). dev and QA have the same two pages, `/app` and `/work/app`, on their own addresses.
 
 Commit and push `mobile/` and `shared/` first: the build waits for the "App code" run on GitHub. Keep each app under about 30 MB, because Catalyst sends an empty file above that.
@@ -66,7 +68,7 @@ An installed app compares its build with the newest upload each time it opens, a
 
 In Google Cloud Console, open the web client in `GOOGLE_CLIENT_ID` and add all four addresses (dev, QA and both for production) under **Authorized JavaScript origins**, without a slash at the end. Until then the Google button shows an error.
 
-In the phone apps, Google's own "Choose an account" window opens inside the app. For that, the same Google project has one **Android** client per app, with the app ID (`com.manaservices.app`, `com.manaservices.provider`) and the SHA-1 fingerprint of our signing key. If Google Play signs the apps later, add one more Android client per app with the fingerprint that Play Console shows. A phone that cannot open the window uses its browser.
+In the phone apps, Google's own "Choose an account" window opens inside the app. For that, the same Google project has one **Android** client per app, with the app ID (`com.manaservices.app`, `com.manaservices.provider`; from Google Play `com.homiwell.app`, `com.homiwell.provider`) and the SHA-1 fingerprint of our signing key. If Google Play signs the apps later, add one more Android client per app with the fingerprint that Play Console shows. A phone that cannot open the window uses its browser.
 
 ## Watching for errors
 
@@ -82,23 +84,17 @@ Catalyst console > Connect > AppSail > the service > Logs. `"level":50` or more 
 | Aiven PostgreSQL | May be switched off when unused | `keep-awake.yml` visits production once a day. It runs only after the code is on GitHub's main branch |
 | GitHub Actions | Free for public repositories | |
 | Google sign-in | Free for name and email only | |
-| Password codes | **None sent in production until WhatsApp is set up** (below); people call the office. dev and QA show the code on the page and send nothing | Meta charges for each delivered WhatsApp code. For SMS instead, set `SMS_PROVIDER=msg91` with its key and template once there is a paid MSG91 account with DLT registration. `SMS_DAILY_LIMIT` caps it at 500 a day |
+| Password codes | Sent by email in production, at most 200 a day (`MAIL_DAILY_LIMIT`). dev and QA show the code on the page and send nothing | The mailbox may have its own daily limit |
 
 A site that is busy all day runs about 720 hours a month: roughly **$14 a month**. Zoho also has a one-time credit for new customers; whether this account can claim it is shown in its billing page.
 
 Photos and the Android apps are kept in the database, so they count towards its size. A photo takes about 0.1 to 0.3 MB.
 
-## Password codes on WhatsApp
+## Password codes by email
 
-Codes go straight through Meta's WhatsApp Cloud API. The owner of the business does steps 1 to 5 once:
+The server signs in to a mailbox and sends the code from there. `MAIL_HOST` (`smtp.gmail.com` if empty), `MAIL_PORT` (465), `MAIL_USER`, `MAIL_PASSWORD` and `MAIL_FROM` go into `deploy/private/prod.json` and the `APP_SETTINGS` secret. The mailbox must be allowed to send as `MAIL_FROM`; people see it as "Shaan". For Gmail, `MAIL_PASSWORD` is an app password.
 
-1. At https://developers.facebook.com/apps create an app with the use case "Connect with customers through WhatsApp".
-2. Add a phone number that is not on WhatsApp, and register it.
-3. Add a way to pay in the Billing Hub, with INR as the currency. Meta stops messages from accounts in India in other currencies from 1 January 2027.
-4. In WhatsApp Manager create a template: category **Authentication**, type **Copy code**, name `password_code`, language English. Wait until it is approved.
-5. In Business Settings > System users, make a token for the app with `whatsapp_business_messaging`. Choose no expiry if Meta offers it: when a token expires, codes stop.
-
-Then put `RESET_CODES` (`whatsapp`), `WHATSAPP_PHONE_ID` (the *Phone number ID*, not the number itself) and `WHATSAPP_TOKEN` into `deploy/private/prod.json` and the `APP_SETTINGS` secret, and release. `WHATSAPP_LANGUAGE` is `en`; if the template was made in English (US), use `en_US`. If a code cannot be sent, the log says why ("WhatsApp answered ..."); the page never does, because that would show who has an account. `SMS_DAILY_LIMIT` caps codes of both kinds.
+If a code cannot be sent, the log says why. The page does not say whether an account exists. An account without an email address gets no code: the office can add the address, or give a new password.
 
 ## Online payments (Cashfree)
 

@@ -4,7 +4,7 @@
     <string name="offline_body">Check your internet connection and try again.</string>
     <string name="retry">Try again</string>
     <string name="no_app">No app on this phone can open this link</string>
-    <string name="test_help">This is a test version. It needs the same Wi-Fi as the computer running Homiwell. If the computer’s address changed, enter the new one.</string>
+    <string name="test_help">This is a test version. It needs the same Wi-Fi as the computer running Shaan. If the computer’s address changed, enter the new one.</string>
     <string name="test_address">Server address</string>
     <string name="channel_news">News about your bookings</string>
     <string name="channel_jobs">New jobs that ring</string>
@@ -15,5 +15,7 @@
     <string name="more_jobs">%1$d jobs are waiting for your answer</string>
     <string name="job_yours">The job is yours. The customer has been told.</string>
     <string name="job_taken">This job is no longer free</string>
+    <string name="job_too_far">You are too far away now, so this job goes to someone closer</string>
+    <string name="job_no_time">You could not get there in time from your other job</string>
     <string name="answer_first">Please accept or decline the job</string>
 </resources>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- One colour, for phones that tint their icons. -->
+    <group android:translateX="26.324" android:translateY="61.622" android:scaleX="0.074" android:scaleY="0.074">
+        <path android:fillColor="#55FFFFFF" android:pathData="M352 -178H526L700 130H178Z" />
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="36" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M35 -70H0a35 35 0 0 0 0 70a35 35 0 0 1 0 70H-35M98 70V-230A66 66 0 0 1 164 -296H384A55 55 0 0 1 439 -262M98 -15A55 55 0 0 1 208 -15V70M672 70V-15A55 55 0 0 1 782 -15V70" />
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="36" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M268 0a70 70 0 1 1 140 0a70 70 0 1 1 -140 0M408 0V70M470 0a70 70 0 1 1 140 0a70 70 0 1 1 -140 0M610 0V70" />
+        <path android:fillColor="#FFFFFF" android:strokeColor="#FFFFFF" android:strokeWidth="12" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M414 -268H464L532 -182H346Z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M405 -174A34 34 0 0 0 473 -174Z" />
+    </group>
+</vector>

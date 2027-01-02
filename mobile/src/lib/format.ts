@@ -7,6 +7,7 @@ const fmt = (d: string | null | undefined, o: Intl.DateTimeFormatOptions) => (d 
 export const date = (d?: string | null) => fmt(d, { day: 'numeric', month: 'short', year: 'numeric' });
 export const dayNumber = (d: string) => String(Number(d.slice(8)));
 export const monthShort = (d: string) => fmt(d, { month: 'short' });
+export const monthYear = (d: string) => fmt(d, { month: 'long', year: 'numeric' });
 export const weekdayShort = (d: string) => fmt(d, { weekday: 'short' });
 export const weekdayDate = (d?: string | null) => fmt(d, { weekday: 'short', day: 'numeric', month: 'short' });
 export const dateTime = (d?: string | null) => fmt(d, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
@@ -28,9 +29,12 @@ export function price(p: Pricing | null | undefined, t: T) {
     case 'starting': return `${t('From')} ${inr(p.amount)}`;
     case 'range': return `${inr(p.amount)} – ${inr(p.maxAmount)}`;
     case 'hourly': return `${inr(p.amount)} / ${t('hr')}`;
+    case 'unit': return `${inr(p.amount)} / ${t(p.unit ?? '')}`;
     default: return inr(p.amount);
   }
 }
+/** `250 gram` for a quarter of a kilo, `2 litre`. Empty when nothing is counted. */
+export const qty = (n: number | null | undefined, unit: string | null | undefined, t: T) => { if (n == null || !unit) return ''; const small = n < 1 ? { kg: 'g', litre: 'ml' }[unit] : undefined; return small ? `${Math.round(n * 1000)} ${t(small)}` : `${n} ${t(unit)}`; };
 export function duration(m: number | null, t: T) {
   if (!m) return '';
   const h = Math.floor(m / 60), r = m % 60;
@@ -38,6 +42,6 @@ export function duration(m: number | null, t: T) {
 }
 export const dayName = (d: string, t: T) => (d === today() ? t('Today') : d === today(1) ? t('Tomorrow') : weekdayDate(d));
 /** `5 mins ago` for something recent, otherwise the date. */
-export function ago(d: string, t: T) { const m = Math.floor((Date.now() - new Date(d).getTime()) / 60_000); return m < 1 ? t('Just now') : m < 60 ? t('{n} mins ago', { n: m }) : m < 1440 ? t('{n} hours ago', { n: Math.floor(m / 60) }) : m < 14 * 1440 ? t('{n} days ago', { n: Math.floor(m / 1440) }) : date(d); }
+export function ago(d: string, t: T) { const m = Math.floor((Date.now() - new Date(d).getTime()) / 60_000); return m < 1 ? t('Just now') : m < 60 ? t('{n} mins ago', { n: m }) : m < 120 ? t('1 hour ago') : m < 1440 ? t('{n} hours ago', { n: Math.floor(m / 60) }) : m < 2880 ? t('1 day ago') : m < 14 * 1440 ? t('{n} days ago', { n: Math.floor(m / 1440) }) : date(d); }
 /** `60 min` or `2 hrs`, where there is little room. */
 export const short = (m: number | null, t: T) => (!m ? '' : m <= 90 ? t('{n} min', { n: m }) : t('{n} hrs', { n: Math.round(m / 30) / 2 }));

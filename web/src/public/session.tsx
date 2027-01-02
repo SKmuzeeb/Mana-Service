@@ -2,16 +2,16 @@ import { useQueryClient } from '@tanstack/react-query';
 import { createContext, use, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api, ApiError, refresh, setAuthPath, setToken, whenSignedOut } from '@/lib/api';
 
-export type Audience = 'customer' | 'provider';
-const AUTH = { customer: '/auth/site', provider: '/auth/partner' };
+export type Audience = 'customer' | 'provider' | 'owner';
+const AUTH = { customer: '/auth/site', provider: '/auth/partner', owner: '/auth/stall' };
 /** Only says that a session may exist, so visitors who never signed in do not trigger a failing request. The session itself is an httpOnly cookie. */
 const hint = (a: Audience) => `mana-signed-in-${a}`;
 export interface Person { id: string; fullName: string; phone: string | null; email: string | null; hasPassword?: boolean }
-export interface SignUp { fullName: string; phone?: string; email: string; password: string; code?: string; locationId?: string | null; language: string; experienceYears?: number }
+export interface SignUp { /** Providers only. */ kind?: 'visit' | 'goods' | null; fullName: string; phone: string; email: string; password: string; locationId?: string | null; language: string; experienceYears?: number }
 /** What Google gave us: its token, or the pass an Android app got back from the phone's browser. */
 export type Proof = { credential: string } | { pass: string; secret: string };
 export interface Newcomer { needsPhone: true; name: string; email: string }
-interface Session<Me> { audience: Audience; user: Me | null; ready: boolean; /** With an email address, or the mobile number of an older account. */ signIn: (login: string, password: string) => Promise<void>; signUp: (s: SignUp) => Promise<void>; google: (proof: Proof, language: string) => Promise<Newcomer | null>; joinWithGoogle: (proof: Proof, s: Omit<SignUp, 'password' | 'code' | 'email'>) => Promise<void>; authPath: string; signOut: () => Promise<void>; setUser: (u: Me) => void }
+interface Session<Me> { audience: Audience; user: Me | null; ready: boolean; /** With the email address or the mobile number. */ signIn: (login: string, password: string) => Promise<void>; signUp: (s: SignUp) => Promise<void>; google: (proof: Proof, language: string) => Promise<Newcomer | null>; joinWithGoogle: (proof: Proof, s: Omit<SignUp, 'password' | 'email'>) => Promise<void>; authPath: string; signOut: () => Promise<void>; setUser: (u: Me) => void }
 const Ctx = createContext<Session<any>>(null!);
 
 export function SessionProvider({ audience, children }: { audience: Audience; children: ReactNode }) {
@@ -48,6 +48,8 @@ export function SessionProvider({ audience, children }: { audience: Audience; ch
   }), [audience, path, user, ready, start, clear]);
   return <Ctx value={value}>{children}</Ctx>;
 }
+/** The few pages for shop owners on the customer website. Owners sign in only in their app, so a customer who is signed in here stays that. */
+export const OwnerPages = ({ children }: { children: ReactNode }) => <Ctx value={useMemo(() => ({ audience: 'owner', user: null, ready: true, signIn: async () => {} }) as unknown as Session<Person>, [])}>{children}</Ctx>;
 export const useSession = <Me extends Person = Person>() => use(Ctx) as Session<Me>;
 /** Only paths on this site are followed after sign-in. */
 export const safeNext = (n: string | null) => (n && /^\/(?![/\\])/.test(n) ? n : '/');

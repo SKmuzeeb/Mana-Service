@@ -1,0 +1,7 @@
+Easier to read and easier to use.
+- Bigger and darker texts
+- A clear search bar
+- Offers are shown at the top of Home
+- Your start code is easy to see
+- Job history is in the right order
+- Many small fixes

@@ -14,7 +14,7 @@ for (const env of ['dev', 'qa', 'prod']) {
     JWT_SECRET: randomBytes(48).toString('base64url'),
     ENCRYPTION_KEY: randomBytes(32).toString('hex'), // losing it makes stored bank and identity numbers unreadable
     SEED_ADMIN_PASSWORD: `${randomBytes(12).toString('base64url')}7a`,
-    // Test codes are shown on the page in dev and QA. Production sends none until RESET_CODES is whatsapp.
+    // Test codes are shown on the page in dev and QA. Production emails them: add MAIL_USER, MAIL_PASSWORD and MAIL_FROM.
     ...(env === 'prod' ? {} : { RESET_CODES: 'console' }),
     ...had,
     DATABASE_URL: `postgres://${user}:${password}@${host}/${database}`, DATABASE_CA: read('ca.pem').trim(), DB_POOL_MAX: '2', DB_LIMIT_MB: env === 'prod' ? '700' : '150',

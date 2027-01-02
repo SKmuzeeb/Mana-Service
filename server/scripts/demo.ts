@@ -63,7 +63,7 @@ await tx(async (db: Db) => {
   for (let i = 0; i < 26; i++) {
     const name = person(), home = pick(places), created = new Date(Date.now() - int(i < 21 ? 200 : 1, i < 21 ? 260 : 9) * day);
     const status = i < 15 ? 'active' : i < 19 ? 'approved' : i === 19 ? 'inactive' : i === 20 ? 'suspended' : i < 25 ? 'pending' : 'rejected';
-    const p = await insert('providers', { fullName: name, phone: `90000001${String(i).padStart(2, '0')}`, email: `${name.toLowerCase().replace(' ', '.')}@example.com`, address: `${int(1, 12)}-${int(10, 99)}, Main Road, ${home.name}`, locationId: home.id, experienceYears: int(1, 18), status, createdAt: created, approvedAt: ['pending', 'rejected'].includes(status) ? null : created,
+    const p = await insert('providers', { fullName: name, phone: `90000001${String(i).padStart(2, '0')}`, email: `${name.toLowerCase().replace(' ', '.')}@example.com`, address: `${int(1, 12)}-${int(10, 99)}, Main Road, ${home.name}`, locationId: home.id, experienceYears: int(1, 18), anyTime: false, status, createdAt: created, approvedAt: ['pending', 'rejected'].includes(status) ? null : created,
       statusReason: status === 'suspended' ? 'Repeated no-shows reported by customers' : status === 'rejected' ? 'Service area is not covered yet' : null, bio: 'Local professional serving nearby villages and towns.' }, db);
     const base = live[i % live.length]!;
     const mine = [base, ...live.filter((s) => s !== base && (s.category_root === base.category_root || rnd() < 0.12))].slice(0, 4);

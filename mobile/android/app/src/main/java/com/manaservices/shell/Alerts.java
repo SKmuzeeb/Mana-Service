@@ -40,7 +40,7 @@ final class Alerts {
     }
     static Intent page(Context c, String link) {
         Intent i = new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        if (PhoneModule.isId(link)) i.setAction(Intent.ACTION_VIEW).setData(Uri.parse(BuildConfig.APPLICATION_ID + "://open/" + link)); // the app opens this booking or job
+        if (PhoneModule.isId(link) || "wallet".equals(link)) i.setAction(Intent.ACTION_VIEW).setData(Uri.parse(BuildConfig.APPLICATION_ID + "://open/" + link)); // the app opens this booking, this job or the wallet
         return i;
     }
 }
