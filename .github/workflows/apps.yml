@@ -1,6 +1,5 @@
 # Makes the phone apps and sends them, after deploy.yml has put the website and server online:
-#   dev, qa  -> the apps behind the QR codes; installed Dev and QA apps then offer the update
-#   prod     -> the same, and Google Play's testers
+#   the apps behind the QR codes (installed ones then offer the update), and the Google Play copies of that environment for their testers
 # A change to how the apps are made is tried here first on a release branch, with a throwaway key. Nothing is sent then.
 name: Apps
 on:
@@ -31,7 +30,7 @@ jobs:
           APP_SETTINGS: ${{ secrets.APP_SETTINGS }}
           APP_KEYS: ${{ secrets.APP_KEYS }} # from `npm run pipeline:keys`, one per GitHub environment
       - if: ${{ !inputs.env }}
-        run: node mobile/build-apps.ts --store prod --trial
+        run: node mobile/build-apps.ts --store dev --trial
         env: # throwaway values, only so that the settings can be read
           DATABASE_URL: postgres://none@localhost/none
           JWT_SECRET: ci-only-ci-only-ci-only-ci-only-ci-only

@@ -1,6 +1,6 @@
 // Builds the three signed Android apps and puts them where the API serves them. Run with `npm run apps`.
 // Google Play gets the customer and the provider app only; StallResto stays a direct download for now.
-// For a deployed environment: `npm run apps:upload prod` builds them for its address and saves them there. `--store prod` makes the Google Play files. `--trial` lets GitHub check that they build, with a throwaway key.
+// For a deployed environment: `npm run apps:upload prod` builds them for its address and saves them there. `--store prod` (or dev, qa) makes the Google Play files. `--trial` lets GitHub check that they build, with a throwaway key.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -34,12 +34,14 @@ for (const app of APPS) {
 }
 // The connection to Firebase, kept out of the public code. Both apps still work without it, but cannot ring on a locked phone.
 const fcmFile = join(mobile, '../deploy/private/firebase.json');
-const fcm = existsSync(fcmFile) ? (JSON.parse(readFileSync(fcmFile, 'utf8')) as { project: string; apiKey: string; sender: string; customer: string; provider: string; stall?: string; storeCustomer?: string; storeProvider?: string }) : null;
+const fcm = existsSync(fcmFile) ? (JSON.parse(readFileSync(fcmFile, 'utf8')) as { project: string; apiKey: string; sender: string; customer: string; provider: string; stall?: string; storeCustomer?: string; storeProvider?: string; storeDevCustomer?: string; storeDevProvider?: string; storeQaCustomer?: string; storeQaProvider?: string }) : null;
 if (fcm && !fcm.stall) console.warn('StallResto is not registered in Firebase yet, so it rings only while it is open. Put its app id in deploy/private/firebase.json as "stall".');
 if (!fcm) console.warn('deploy/private/firebase.json is missing, so these apps cannot ring on a locked phone.');
 // The copies in Google Play have their own app ids, so Firebase knows them separately.
-if (fcm && store && !(fcm.storeCustomer && fcm.storeProvider)) { console.error('Register com.homiwell.app and com.homiwell.provider in Firebase, and put their app ids in deploy/private/firebase.json as "storeCustomer" and "storeProvider".'); process.exit(1); }
-const push = fcm ? [`-PfcmProject=${fcm.project}`, `-PfcmApiKey=${fcm.apiKey}`, `-PfcmSender=${fcm.sender}`, `-PfcmApp_customer=${store ? fcm.storeCustomer : fcm.customer}`, `-PfcmApp_provider=${store ? fcm.storeProvider : fcm.provider}`, ...(fcm.stall ? [`-PfcmApp_stall=${fcm.stall}`] : [])] : [];
+const tag = stage === 'dev' ? 'storeDev' : stage === 'qa' ? 'storeQa' : 'store', inStore = { customer: fcm?.[`${tag}Customer`], provider: fcm?.[`${tag}Provider`] };
+if (fcm && store && tag !== 'store' && !(inStore.customer && inStore.provider)) console.warn(`The Google Play copies of ${stage} are not registered in Firebase yet, so they ring only while they are open.`);
+if (fcm && store && tag === 'store' && !(inStore.customer && inStore.provider)) { console.error('Register com.homiwell.app and com.homiwell.provider in Firebase, and put their app ids in deploy/private/firebase.json as "storeCustomer" and "storeProvider".'); process.exit(1); }
+const push = fcm ? [`-PfcmProject=${fcm.project}`, `-PfcmApiKey=${fcm.apiKey}`, `-PfcmSender=${fcm.sender}`, `-PfcmApp_customer=${store ? inStore.customer ?? '' : fcm.customer}`, `-PfcmApp_provider=${store ? inStore.provider ?? '' : fcm.provider}`, ...(fcm.stall ? [`-PfcmApp_stall=${fcm.stall}`] : [])] : [];
 await appCode(!!stage);
 const tasks = store ? ['bundleCustomerRelease', 'bundleProviderRelease'] : ['assembleCustomerRelease', 'assembleProviderRelease', 'assembleStallRelease'];
 const r = spawnSync(win ? 'cmd.exe' : join(here, 'gradlew'), [...(win ? ['/c', join(here, 'gradlew.bat')] : []), ...tasks, `-PcustomerUrl=${urls.customer}`, `-PproviderUrl=${urls.provider}`, `-PstallUrl=${urls.stall}`, `-PbuildNumber=${buildNumber}`, `-Pstage=${stage === 'prod' ? '' : stage ?? 'dev'}`, ...(store ? ['-Pstore=yes'] : []), ...push, ...(process.argv.includes('--emulator') ? ['-PreactNativeArchitectures=x86_64,arm64-v8a'] : []), '--console=plain', '-q'], { cwd: here, stdio: 'inherit' });

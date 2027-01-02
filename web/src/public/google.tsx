@@ -19,8 +19,8 @@ import { Frame, phone, PhoneField, useNext, type useStep } from './sign-in';
 
 /** Our Android apps. Google refuses to open inside them, so they send people to the phone's browser and back. */
 const inApp = / ManaApp\//.test(navigator.userAgent), SECRET = 'seva-google-secret';
-/** The copy from Google Play has its own id, and so has the one from our website. */
-const APP_IDS = { customer: ['com.homiwell.app', 'com.manaservices.app'], provider: ['com.homiwell.provider', 'com.manaservices.provider'] };
+/** The copy from Google Play has its own id, and so has the one from our website. The Dev and QA copies in Google Play come last. */
+const APP_IDS = { customer: ['com.homiwell.app', 'com.manaservices.app', 'com.homiwell.app.dev', 'com.homiwell.app.qa'], provider: ['com.homiwell.provider', 'com.manaservices.provider', 'com.homiwell.provider.dev', 'com.homiwell.provider.qa'] };
 /** Opens the app. When that copy is not on the phone, the browser goes to `missing` instead. */
 const opens = (app: string, pass: string, missing?: string) => missing ? `intent://signin?google=${encodeURIComponent(pass)}#Intent;scheme=${app};package=${app};S.browser_fallback_url=${encodeURIComponent(missing)};end` : `${app}://signin?google=${encodeURIComponent(pass)}`;
 const hex = (b: Uint8Array) => [...b].map((x) => x.toString(16).padStart(2, '0')).join('');

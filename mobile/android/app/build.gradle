@@ -51,9 +51,10 @@ android {
             flavor.buildConfigField 'boolean', 'TEST_BUILD', "${url.startsWith('http://')}"
             flavor.manifestPlaceholders = [appLabel: stage ? "${[customer: 'Shaan', provider: 'Shaan Provider', stall: 'StallResto'][flavor.name]} ${stage.toUpperCase()}" : '@string/app_name', cleartext: "${url.startsWith('http://')}"]
         }
-        // Google Play has its own app ids, so our direct downloads keep updating over the old ones.
-        customer { app(it, store ? 'com.homiwell.app' : 'com.manaservices.app', given('customerUrl', 'http://10.0.2.2:5174')) }
-        provider { app(it, store ? 'com.homiwell.provider' : 'com.manaservices.provider', given('providerUrl', 'http://10.0.2.2:5175')) }
+        // Google Play has its own app ids, so our direct downloads keep updating over the old ones. Dev and QA are separate apps there, so all can be on one phone.
+        def tail = stage ? ".$stage" : ''
+        customer { app(it, store ? "com.homiwell.app$tail" : 'com.manaservices.app', given('customerUrl', 'http://10.0.2.2:5174')) }
+        provider { app(it, store ? "com.homiwell.provider$tail" : 'com.manaservices.provider', given('providerUrl', 'http://10.0.2.2:5175')) }
         stall { app(it, 'com.manaservices.stallresto', given('stallUrl', 'http://10.0.2.2:5174/stallresto')) }
     }
     sourceSets {
