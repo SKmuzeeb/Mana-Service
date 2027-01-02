@@ -128,8 +128,11 @@ public class PhoneModule extends ReactContextBaseJavaModule {
 
     /* ---------- where the phone is ---------- */
     /** Answers null when it cannot be found. The screens have asked for permission before this. */
-    @ReactMethod public void locate(Promise done) {
-        main.post(() -> Here.find(c, 12_000, 3_600_000, l -> {
+    @ReactMethod public void locate(Promise done) { find(3_600_000, done); }
+    /** For someone who is moving: only where they are at this moment. */
+    @ReactMethod public void locateNow(Promise done) { find(8_000, done); }
+    private void find(long oldest, Promise done) {
+        main.post(() -> Here.find(c, 12_000, oldest, l -> {
             if (l == null) { done.resolve(null); return; }
             WritableMap p = Arguments.createMap(); p.putDouble("latitude", l.getLatitude()); p.putDouble("longitude", l.getLongitude());
             done.resolve(p);

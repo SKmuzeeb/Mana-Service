@@ -9,11 +9,11 @@ const base = () => (config.CASHFREE_ENV === 'production' ? 'https://api.cashfree
 export interface CashfreeOrder { order_id: string; order_amount: number; order_currency: string; order_status: 'ACTIVE' | 'PAID' | 'EXPIRED' | 'TERMINATED' | 'TERMINATION_REQUESTED'; payment_session_id: string }
 export interface CashfreePayment { cf_payment_id: string | number; payment_amount: number; payment_currency: string; payment_status: string }
 
-const send = (method: 'GET' | 'POST', path: string, body?: unknown) => fetch(base() + path, {
+const send = (method: 'GET' | 'POST' | 'PATCH', path: string, body?: unknown) => fetch(base() + path, {
   method, signal: AbortSignal.timeout(15_000), body: body ? JSON.stringify(body) : undefined,
   headers: { 'x-client-id': config.CASHFREE_APP_ID, 'x-client-secret': config.CASHFREE_SECRET_KEY, 'x-api-version': '2025-01-01', 'Content-Type': 'application/json' },
 });
-async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+async function call<T>(method: 'GET' | 'POST' | 'PATCH', path: string, body?: unknown): Promise<T> {
   const down = () => new AppError(502, 'payment_unavailable', 'Online payment is not working right now. Please try again in a few minutes.');
   const r = await send(method, path, body).catch((e) => { logger.error({ reason: (e as Error).name }, 'Cashfree did not answer'); throw down(); });
   if (!r.ok) {
@@ -42,6 +42,8 @@ export const createOrder = (o: { id: string; amount: number; note: string; custo
   order_meta: { return_url: o.returnUrl, notify_url: o.notifyUrl },
 });
 export const getOrder = (id: string) => call<CashfreeOrder>('GET', `/orders/${encodeURIComponent(id)}`);
+/** An order that is no longer right, for example because a part was paid another way. */
+export const endOrder = (id: string) => call<CashfreeOrder>('PATCH', `/orders/${encodeURIComponent(id)}`, { order_status: 'TERMINATED' });
 export const getPayments = (id: string) => call<CashfreePayment[]>('GET', `/orders/${encodeURIComponent(id)}/payments`);
 
 /** x-webhook-signature is base64(HMAC-SHA256(timestamp + raw body, secret key)). */

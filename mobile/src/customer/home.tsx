@@ -12,6 +12,7 @@ import { Bell, ChevronDown, ChevronRight, IndianRupee, Password, Search, ShieldC
 import { Card, edge, Failed, Heading, IconButton, Photo, PhoneBar, Skeleton, T, WASH } from '../ui/kit';
 import { Banners } from '../ui/banners';
 import { LogoSmall } from '../ui/logo';
+import { photos } from '../ui/photos';
 import { welcome } from '../ui/pictures';
 import { C, lift, R, row, shadow } from '../ui/theme';
 import { BasketBar, useBaskets } from './basket';
@@ -30,7 +31,7 @@ export function Home() {
   const all = cats.data ?? [], tops = all.filter((c) => !c.parentId), full = tops.filter((c) => countIn(all, c) > 0), groups = full.length ? full : tops;
   // Kinds of work are shown at once. A group without kinds stands for itself.
   const help = groups.filter((g) => g.kind !== 'goods').flatMap((g) => { const kids = all.filter((c) => c.parentId === g.id && countIn(all, c) > 0); return kids.length > 1 ? kids : [g]; }), bring = groups.filter((g) => g.kind === 'goods');
-  const baskets = useBaskets(), next = user ? mine.list?.[0] : undefined, promos = (home.data?.promotions ?? []).filter((p) => p.type !== 'banner' || p.bannerUrl), third = Math.floor((width - 32 - 20) / 3);
+  const c = useConfig(), baskets = useBaskets(), next = user ? mine.list?.[0] : undefined, promos = (home.data?.promotions ?? []).filter((p) => p.type !== 'banner' || p.bannerUrl), third = Math.floor((width - 32 - 20) / 3);
   const pull = () => { setPulling(true); void Promise.all([cats.refetch(), home.refetch(), often.refetch(), user ? mine.refetch() : null]).finally(() => setPulling(false)); };
   const title = address ? labelOf(address, t) : place?.name ?? t('Choose your place'), line = address ? underOf(address) : t(place ? 'Add your full address' : 'To see what we do near you');
   return <View style={[{ flex: 1 }, WASH]}><PhoneBar />
@@ -40,6 +41,7 @@ export function Home() {
     <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: 2, gap: 22, paddingBottom: Object.keys(baskets).length ? 96 : 32 }} refreshControl={<RefreshControl refreshing={pulling} onRefresh={pull} colors={[C.sage]} />}>
       <Welcome name={user?.fullName} width={width} />
       {promos.length > 0 && <Banners list={promos} width={width - 32} onOpen={(p) => nav.navigate('Services', { ids: p.allServices ? undefined : p.serviceIds.join(','), name: p.name })} />}
+      {!!c?.inviteReward && <InviteStrip amount={c.inviteReward} onPress={() => nav.navigate(user ? 'Invite' : 'SignUp')} />}
       {next && <View style={{ paddingHorizontal: 16 }}><Card label={`${t(next.delivery ? 'Your next delivery' : 'Your next visit')}: ${next.serviceName}, ${when(next)}`} onPress={() => nav.navigate('Booking', { id: next.id })} style={[row, { gap: 14, padding: 12 }]}><Photo src={next.service.thumbnailUrl} icon={next.service.icon} style={{ width: 64, height: 64 }} /><View style={{ flex: 1, gap: 4 }}><View style={[row, { gap: 8, flexWrap: 'wrap' }]}><State b={next} /><T s="small" color={C.soft}>{next.instant ? t('Coming right away') : when(next)}</T></View><T s="lead" numberOfLines={1}>{next.serviceName}</T>{next.price != null && next.advance > 0 && !next.advanceWaiting && <T s="small" w="semi" color={C.bronze}>{`${inr(next.total)} • ${t('{amount} advance paid', { amount: inr(next.advance) })}`}</T>}</View><ChevronRight size={22} color={C.sage} /></Card></View>}
       {away && <View style={{ paddingHorizontal: 16 }}><ComingSoon key={away.name ?? 'x'} soon={away} /></View>}
       {cats.error && !cats.data ? <Failed error={cats.error} retry={cats.refetch} /> : !groups.length ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingHorizontal: 16 }}>{[1, 2, 3, 4, 5, 6].map((n) => <Skeleton key={n} style={{ width: third, height: 116, borderRadius: R.l }} />)}</View> : <>
@@ -62,6 +64,8 @@ function Welcome({ name, width }: { name?: string; width: number }) {
 }
 /** One simple button: a photo and a name. */
 const Kind = ({ c, width, onPress }: { c: Category; width: number; onPress: () => void }) => <Tap accessibilityRole="button" accessibilityLabel={c.name} onPress={onPress} style={[{ width, backgroundColor: C.white, borderRadius: R.l, padding: 5 }, edge, shadow]}><Photo src={c.coverUrl} icon={c.icon} style={{ width: '100%', height: Math.min(112, Math.round(width * 0.68)) }} /><View style={{ flex: 1, minHeight: 36, justifyContent: 'center', paddingVertical: 4, paddingHorizontal: 2 }}><T s="small" w="semi" center {...(c.name.includes(' ') ? { numberOfLines: 3 } : { fit: true })}>{c.name}</T></View></Tap>;
+/** Money for bringing a friend: the amount is the largest word. */
+const InviteStrip = ({ amount, onPress }: { amount: number; onPress: () => void }) => { const t = useT(); return <View style={{ paddingHorizontal: 16 }}><Card label={t('Invite a friend, get {amount}', { amount: inr(amount) })} onPress={onPress} style={[row, { gap: 14, padding: 12, backgroundColor: C.sandLight, borderColor: '#F2DFBF' }]}><Image source={photos.party} fadeDuration={0} style={{ width: 72, height: 72, borderRadius: R.m }} /><View style={{ flex: 1 }}><T s="title" color={C.ink}>{t('Invite a friend, get {amount}', { amount: inr(amount) })}</T><T s="small" color={C.soft}>{t('It comes to your wallet for your next booking.')}</T></View><ChevronRight size={22} color={C.sage} /></Card></View>; };
 /** What we promise with every visit. */
 function Promises() {
   const t = useT(), c = useConfig(), list: [Icon, string][] = [[IndianRupee, t('See the price before you book')], [Password, t('Work starts only with your code')]];

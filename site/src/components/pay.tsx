@@ -5,13 +5,22 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/fields';
 import { api, ApiError } from '@/lib/api';
+import { useAction } from '@/lib/hooks';
 import { useT } from '@/lib/i18n';
 import { inr } from '@/lib/utils';
+import { goldButton } from '@/public/brand';
 import { inApp } from '@/public/get-app';
 import { phone } from '@/public/sign-in';
 import { useAuth } from '~/lib/auth';
 import { openPayment } from '~/lib/pay';
 import type { BookingDetail, Me } from '~/lib/types';
+
+/** The wallet pays as far as it reaches. What is left is paid as always. */
+export function UseWallet({ b }: { b: BookingDetail }) {
+  const t = useT(), sum = Math.min(b.wallet, b.due), use = useAction(() => api.post(`/customer/bookings/${b.id}/pay/wallet`), { success: 'Paid from your wallet' });
+  if (!(sum > 0)) return null;
+  return <div className="mt-4 rounded-panel border border-sand-line bg-sand p-4"><p className="font-semibold text-gold-ink">{t('{amount} in your wallet', { amount: inr(b.wallet) })}</p><p className="text-sm text-gold-ink">{sum >= b.due ? t('It pays for all of this.') : t('Use it, and pay only {amount} more.', { amount: inr(b.due - sum) })}</p><Button className={`mt-3 w-full ${goldButton}`} loading={use.isPending} onClick={() => use.mutate()}>{t('Use {amount} from my wallet', { amount: inr(sum) })}</Button></div>;
+}
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** `start` opens the payment at once, straight after booking. Nobody pays without a phone number, so it is asked for here if we have none. */

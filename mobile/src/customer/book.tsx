@@ -1,12 +1,13 @@
 import type { RouteProp } from '@react-navigation/native';
 import { useRoute } from '@react-navigation/native';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { api, ApiError } from '../lib/api';
 import { clock, dayName, inr, price, qty } from '../lib/format';
 import { cleanPhone, phoneError, useForm, useGet } from '../lib/hooks';
 import { useI18n, useT } from '../lib/i18n';
+import { step } from '../lib/steps';
 import { useMe, useSession } from '../lib/session';
 import type { Customer, InBasket, Instant, Service, Sums } from '../lib/types';
 import { Breakdown } from '../shared/bill';
@@ -21,6 +22,7 @@ import { Amount, Questions } from './ask';
 import { askedOf, basket, pickBasket, Step, useBaskets, useInside, useTidy, type Want } from './basket';
 import { priceNote } from './service';
 import { usePlace } from './place';
+import { OFTEN, type Every } from './repeats';
 import { When } from './when';
 
 interface Quote extends Sums { offer: string | null; advance: number; items?: { serviceId: string; price: number | null }[] }
@@ -70,13 +72,14 @@ function BookForm({ s, bag }: { s: Service; bag?: Bag }) {
   const ownCall = home && chosen && !chosen.contactName ? chosen.contactPhone : null;
   const asked = bag && askedOf(bag.items, bag.list), unanswered = !!bag?.items.some((x) => x.fields?.some((q) => q.required && !asked!.of(x.id)[q.key]?.trim()));
   const said = (a: Record<string, string>) => Object.entries(a).filter(([, x]) => x.trim()).map(([key, value]) => ({ key, value })), wanted = bag?.items.map((x) => { const w = bag.list.find((y) => y.id === x.id)!; return { serviceId: x.id, quantity: w.quantity, answers: said(asked!.of(x.id)).filter((a) => x.fields?.some((q) => q.key === a.key)) }; });
-  const f = useForm({ day: '', time: '', hours: min, quantity: s.pricing?.minQuantity ?? 1, answers: {} as Record<string, string>, where: '', landmark: '', phone: '', altPhone: '', notes: '' },
+  const f = useForm({ day: '', time: '', hours: min, quantity: s.pricing?.minQuantity ?? 1, answers: {} as Record<string, string>, repeat: '' as '' | Every, where: '', landmark: '', phone: '', altPhone: '', notes: '' },
     (v) => ({ answers: unanswered || fields.some((q) => q.required && !v.answers[q.key]?.trim()) ? 'Please answer the questions' : undefined, phone: !noPhone || ownCall != null ? undefined : v.phone.trim() ? phoneError(v.phone) : mustPay.current ? 'Add your mobile number before you pay' : undefined, day: goods ? undefined : !v.day ? 'Choose a date' : !v.time ? 'Choose a time' : undefined, where: home && !chosen ? 'Add your address' : undefined, landmark: needsMark && v.landmark.trim().length < 2 ? 'Name a place nearby, such as a temple or school' : undefined, altPhone: asks('alternate_phone') || v.altPhone.trim() ? phoneError(v.altPhone) : undefined, notes: !goods && asks('problem_description') && v.notes.trim().length < 5 ? 'Tell us a little about the work' : undefined }),
     async (v) => {
       const near = (chosen?.landmark || v.landmark).trim().replace(/^near\s+/i, ''), address = home ? [chosen!.address, near && `Near ${near}`].filter(Boolean).join(', ') : '';
       const customerNotes = [v.notes.trim(), v.altPhone.trim() && `Alternate phone: ${cleanPhone(v.altPhone)}`, asks('preferred_language') && `Preferred language: ${{ te: 'Telugu', hi: 'Hindi' }[lang] ?? 'English'}`].filter(Boolean).join('\n');
       try {
-        const b = await api.post<{ id: string; advance: number }>('/customer/bookings', { ...(wanted ? { items: wanted } : { serviceId: s.id, hours: hourly ? v.hours : null, quantity: sold ? v.quantity : null, answers: said(v.answers) }), ...(!goods && { scheduledDate: v.day, startTime: v.time }), contactName: home ? chosen!.contactName : null, contactPhone: home ? chosen!.contactPhone : null, locationId: home ? chosen!.locationId : null, address, customerNotes, phone: (noPhone && (ownCall ?? cleanPhone(v.phone))) || null, couponCode: coupon || null, ...(chosen && { latitude: chosen.latitude, longitude: chosen.longitude }) });
+        const b = await api.post<{ id: string; advance: number }>('/customer/bookings', { ...(wanted ? { items: wanted } : { serviceId: s.id, hours: hourly ? v.hours : null, quantity: sold ? v.quantity : null, answers: said(v.answers) }), ...(!goods && { scheduledDate: v.day, startTime: v.time, repeat: v.repeat || null }), contactName: home ? chosen!.contactName : null, contactPhone: home ? chosen!.contactPhone : null, locationId: home ? chosen!.locationId : null, address, customerNotes, phone: (noPhone && (ownCall ?? cleanPhone(v.phone))) || null, couponCode: coupon || null, ...(chosen && { latitude: chosen.latitude, longitude: chosen.longitude }) });
+        step('booked', s.id);
         if (noPhone) void api.get<Customer>('/customer/me').then(setUser, () => {});
         const at = { index: 1, routes: [{ name: 'Tabs' as const }, { name: 'Booking' as const, params: { id: b.id, fresh: true } }] };
         nav.reset(b.advance > 0 ? { index: 2, routes: [...at.routes, { name: 'Pay' as const, params: { id: b.id } }] } : at);
@@ -88,6 +91,7 @@ function BookForm({ s, bag }: { s: Service; bag?: Bag }) {
         toast(`${about ? `${about.name}: ` : ''}${t(Object.values(x)[0] ?? (e as Error).message)}`, 'bad'); throw e;
       }
     });
+  useEffect(() => { step('book', s.id); }, [s.id]);
   const { v } = f, body = wanted ? { items: wanted.map(({ serviceId, quantity }) => ({ serviceId, quantity })) } : { serviceId: s.id, hours: hourly ? v.hours : null, quantity: sold ? v.quantity : null };
   const q = useQuery({ queryKey: ['/quote', body, coupon], placeholderData: keepPreviousData, queryFn: () => api.post<Quote>('/customer/quote', { ...body, couponCode: coupon || null }) }), quote = q.data, open = s.pricing?.model === 'starting' || s.pricing?.model === 'range', note = priceNote(s);
   mustPay.current = !!quote?.advance;
@@ -105,7 +109,8 @@ function BookForm({ s, bag }: { s: Service; bag?: Bag }) {
     {bag && <>{bag.top}{!!bag.top && <Notice tone="amber">{t('Each basket is its own order, because each shop packs its own. The others stay on hold until you order them.')}</Notice>}{shut ? <Notice tone="red" title={t('This shop is closed for now')}>{t('Your list stays here. Please order when it opens again.')}</Notice> : less > 0 && <Notice tone="amber" title={t('Add {amount} more to order', { amount: inr(less) })}>{t('{name} takes orders from {amount}.', { name: bag.stall!.name, amount: inr(bag.stall!.minOrder) })}</Notice>}<Part n={++n} title={t('What we bring')}><Things {...bag} prices={quote?.items} tried={!!f.errors.answers} /><Button kind="soft" small icon={Plus} onPress={bag.more}>{t('Add more')}</Button></Part></>}
     {(sold || fields.length > 0) && <Part n={++n} title={t(sold ? 'How much do you need?' : 'A few details')}>{sold && <Amount p={s.pricing!} value={v.quantity} onChange={f.put('quantity')} />}<Questions list={fields} value={v.answers} onChange={f.put('answers')} tried={!!f.errors.answers} /></Part>}
     {!goods && <Part n={++n} title={t('When should we come?')}>{hourly && <View style={[row, { justifyContent: 'space-between' }]}><T w="semi">{t('Hours')}</T><View style={[row, { gap: 16 }]}><IconButton icon={Minus} label={t('Fewer hours')} bg={C.low} color={C.sage} disabled={v.hours <= min} onPress={() => f.put('hours')(v.hours - 1)} /><T s="title" style={{ minWidth: 26, textAlign: 'center' }}>{v.hours}</T><IconButton icon={Plus} label={t('More hours')} bg={C.low} color={C.sage} disabled={v.hours >= 12} onPress={() => f.put('hours')(v.hours + 1)} /></View></View>}
-      <When s={s} place={home ? chosen?.locationId ?? place?.id : undefined} day={v.day} time={v.time} error={f.errors.day} onChange={(d, x) => { f.put('time')(x); f.put('day')(d); }} /></Part>}
+      <When s={s} place={home ? chosen?.locationId ?? place?.id : undefined} day={v.day} time={v.time} error={f.errors.day} onChange={(d, x) => { f.put('time')(x); f.put('day')(d); if (x) step('time', s.id); }} />
+      <View style={{ gap: 8 }}><T w="semi">{t('How often?')}</T><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{(['', 'week', '2weeks', 'month'] as const).map((x) => <Chip key={x} sub on={v.repeat === x} onPress={() => f.put('repeat')(x)}>{t(x ? OFTEN[x] : 'Just once')}</Chip>)}</View>{!!v.repeat && <T s="small" color={C.soft}>{t('We book the next visit a few days before and tell you. You can skip, move or stop it at any time.')}</T>}</View></Part>}
     {home && <Part n={++n} title={t(goods ? 'Where should we bring it?' : 'Where is the work?')}>{chosen ? <><AddressRow a={chosen} on onPress={() => setChange(true)} right={<T w="semi" color={C.bronze}>{t('Change')}</T>} />{needsMark && <Input name="Landmark" need placeholder={t('Near Hanuman Temple')} maxLength={80} value={v.landmark} onChangeText={f.put('landmark')} error={f.errors.landmark} />}{chosen.latitude == null && <Button small kind="soft" icon={LocateFixed} onPress={() => nav.navigate('Address', { id: chosen.id })}>{t('Add its exact spot, so they find your door')}</Button>}<AddressSheet open={change} onClose={() => setChange(false)} value={chosen.id} /></> : saved.isPending ? <Skeleton style={{ height: 70 }} /> : saved.error ? <Failed error={saved.error} retry={saved.refetch} /> : <><T color={C.soft}>{t('Add it once. We use it by itself next time.')}</T><Button kind={f.errors.where ? 'gold' : 'soft'} icon={MapPin} onPress={() => nav.navigate('Address')}>{t('Add your address')}</Button>{!!f.errors.where && <T s="small" color={C.bad}>{t(f.errors.where)}</T>}</>}</Part>}
     <Part n={++n} title={t(goods ? 'Anything else?' : 'Tell us about the work')}><Input name={goods ? 'Your notes (optional)' : asks('problem_description') ? 'What needs doing?' : 'What needs doing? (optional)'} hint={s.bookingRequirements || undefined} lines={2} maxLength={800} value={v.notes} onChangeText={f.put('notes')} error={f.errors.notes} />{noPhone && ownCall == null && <Input name="Mobile number" hint={quote?.advance ? 'Needed for the payment. The person who comes can also call you.' : 'So that the person who comes can call you.'} need={!!quote?.advance} placeholder="98480 12345" before="+91" keyboardType="phone-pad" autoComplete="tel" maxLength={14} value={f.v.phone} onChangeText={f.put('phone')} error={f.errors.phone} />}{asks('alternate_phone') && <Input name="Second phone" need placeholder="98480 00000" before="+91" keyboardType="phone-pad" maxLength={14} value={v.altPhone} onChangeText={f.put('altPhone')} error={f.errors.altPhone} />}</Part>
     <Card style={{ gap: 6 }}><H>{t('Your bill')}</H>{goods && <View style={[row, { gap: 6 }]}><Zap size={18} color={C.bronze} /><T s="small" w="semi" color={C.bronze}>{t('Instant delivery')}</T></View>}

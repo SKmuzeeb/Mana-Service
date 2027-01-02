@@ -19,6 +19,17 @@ export const settingsSchema = z.object({
   /** Whole days that earned money stays before it can be taken out. With 1, what came in up to last midnight can go today. */
   providerWaitDays: waitDays,
   ownerWaitDays: waitDays,
+  /** Rupees in a customer's wallet for each friend who comes with their code. 0 switches inviting off. */
+  inviteReward: z.number('Enter an amount').min(0, 'Enter 0 or more').max(10_000, 'Enter 10,000 or less').default(50),
+  /** When the friend counts: once they have an account with a phone number, or once their first booking is done and paid. */
+  inviteWhen: z.enum(['join', 'booking']).default('join'),
+  /** One customer is paid for this many friends at most. */
+  inviteMax: z.number('Enter a number').int('Enter a whole number').min(1, 'Enter 1 or more').max(1000, 'Enter 1,000 or less').default(20),
+  customerMinWithdrawal: z.number('Enter an amount').min(1, 'Enter 1 or more').max(100_000).default(50),
+  /** Cashfree sends the money by itself. It needs the keys of Cashfree Payouts on the server. */
+  autoPayouts: z.boolean().default(false),
+  /** Rupees. Anything bigger still waits for someone in the office. */
+  autoPayoutLimit: z.number('Enter an amount').min(1, 'Enter 1 or more').max(1_000_000).default(5000),
   /** Work that was not good is done again for free within these days. 0 switches the promise off. */
   redoDays: z.number('Enter a number of days').int('Enter whole days').min(0, 'Enter 0 or more').max(60, 'Enter 60 or less').default(7),
   /** Rupees added to every visit for coming to the door. With 0 nobody sees it. Orders from shops never have it. */
@@ -33,7 +44,7 @@ export const settingsSchema = z.object({
 export type Settings = z.infer<typeof settingsSchema>;
 export const defaultSettings: Settings = {
   businessName: 'Shaan', tagline: 'Local Services. Made Easy.', supportPhone: '', supportEmail: '', address: '', customerStoreUrl: '', providerStoreUrl: '',
-  paymentsEnabled: true, acceptNewProviders: true, requireIdentityForApproval: false, minWithdrawal: 100, providerWaitDays: 1, ownerWaitDays: 1, redoDays: 7, doorstepFee: 0, doorstepToProvider: true, gstPercent: 0, gstin: '',
+  paymentsEnabled: true, acceptNewProviders: true, requireIdentityForApproval: false, minWithdrawal: 100, providerWaitDays: 1, ownerWaitDays: 1, redoDays: 7, inviteReward: 50, inviteWhen: 'join', inviteMax: 20, customerMinWithdrawal: 50, autoPayouts: false, autoPayoutLimit: 5000, doorstepFee: 0, doorstepToProvider: true, gstPercent: 0, gstin: '',
 };
 export async function getSettings(): Promise<Settings> {
   const stored = await rows('SELECT key, value FROM settings');

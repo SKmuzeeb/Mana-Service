@@ -12,6 +12,7 @@ import { hashPassword, verifyPassword } from '../lib/crypto.ts';
 import { accountOf, checkCode, consumeCode, emailTaken, phoneTaken, sendCode } from '../lib/codes.ts';
 import { challenge, credential, makePass, proof, verifyGoogle, whoIs, type GoogleUser } from '../lib/google.ts';
 import { acceptInvite, inviteKnown, openInvite, renewInvite } from '../lib/invites.ts';
+import { invitedBy } from '../lib/customer-wallet.ts';
 import { getSettings } from '../lib/settings.ts';
 import { savePhoto } from '../lib/upload.ts';
 
@@ -95,17 +96,18 @@ const EMAIL_USED = 'An account with this email already exists';
 const optPhone = z.union([z.literal('').transform(() => null), phone]).nullish();
 /** Everyone gives both: the email address gets the code when a password is forgotten, and the phone number is for calling. */
 const person = z.object({ fullName: text(100, 'Name'), phone, email, password, locationId: uuid.nullish(), language: z.enum(['en', 'te', 'hi']).default('en') });
-const registerCustomer = (site?: Site) => async ({ body, req, res }: { body: z.infer<typeof person>; req: Request; res: Response }) => {
+const newcomer = person.extend({ inviteCode: z.string().trim().max(20).nullish() });
+const registerCustomer = (site?: Site) => async ({ body, req, res }: { body: z.infer<typeof newcomer>; req: Request; res: Response }) => {
   await freeNumber('customer', body.phone);
   if (await inviteKnown('customer', { email: body.email })) throw invalid('email', INVITED);
   return tx(async (db) => {
     if (await emailTaken('customer', body.email, db)) throw invalid('email', EMAIL_USED);
     const u = await insert('users', { userType: 'customer', fullName: body.fullName, phone: body.phone, email: body.email, passwordHash: await hashPassword(body.password), language: body.language }, db);
-    await insert('customers', { userId: u.id, fullName: body.fullName, phone: body.phone, email: body.email, locationId: body.locationId }, db);
+    await insert('customers', { userId: u.id, fullName: body.fullName, phone: body.phone, email: body.email, locationId: body.locationId, invitedBy: await invitedBy(body.inviteCode, db) }, db);
     return startSession(u, req, res, db, site);
   });
 };
-route('post', '/auth/register/customer', { tag: 'Auth', summary: 'Create a customer account (mobile app)', use: [strict, signUps], body: person }, registerCustomer());
+route('post', '/auth/register/customer', { tag: 'Auth', summary: 'Create a customer account (mobile app)', use: [strict, signUps], body: newcomer }, registerCustomer());
 
 const application = person.extend({ kind: z.enum(['visit', 'goods']).optional(), experienceYears: z.number().int().min(0).max(70).default(0), bio: z.string().trim().max(1000).default(''), address: z.string().trim().max(300).default('') });
 const registerProvider = (site?: Site) => async ({ body, req, res }: { body: z.infer<typeof application>; req: Request; res: Response }) => {
@@ -134,7 +136,7 @@ route('post', '/auth/register/owner', { tag: 'Auth', summary: 'Create an account
 });
 
 /* The websites: the same accounts, with the refresh token in an httpOnly cookie instead of the body. */
-route('post', '/auth/site/register', { tag: 'Auth', summary: 'Create a customer account (website)', use: [strict, signUps], body: person }, registerCustomer('customer'));
+route('post', '/auth/site/register', { tag: 'Auth', summary: 'Create a customer account (website)', use: [strict, signUps], body: newcomer }, registerCustomer('customer'));
 route('post', '/auth/partner/register', { tag: 'Auth', summary: 'Apply as a service provider (website)', use: [strict, signUps], body: application }, registerProvider('provider'));
 for (const [path, type] of [['site', 'customer'], ['partner', 'provider']] as const) {
   route('post', `/auth/${path}/login`, { tag: 'Auth', summary: `Sign-in on the ${type} website`, use: [strict], body: login },
@@ -156,14 +158,14 @@ route('post', '/auth/google', { tag: 'Auth', summary: 'Admin sign-in with Google
   await audit({ id: u.id, name: u.full_name } as AuthUser, 'login', 'user', u.id, 'Signed in with Google', undefined, pool, req.ip);
   return tokens;
 });
-const joinCustomer = z.object({ proof, fullName: text(100, 'Name'), phone: optPhone, locationId: uuid.nullish(), language: z.enum(['en', 'te', 'hi']).default('en') });
+const joinCustomer = z.object({ proof, inviteCode: z.string().trim().max(20).nullish(), fullName: text(100, 'Name'), phone: optPhone, locationId: uuid.nullish(), language: z.enum(['en', 'te', 'hi']).default('en') });
 const joinProvider = joinCustomer.extend({ phone, kind: z.enum(['visit', 'goods']).optional(), experienceYears: z.number().int().min(0).max(70).default(0) });
 /**
  * The phone number is typed, not proved, so it never opens an existing account or a profile that staff created.
  * Emails on other accounts were typed too. So a match there is not a link either: they sign in with that account's password instead.
  */
 const HAS_PASSWORD = 'You already have an account with this email. Please sign in with your password. If you forgot it, tap “Forgot your password?”.';
-async function join(type: 'customer' | 'provider', g: GoogleUser, body: Omit<z.infer<typeof joinProvider>, 'phone' | 'proof'> & { phone?: string | null }, req: Request, res: Response, site?: Site) {
+async function join(type: 'customer' | 'provider', g: GoogleUser, body: Omit<z.infer<typeof joinProvider>, 'phone' | 'proof'> & { phone?: string | null; inviteCode?: string | null }, req: Request, res: Response, site?: Site) {
   return tx(async (db) => {
     const table = `${type}s`;
     if (type === 'provider' && !(await getSettings()).acceptNewProviders) throw forbidden('Shaan is not accepting new providers right now');
@@ -172,7 +174,7 @@ async function join(type: 'customer' | 'provider', g: GoogleUser, body: Omit<z.i
     if (await emailTaken(type, g.email, db)) throw conflict(HAS_PASSWORD);
     const email = g.email;
     const u = await insert('users', { userType: type, googleSub: g.sub, fullName: body.fullName, phone: body.phone, email, language: body.language }, db);
-    const p = await insert(table, { userId: u.id, fullName: body.fullName, phone: body.phone, email, locationId: body.locationId, ...(type === 'provider' ? { experienceYears: body.experienceYears, kind: body.kind ?? null } : {}) }, db);
+    const p = await insert(table, { userId: u.id, fullName: body.fullName, phone: body.phone, email, locationId: body.locationId, ...(type === 'provider' ? { experienceYears: body.experienceYears, kind: body.kind ?? null } : { invitedBy: await invitedBy(body.inviteCode, db) }) }, db);
     if (type === 'provider') await notifyTeam('providers.approve', { type: 'provider', title: 'New provider application', body: `${body.fullName} is waiting for approval${body.kind ? `, for ${body.kind === 'goods' ? 'deliveries' : 'service work'}` : ''}`, link: `/providers/${p.id}` }, db);
     return startSession(u, req, res, db, site);
   });

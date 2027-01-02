@@ -23,6 +23,8 @@ interface Phone {
   /** A light touch that the finger feels, if the phone has it switched on. */
   tick: () => void;
   locate: () => Promise<{ latitude: number; longitude: number } | null>;
+  /** The same for someone who is moving: never an old position. */
+  locateNow: () => Promise<{ latitude: number; longitude: number } | null>;
   /** Fetches the new version and opens Android's install screen. Tells `update` how many percent are there. */
   update: (build: number, bytes: number) => Promise<boolean>;
   /** For copies from Google Play: whether Play has a newer version, and with `start` its own update screen. */

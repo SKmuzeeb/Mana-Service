@@ -17,7 +17,7 @@ export interface InBasket extends Pick<Service, 'serviceType' | 'confirmationTyp
 /** Whether things from a shop can be brought right away. */
 export interface Instant { open: boolean; why: 'closed' | 'nobody' | 'area' | null; opensOn: string | null; opensAt: string | null }
 interface Amount { /** Brought to the door. False for work that someone comes to do. */ delivery?: boolean; items?: Item[]; quantity?: number | null; unit?: string | null; details?: { label: string; value: string }[] }
-export interface Config { businessName: string; supportPhone: string; supportEmail: string; acceptNewProviders: boolean; googleClientId: string | null; /** Work that was not good is done again for free within these days. */ redoDays?: number }
+export interface Config { businessName: string; supportPhone: string; supportEmail: string; acceptNewProviders: boolean; googleClientId: string | null; /** Work that was not good is done again for free within these days. */ redoDays?: number; /** For inviting a friend. 0 when that is switched off. */ inviteReward?: number }
 /** Of the work, by the provider. */
 export interface WorkPhoto { id: string; stage: 'before' | 'after'; url: string }
 export interface Message { id: string; senderType: string; senderName: string; body: string; createdAt: string }
@@ -42,7 +42,7 @@ export interface Booking extends Amount {
 }
 export interface BookingDetail extends Booking {
   photos?: WorkPhoto[]; /** Until then the work can be done again for free. */ redoUntil?: string | null; redoAsked?: boolean;
-  payNow: number; paid: number; calling: boolean; provider: { name: string; photoUrl: string | null; ratingAvg: number; ratingCount: number; phone: string | null } | null; /** Given to the professional at the door, so that the work can start. */ startCode: string | null; /** Comes once the work has started and everything is paid. */ finishCode: string | null; /** Once the job is finished and paid. */ /** The shop answers first. Then a delivery person is called. */ stallAnswer?: 'waiting' | 'accepted' | 'declined' | null; bill: { number: string; token: string } | null; contactName: string | null; contactPhone: string | null; /** False when the office sent the professional. */ needsCodes: boolean; /** When the professional said that they had left. */ onWayAt: string | null; canCancel: boolean; cancelFee: number; canReschedule: boolean;
+  payNow: number; /** The same, also when nothing can be paid online. */ due: number; /** What is in their wallet. */ wallet: number; /** This visit comes again by itself. */ repeats: 'week' | '2weeks' | 'month' | null; paid: number; calling: boolean; provider: { name: string; photoUrl: string | null; ratingAvg: number; ratingCount: number; phone: string | null } | null; /** Given to the professional at the door, so that the work can start. */ startCode: string | null; /** Comes once the work has started and everything is paid. */ finishCode: string | null; /** Once the job is finished and paid. */ /** The shop answers first. Then a delivery person is called. */ stallAnswer?: 'waiting' | 'accepted' | 'declined' | null; bill: { number: string; token: string } | null; contactName: string | null; contactPhone: string | null; /** False when the office sent the professional. */ needsCodes: boolean; /** When the professional said that they had left. */ onWayAt: string | null; canCancel: boolean; cancelFee: number; canReschedule: boolean;
   review: { rating: number; comment: string; adminResponse: string | null } | null; issues: { id: string; subject: string; status: string; resolution: string | null }[]; history: Step[]; messages: Message[];
 }
 
@@ -53,7 +53,7 @@ export interface Provider {
 export interface Job extends Amount {
   id: string; code: string; status: string; paymentStatus: string; /** Ordered from a shop: brought right away. Its date and time say when it was placed. */ instant?: boolean; scheduledDate: string; startTime: string; endTime: string; address: string; customerNotes: string; customerName: string; rating: number | null; completedAt: string | null; price: number | null; discount: number; doorstepFee?: number; gstPercent?: number; gst?: number; total: number | null; /** The provider's share of the total. */ providerEarning: number | null; cancelReason: string | null;
   /** The shop it comes from. */ stallName?: string | null; /** Brought by someone on a monthly salary, so it earns nothing by itself. */ salaried?: boolean;
-  serviceName: string; place: string | null; service: { icon: string; thumbnailUrl: string | null };
+  /** When they said that they had left. */ onWayAt?: string | null; serviceName: string; place: string | null; service: { icon: string; thumbnailUrl: string | null };
 }
 export interface Offer extends Amount { id: string; key: string; distanceKm: number | null; instant?: boolean; scheduledDate: string; startTime: string; endTime: string; total: number | null; providerEarning: number | null; serviceName: string; place: string | null; stallName?: string | null; /** They already have another job at that time. */ clash?: boolean }
 /** The owner of a stall or restaurant, in StallResto. */

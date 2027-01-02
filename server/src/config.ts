@@ -20,6 +20,10 @@ const parsed = z.object({
   PROVIDER_PORT: z.coerce.number().default(4002),
   /** Codes for a forgotten password go by email once a mailbox is set below. `console` is for tests: it shows the code on the page. */
   RESET_CODES: z.enum(['', 'console']).default(''),
+  /** Cashfree Payouts, a product of its own with its own keys and its own money. The key is the public one from its page for two-factor authentication. */
+  CASHFREE_PAYOUT_ID: z.string().trim().default(''),
+  CASHFREE_PAYOUT_SECRET: z.string().trim().default(''),
+  CASHFREE_PAYOUT_KEY: z.string().default('').transform((s) => s.replaceAll('\\n', '\n').trim()),
   /** The mailbox that sends the codes. MAIL_FROM may be another address of the same mailbox. */
   MAIL_HOST: z.string().default('smtp.gmail.com'),
   MAIL_PORT: z.coerce.number().int().default(465),

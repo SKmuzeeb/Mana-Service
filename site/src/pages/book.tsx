@@ -24,13 +24,15 @@ import { Step } from '~/components/basket';
 import { When } from '~/components/when';
 import { useAuth } from '~/lib/auth';
 import { askedOf, basket, pickBasket, useBaskets, type Want } from '~/lib/basket';
+import { OFTEN, type Every } from '~/lib/repeats';
+import { step } from '~/lib/steps';
 import { usePlace, useTitle, useWhere } from '~/lib/site';
 import type { Address, InBasket, Instant, Me, Service, Sums } from '~/lib/types';
 import { Breakdown } from '@/components/breakdown';
 import { AT_IT, metres } from '~/lib/near';
 import { PriceNote } from './service';
 
-interface Form { scheduledDate: string; startTime: string; hours: number | null; locationId: Ref | null; address: string; landmark: string; phone: string; altPhone: string; notes: string; own: string; contactName: string; contactPhone: string }
+interface Form { scheduledDate: string; startTime: string; hours: number | null; locationId: Ref | null; address: string; landmark: string; phone: string; altPhone: string; notes: string; own: string; contactName: string; contactPhone: string; repeat: '' | Every }
 interface Quote extends Sums {  offer: string | null; advance: number; items?: { serviceId: string; price: number | null }[] }
 const Part = ({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) => <section className="rounded-panel border p-5 sm:p-6"><h2 className="text-lg font-semibold">{title}</h2>{hint && <p className="mt-1 text-sm text-muted">{hint}</p>}<div className="mt-5 space-y-4">{children}</div></section>;
 
@@ -85,6 +87,7 @@ function BookForm({ s, bag }: { s: Service; bag?: Bag }) {
     }, () => {}, { timeout: 15_000, maximumAge: 60_000 }); }, () => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready]);
+  useEffect(() => { step('book', s.id); }, [s.id]);
   const asked = bag && askedOf(bag.items, bag.list), say = (a: Record<string, string>) => Object.entries(a).filter(([, x]) => x.trim()).map(([key, value]) => ({ key, value })), wanted = bag?.items.map((x) => { const w = bag.list.find((y) => y.id === x.id)!; return { serviceId: x.id, quantity: w.quantity, answers: say(asked!.of(x.id)).filter((a) => x.fields?.some((q) => q.key === a.key)) }; });
   const schema = z.object({
     phone: noPhone && askPhone ? z.string().refine((x) => x.trim() || !mustPay.current, 'Add your mobile number before you pay').refine((x) => !x.trim() || phone.safeParse(x).success, 'Enter a 10-digit Indian mobile number') : z.any(),
@@ -93,18 +96,19 @@ function BookForm({ s, bag }: { s: Service; bag?: Bag }) {
     address: typed ? z.string().trim().min(5, 'Enter your house number and street').max(200, 'Keep this under 200 characters') : z.string(),
     landmark: asks('landmark') && (typed || needsMark) ? z.string().trim().min(2, 'Name a place nearby, such as a temple or school').max(80) : z.string().max(80),
     altPhone: asks('alternate_phone') ? z.string().trim().min(10, 'Enter another number we can call').max(15) : z.string(),
-    own: z.any(), contactName: typed && other ? z.string().trim().min(1, 'Enter their name').max(100) : z.any(), contactPhone: typed ? phone : z.any(),
+    repeat: z.any(), own: z.any(), contactName: typed && other ? z.string().trim().min(1, 'Enter their name').max(100) : z.any(), contactPhone: typed ? phone : z.any(),
     notes: asks('problem_description') && !goods ? z.string().trim().min(5, 'Tell us a little about the work').max(800) : z.string().max(800),
   });
   const [code, setCode] = useState(''), [coupon, setCoupon] = useState(''), [couponError, setCouponError] = useState(''), [checking, setChecking] = useState(false);
   const [spot, setSpot] = useState<{ latitude: number; longitude: number } | null>(null), [finding, setFinding] = useState(false);
   const locate = () => { setFinding(true); navigator.geolocation.getCurrentPosition((p) => { const at = { latitude: p.coords.latitude, longitude: p.coords.longitude }; setSpot(at); void api.post<{ place: Ref | null }>('/public/locations/near', at).then((x) => { if (x.place) { form.setValue('locationId', x.place); form.clearErrors('locationId'); } }, () => {}).finally(() => setFinding(false)); }, () => { setFinding(false); toast.error(t('Your phone could not find where you are. Turn on location and try again.')); }, { enableHighAccuracy: true, timeout: 20_000 }); };
-  const { form, onSubmit, pending } = useApiForm<Form>(schema, { scheduledDate: '', startTime: '', hours: hourly ? min : null, locationId: place ?? saved, address: user!.address ?? '', landmark: '', phone: '', altPhone: '', notes: '', own: '', contactName: '', contactPhone: user!.phone ?? '' }, async (v) => {
+  const { form, onSubmit, pending } = useApiForm<Form>(schema, { scheduledDate: '', startTime: '', hours: hourly ? min : null, locationId: place ?? saved, address: user!.address ?? '', landmark: '', phone: '', altPhone: '', notes: '', own: '', contactName: '', contactPhone: user!.phone ?? '', repeat: '' }, async (v) => {
     if (bag?.items.some((x) => x.fields?.some((q) => q.required && !asked!.of(x.id)[q.key]?.trim())) || fields.some((q) => q.required && !said[q.key]?.trim())) { document.getElementById('ask')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); throw new ApiError(422, 'invalid', 'Please answer the questions'); }
     const near = (chosen?.landmark || v.landmark).trim().replace(/^near\s+/i, ''), address = home ? [chosen?.address ?? v.address.trim(), near && `Near ${near}`].filter(Boolean).join(', ') : '';
     const customerNotes = [v.notes.trim(), v.altPhone.trim() && `Alternate phone: ${v.altPhone.trim()}`, asks('preferred_language') && `Preferred language: ${{ te: 'Telugu', hi: 'Hindi' }[document.documentElement.lang] ?? 'English'}`].filter(Boolean).join('\n');
     try {
-      const b = await api.post<{ id: string; advance: number }>('/customer/bookings', { ...(wanted ? { items: wanted } : { serviceId: s.id, hours: v.hours, quantity: sold ? amount : null, answers: say(said) }), ...(!goods && { scheduledDate: v.scheduledDate, startTime: v.startTime }), contactName: chosen ? chosen.contactName : typed && other ? v.contactName.trim() : null, contactPhone: chosen ? chosen.contactPhone : typed ? v.contactPhone : null, locationId: chosen?.locationId ?? (typed ? v.locationId!.id : null), address, customerNotes, phone: (noPhone && (askPhone ? v.phone.trim() : chosen?.contactPhone ?? v.contactPhone)) || null, couponCode: coupon || null, ...(chosen ? { latitude: chosen.latitude, longitude: chosen.longitude } : typed && spot) });
+      const b = await api.post<{ id: string; advance: number }>('/customer/bookings', { ...(wanted ? { items: wanted } : { serviceId: s.id, hours: v.hours, quantity: sold ? amount : null, answers: say(said) }), ...(!goods && { scheduledDate: v.scheduledDate, startTime: v.startTime, repeat: v.repeat || null }), contactName: chosen ? chosen.contactName : typed && other ? v.contactName.trim() : null, contactPhone: chosen ? chosen.contactPhone : typed ? v.contactPhone : null, locationId: chosen?.locationId ?? (typed ? v.locationId!.id : null), address, customerNotes, phone: (noPhone && (askPhone ? v.phone.trim() : chosen?.contactPhone ?? v.contactPhone)) || null, couponCode: coupon || null, ...(chosen ? { latitude: chosen.latitude, longitude: chosen.longitude } : typed && spot) });
+      step('booked', s.id);
       // The booking already exists, so a failure to save the address must not look like a failed booking.
       if (typed) await api.post('/customer/addresses', { label: v.own.trim(), locationId: v.locationId!.id, address: v.address.trim(), landmark: near, contactName: other ? v.contactName.trim() : null, contactPhone: v.contactPhone, ...spot }).catch(() => {});
       if (typed && !other) await api.patch<Me>('/customer/me', { address: v.address.trim(), locationId: v.locationId!.id }).then(setUser).catch(() => {});
@@ -148,7 +152,8 @@ function BookForm({ s, bag }: { s: Service; bag?: Bag }) {
       {(sold || fields.length > 0) && <div id="ask"><Part title={t(sold ? 'How much do you need?' : 'A few details')}>{sold && <Amount p={s.pricing} value={amount} onChange={setAmount} />}<Questions list={fields} value={said} onChange={setSaid} tried={tried} /></Part></div>}
       {!goods && <Part title={t('When should we come?')} hint={s.durationMinutes && !hourly ? undefined : hourly ? t('Choose how long you need, then a date and time.') : undefined}>
         {hourly && <div className="flex items-center gap-4"><span className="text-sm font-medium">{t('Hours')}</span><Button variant="outline" size="icon" aria-label={t('Fewer hours')} disabled={(v.hours ?? min) <= min} onClick={() => form.setValue('hours', (v.hours ?? min) - 1)}><Minus /></Button><span className="tnum w-6 text-center font-semibold" aria-live="polite">{v.hours}</span><Button variant="outline" size="icon" aria-label={t('More hours')} disabled={(v.hours ?? min) >= 12} onClick={() => form.setValue('hours', (v.hours ?? min) + 1)}><Plus /></Button></div>}
-        <When slug={s.slug} place={home ? at : undefined} availability={s.availability} rules={s.rules} date={v.scheduledDate} time={v.startTime} dateError={errors.scheduledDate?.message} timeError={v.scheduledDate ? errors.startTime?.message : undefined} onChange={(d, x) => { form.setValue('scheduledDate', d); form.setValue('startTime', x); form.clearErrors(x ? ['scheduledDate', 'startTime'] : 'scheduledDate'); }} />
+        <When slug={s.slug} place={home ? at : undefined} availability={s.availability} rules={s.rules} date={v.scheduledDate} time={v.startTime} dateError={errors.scheduledDate?.message} timeError={v.scheduledDate ? errors.startTime?.message : undefined} onChange={(d, x) => { form.setValue('scheduledDate', d); form.setValue('startTime', x); form.clearErrors(x ? ['scheduledDate', 'startTime'] : 'scheduledDate'); if (x) step('time', s.id); }} />
+        <div><p id="often" className="text-sm font-medium">{t('How often?')}</p><div role="radiogroup" aria-labelledby="often" className="mt-2 flex flex-wrap gap-2">{(['', 'week', '2weeks', 'month'] as const).map((x) => <button key={x} type="button" role="radio" aria-checked={v.repeat === x} onClick={() => form.setValue('repeat', x)} className={cn('min-h-10 rounded-full border px-4 text-sm font-medium', v.repeat === x ? 'border-brand bg-brand text-white' : 'hover:border-brand/50')}>{t(x ? OFTEN[x] : 'Just once')}</button>)}</div>{v.repeat && <p className="mt-2 text-sm text-muted">{t('We book the next visit a few days before and tell you. You can skip, move or stop it at any time.')}</p>}</div>
       </Part>}
       {home && <Part title={t(goods ? 'Where should we bring it?' : 'Where is the work?')}>
         {saves.isPending ? <Skeleton className="h-16" /> : chosen ? <>
