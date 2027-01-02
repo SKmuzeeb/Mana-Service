@@ -2,11 +2,11 @@ import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { CircleAlert } from 'lucide-react';
+import { CircleAlert } from '@/components/pictures';
 import { GoogleButton, Or } from '@/components/google-button';
 import { Logo } from '@/components/logo';
 import { Button } from '@/components/ui/button';
-import { Muggu } from '@/components/ui/display';
+import { People } from '@/public/people';
 import { Field, Input, PasswordInput } from '@/components/ui/fields';
 import { useAuth } from '@/lib/auth';
 import { useGet } from '@/lib/hooks';
@@ -17,11 +17,11 @@ const schema = z.object({ email: z.email('Enter a valid email address'), passwor
 export default function Login() {
   const { t, lang, setLang } = useI18n(); const { signIn, signInWithGoogle } = useAuth(); const google = useGet<{ googleClientId: string }>('/public/config', { staleTime: 600_000 }).data?.googleClientId;
   const { register, handleSubmit, setError, clearErrors, formState: { errors, isSubmitting } } = useForm({ resolver: zodResolver(schema), defaultValues: { email: '', password: '' } });
-  useEffect(() => { document.title = `${t('Sign in')} · Homiwell`; }, [t]);
+  useEffect(() => { document.title = `${t('Sign in')} · Shaan`; }, [t]);
   const submit = handleSubmit(async (v) => { try { await signIn(v.email, v.password); } catch (e) { setError('root', { message: (e as Error).message }); } });
   return <div className="grid min-h-dvh bg-white lg:grid-cols-[minmax(480px,1fr)_1.15fr]">
     <div className="flex flex-col px-6 py-7 sm:px-12">
-      <Logo height={52} />
+      <Logo height={84} />
       <div className="mx-auto flex w-full max-w-[360px] flex-1 flex-col justify-center py-12">
         <h1 className="text-[26px] font-semibold leading-tight">{t('Sign in to your workspace')}</h1><p className="mt-2 text-muted">{t('Manage services, providers and bookings in one place.')}</p>
         {google && <div className="mt-8 space-y-5"><GoogleButton clientId={google} onCredential={async (c) => { clearErrors(); try { await signInWithGoogle(c); } catch (e) { setError('root', { message: (e as Error).message }); } }} /><Or /></div>}
@@ -35,9 +35,9 @@ export default function Login() {
       </div>
       <div className="flex gap-1" role="group" aria-label={t('Language')}>{LANGUAGES.map((l) => <button key={l.code} lang={l.code} aria-pressed={lang === l.code} onClick={() => setLang(l.code)} className={cn('rounded-md px-2.5 py-1 text-sm transition-colors', lang === l.code ? 'bg-brand-soft font-medium text-brand-deep' : 'text-muted hover:text-ink')}>{l.native}</button>)}</div>
     </div>
-    <div className="relative hidden overflow-hidden bg-brand lg:block">
-      <div className="absolute inset-0 text-gold/35 [mask-image:radial-gradient(75%_75%_at_70%_35%,black,transparent)]"><Muggu cell={72} /></div>
-      <div className="absolute inset-x-0 bottom-0 p-14"><p className="max-w-lg text-[34px] font-semibold leading-[1.18] tracking-tight text-white">{t('Local Services.')}<br />{t('Made Easy.')}</p><p className="mt-4 max-w-md text-base text-gold">{t('Connecting villages and towns across India with trusted local professionals.')}</p></div>
+    <div className="relative hidden flex-col justify-center gap-10 overflow-hidden bg-[linear-gradient(to_bottom,#D7EBDF,#F1F7F3)] px-10 py-12 lg:flex xl:px-16">
+      <People className="mx-auto w-full max-w-[min(680px,78vh)]" />
+      <div className="mx-auto w-full max-w-[min(680px,78vh)]"><p className="text-[32px] font-semibold leading-[1.18] tracking-tight text-brand-deep">{t('Local Services.')} {t('Made Easy.')}</p><p className="mt-3 max-w-md text-base text-muted">{t('Connecting villages and towns across India with trusted local professionals.')}</p></div>
     </div>
   </div>;
 }

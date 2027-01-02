@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "type": "module",
   "engines": {
-    "node": ">=22.18"
+    "node": ">=24.7"
   },
   "workspaces": [
     "server",
@@ -25,9 +25,12 @@
     "apps": "npm run build && node mobile/build-apps.ts",
     "apps:upload": "node deploy/apps.ts",
     "apps:store": "node mobile/build-apps.ts --store",
+    "apps:testers": "node deploy/play.ts",
+    "pipeline:keys": "node deploy/pipeline-keys.ts",
     "typecheck": "npm run typecheck -w server && npm run typecheck -w web && npm run typecheck -w site && npm run typecheck -w provider",
     "test": "npm run test -w server",
     "catalogue": "node server/scripts/catalogue.ts",
+    "backup": "node deploy/backup.ts",
     "deploy:dev": "node deploy/deploy.ts dev",
     "deploy:qa": "node deploy/deploy.ts qa",
     "deploy:prod": "node deploy/deploy.ts prod"

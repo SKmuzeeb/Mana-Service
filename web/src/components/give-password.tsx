@@ -1,4 +1,4 @@
-import { Copy, KeyRound } from 'lucide-react';
+import { Copy, KeyRound } from '@/components/pictures';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -9,7 +9,7 @@ import { useT } from '@/lib/i18n';
 import { phoneText } from '@/lib/utils';
 
 /** Makes a password for someone who signs in with their email or phone number. It is shown once, for the office to pass on. */
-export function GivePassword({ of, id, name }: { of: 'providers' | 'customers'; id: string; name: string }) {
+export function GivePassword({ of, id, name }: { of: 'providers' | 'customers' | 'owners'; id: string; name: string }) {
   const t = useT(), confirm = useConfirm(), [made, setMade] = useState<{ phone: string | null; email: string | null; password: string } | null>(null);
   const give = useAction(() => api.post(`/admin/${of}/${id}/password`), { onSuccess: setMade });
   const copy = () => (navigator.clipboard?.writeText([made!.email, made!.phone, made!.password].filter(Boolean).join('\n')) ?? Promise.reject()).then(() => toast.success(t('Copied')), () => toast.error(t('Could not copy. Please write it down.')));

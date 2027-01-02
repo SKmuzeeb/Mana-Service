@@ -20,18 +20,25 @@ import './modules/auth.ts';
 import './modules/categories.ts';
 import './modules/services.ts';
 import './modules/locations.ts';
+import './modules/stalls.ts';
+import './modules/owner.ts';
+import './modules/delivery.ts';
 import './modules/providers.ts';
 import './modules/customers.ts';
 import './modules/bookings.ts';
 import './modules/payments.ts';
+import './modules/wallet.ts';
 import './modules/reviews.ts';
 import './modules/promotions.ts';
 import './modules/translations.ts';
 import './modules/reports.ts';
 import './modules/admin.ts';
+import { again } from './lib/again.ts';
 import './modules/public.ts';
 import './modules/apps.ts';
 import './modules/mobile.ts';
+import './modules/bills.ts';
+import { claude } from './modules/claude.ts';
 
 export const app = express();
 app.disable('x-powered-by');
@@ -51,12 +58,13 @@ app.use(cors({ origin: config.webOrigins, credentials: true, exposedHeaders: ['C
 if (config.APP_ENV !== 'prod') app.use((_q, r, next) => { r.set('X-Robots-Tag', 'noindex'); next(); }); // test copies stay out of search results
 app.use('/uploads', images, (_q, r) => { r.status(404).end(); });
 
-app.get('/health', async (_q, r) => { await pool.query('SELECT 1'); r.json({ status: 'ok' }); });
+app.get('/health', async (_q, r) => { await pool.query('SELECT 1'); r.json({ status: 'ok', build: process.env.BUILD }); }); // the build tells the pipeline when production has the new version
 const api = express.Router();
 api.use(rateLimit({ windowMs: 60_000, limit: 600, standardHeaders: 'draft-8', legacyHeaders: false, skip: () => config.isTest, message: { error: { code: 'rate_limited', message: 'Too many requests. Please slow down.' } } }));
 api.use(guardSpace, express.json({ limit: '2mb', verify: (q, _r, buf) => { if (q.url?.startsWith('/payments/')) (q as Request & { raw?: string }).raw = buf.toString('utf8'); } }), cookieParser());
 api.get('/openapi.json', (_q, r) => { r.json(openapi()); });
-api.use('/docs', swagger.serve, swagger.setup(null as any, { swaggerOptions: { url: '/api/v1/openapi.json' }, customSiteTitle: 'Homiwell API', customCss: '.topbar{display:none}' }));
+api.use('/docs', swagger.serve, swagger.setup(null as any, { swaggerOptions: { url: '/api/v1/openapi.json' }, customSiteTitle: 'Shaan API', customCss: '.topbar{display:none}' }));
+api.use(again);
 api.use(router);
 api.use((_q, _r, next) => next(new AppError(404, 'not_found', 'This endpoint does not exist')));
 app.use('/api/v1', api);
@@ -69,6 +77,7 @@ const appFor = (q: Request) => {
   const port = config.isProd ? 0 : q.socket.localPort;
   return port === config.SITE_PORT ? 'site' : port === config.PROVIDER_PORT ? 'provider' : 'web';
 };
+app.use(claude);
 seoFiles(app);
 const PATHS = { web: '/admin', provider: '/work', site: '/' };
 for (const name of ['provider', 'web', 'site'] as const) {
@@ -91,7 +100,7 @@ const CONSTRAINTS: Record<string, string> = {
   customers_office_phone_uq: 'A customer with this phone number already exists', providers_phone_key: 'A provider with this phone number already exists',
   users_email_uq: 'An account with this email already exists', users_phone_uq: 'An account with this phone number already exists',
   coupons_code_key: 'That coupon code is already in use', locations_name_uq: 'A location with this name already exists here',
-  reviews_booking_id_key: 'This booking has already been reviewed',
+  withdrawals_one_open_uq: 'You already have a withdrawal waiting', reviews_booking_id_key: 'This booking has already been reviewed',
 };
 const onError: ErrorRequestHandler = (err, req, res, _next) => {
   let e = err;

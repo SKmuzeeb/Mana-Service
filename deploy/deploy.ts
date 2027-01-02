@@ -16,7 +16,7 @@ for (const step of ['migrate', 'seed']) execFileSync(process.execPath, [join(roo
 const { SEED_ADMIN_PASSWORD: _p, SEED_ADMIN_EMAIL: _e, ALERT_EMAIL: _a, ...sent } = values;
 const out = join(root, 'deploy/out');
 // The settings travel inside the package, not as Catalyst variables: promoting to Catalyst Production copies the package but no variables.
-writeFileSync(join(out, 'app/settings.json'), JSON.stringify(sent), { mode: 0o600 });
+writeFileSync(join(out, 'app/settings.json'), JSON.stringify({ ...sent, BUILD: process.env.GITHUB_SHA ?? execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim() }), { mode: 0o600 });
 writeFileSync(join(out, 'app/start.mjs'), "import { readFileSync } from 'node:fs';\nObject.assign(process.env, JSON.parse(readFileSync(new URL('settings.json', import.meta.url), 'utf8')));\nawait import('./server.mjs');\n");
 writeFileSync(join(out, 'app-config.json'), JSON.stringify({ command: 'node start.mjs', build_path: './app', stack: 'node24', env_variables: {}, memory: 256, scripts: {} }, null, 2), { mode: 0o600 });
 writeFileSync(join(out, 'catalyst.json'), JSON.stringify({ appsail: [{ source: '.', name: app }] }));

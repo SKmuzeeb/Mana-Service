@@ -1,4 +1,4 @@
-import { Baby, Bike, BookOpen, Bug, Building2, Cable, Camera, Car, ChefHat, Computer, Cpu, Droplets, Dumbbell, Fan, FileText, Flower2, GraduationCap, Hammer, HandHelping, HeartPulse, House, KeyRound, Laptop, Leaf, Lightbulb, Monitor, Music, Package, PaintRoller, PartyPopper, PawPrint, Plug, Printer, Refrigerator, Scissors, Shirt, ShowerHead, Smartphone, Sofa, Sparkles, Sprout, Stethoscope, Tractor, TreePine, Truck, Tv, Utensils, WashingMachine, Wheat, Wrench, Zap, type LucideIcon } from 'lucide-react';
+import { Baby, Bike, BookOpen, Bug, Building2, Cable, Camera, Car, ChefHat, Computer, Cpu, Droplets, Dumbbell, Fan, FileText, Flower2, GraduationCap, Hammer, HandHelping, HeartPulse, House, KeyRound, Laptop, Leaf, Lightbulb, Monitor, Music, Package, PaintRoller, PartyPopper, PawPrint, Plug, Printer, Refrigerator, Scissors, Shirt, ShowerHead, Smartphone, Sofa, Sparkles, Sprout, Stethoscope, Tractor, TreePine, Truck, Tv, Utensils, WashingMachine, Wheat, Wrench, Zap, type LucideIcon } from '@/components/pictures';
 import { cn } from '@/lib/utils';
 
 /** Icons that an administrator can give a category. The saved value is the key. */
@@ -12,5 +12,5 @@ export function CategoryIcon({ name, className }: { name?: string | null; classN
 /** Service picture, or its category icon on a soft tile when no picture has been uploaded. */
 export function Thumb({ src, icon, className }: { src?: string | null; icon?: string | null; className?: string }) {
   return src ? <img src={src} alt="" loading="lazy" className={cn('size-10 shrink-0 rounded-lg border object-cover', className)} />
-    : <span className={cn('grid size-10 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand', className)}><CategoryIcon name={icon} className="size-[45%]" /></span>;
+    : <span className={cn('grid size-10 shrink-0 place-items-center rounded-lg bg-sand text-brand', className)}><CategoryIcon name={icon} className="size-[60%]" /></span>;
 }

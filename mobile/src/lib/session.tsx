@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, use, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Linking } from 'react-native';
+import { report } from './report';
 import { api, ApiError, audience, loadTokens, setTokens, whenSignedOut, type Tokens } from './api';
 import { about, askNotifications, isProvider, kept, onPhone, phone } from './phone';
 import type { Customer, Provider } from './types';
@@ -84,7 +85,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     join: async (body) => enter(await api.post<Tokens>('/auth/mobile/google/join', { type: audience, proof: newcomer!.proof, ...body })),
     google: async (clientId) => {
       setGoogleError('');
-      const credential = await phone.googleSheet(clientId);
+      const got = await phone.googleSheet(clientId), credential = got?.startsWith('!') ? null : got;
+      if (got && !credential) report(new Error(`Google's window did not open: ${got.slice(1, 200)}`), 'sign-in');
       if (credential === 'cancelled') return;
       if (credential) await withGoogle({ credential }); else if (!(await phone.googleSignIn())) setGoogleError('Google sign-in did not work. Please try again.');
     },

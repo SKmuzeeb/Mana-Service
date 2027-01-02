@@ -1,24 +1,24 @@
-import { ArrowDown, ArrowUp, CircleAlert, Star } from 'lucide-react';
+import { ArrowDown, ArrowUp, CircleAlert, Star } from '@/components/pictures';
 import { useId, type ComponentProps, type ReactNode } from 'react';
-import { useT } from '@/lib/i18n';
+import { spoken, useT } from '@/lib/i18n';
 import { cn, label } from '@/lib/utils';
 import { Button } from './button';
 
-const TONES = { green: 'bg-brand-soft text-brand-deep', amber: 'bg-warn-soft text-warn', red: 'bg-danger-soft text-danger', blue: 'bg-info-soft text-info', gray: 'bg-hover text-ink-soft' };
+const TONES = { green: 'bg-ok-soft text-ok', amber: 'bg-warn-soft text-warn', red: 'bg-danger-soft text-danger', blue: 'bg-info-soft text-info', gray: 'bg-hover text-ink-soft' };
 type Tone = keyof typeof TONES;
-const DOTS: Record<Tone, string> = { green: 'bg-brand', amber: 'bg-star', red: 'bg-danger', blue: 'bg-info', gray: 'bg-faint' };
+const DOTS: Record<Tone, string> = { green: 'bg-ok', amber: 'bg-star', red: 'bg-danger', blue: 'bg-info', gray: 'bg-faint' };
 const STATUS: Record<string, Tone> = {
-  published: 'green', draft: 'gray', archived: 'amber', pending: 'amber', approved: 'blue', active: 'green', inactive: 'gray', rejected: 'red', suspended: 'red',
-  requested: 'amber', pending_confirmation: 'amber', confirmed: 'blue', provider_assigned: 'blue', in_progress: 'blue', completed: 'green', cancelled: 'gray',
+  published: 'green', draft: 'gray', archived: 'amber', pending: 'amber', approved: 'green', active: 'green', inactive: 'gray', rejected: 'red', suspended: 'red',
+  requested: 'amber', pending_confirmation: 'amber', confirmed: 'blue', provider_assigned: 'blue', in_progress: 'blue', completed: 'green', cancelled: 'red',
   unpaid: 'amber', partially_paid: 'amber', paid: 'green', refunded: 'gray', verified: 'green', not_submitted: 'gray', flagged: 'amber', hidden: 'gray', open: 'amber', resolved: 'green', live: 'green', scheduled: 'blue', ended: 'gray',
 };
 export const Badge = ({ tone = 'gray', children, className }: { tone?: Tone; children: ReactNode; className?: string }) => <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-2xs font-medium', TONES[tone], className)}>{children}</span>;
-export function Status({ value }: { value: string }) { const t = useT(); const tone = STATUS[value] ?? 'gray'; return <Badge tone={tone}><span className={cn('size-1.5 rounded-full', DOTS[tone])} />{t(label(value))}</Badge>; }
+export function Status({ value, delivery }: { value: string; delivery?: 'customer' | 'provider' | false }) { const t = spoken(useT(), delivery || 'customer', !!delivery); const tone = STATUS[value] ?? 'gray'; return <Badge tone={tone}><span className={cn('size-1.5 rounded-full', DOTS[tone])} />{t(label(value))}</Badge>; }
 
 const initials = (n: string) => n.split(/\s+/).slice(0, 2).map((w) => [...w][0]).join('').toUpperCase();
 export function Avatar({ name, src, size = 32 }: { name: string; src?: string | null; size?: number }) {
   return src ? <img src={src} alt="" width={size} height={size} className="shrink-0 rounded-full object-cover" style={{ width: size, height: size }} />
-    : <span aria-hidden className="grid shrink-0 place-items-center rounded-full bg-avatar font-medium text-ink-soft" style={{ width: size, height: size, fontSize: size * 0.36 }}>{initials(name)}</span>;
+    : <span aria-hidden className="grid shrink-0 place-items-center rounded-full bg-avatar font-medium text-gold-ink" style={{ width: size, height: size, fontSize: size * 0.36 }}>{initials(name)}</span>;
 }
 export function Rating({ value, count }: { value: number; count?: number }) {
   if (count === 0) return <span className="text-muted">–</span>;
@@ -53,7 +53,7 @@ export function Muggu({ className, cell = 40, dots = true }: { className?: strin
 export function Empty({ icon, title, children, action, compact }: { icon?: ReactNode; title: string; children?: ReactNode; action?: ReactNode; compact?: boolean }) {
   return <div className={cn('relative flex flex-col items-center overflow-hidden px-6 text-center', compact ? 'py-10' : 'py-20')}>
     <div className="absolute inset-x-0 top-0 h-full text-brand/12 [mask-image:radial-gradient(closest-side,black,transparent)]"><Muggu cell={36} /></div>
-    <div className="relative grid size-12 place-items-center rounded-full border bg-white text-brand [&_svg]:size-5">{icon ?? <CircleAlert />}</div>
+    <div className={cn('relative grid place-items-center rounded-full bg-sand text-brand', compact ? 'size-20 [&_svg]:size-10' : 'size-28 [&_svg]:size-14')}>{icon ?? <CircleAlert />}</div>
     <h3 className="relative mt-4 text-sm font-semibold">{title}</h3>{children && <p className="relative mt-1 max-w-sm text-sm text-muted">{children}</p>}{action && <div className="relative mt-5">{action}</div>}
   </div>;
 }

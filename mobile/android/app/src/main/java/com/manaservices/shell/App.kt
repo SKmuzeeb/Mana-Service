@@ -13,7 +13,9 @@ import com.google.firebase.FirebaseOptions
 class App : Application(), ReactApplication {
   companion object {
     @JvmField val PUSH = BuildConfig.FCM_APP_ID.isNotEmpty()
-    @JvmField val RINGS = BuildConfig.FLAVOR == "provider"
+    @JvmField val RINGS = BuildConfig.FLAVOR != "customer"
+    /** Where the lock screen asks and answers. A delivery person rings for a job, and a stall for an order. */
+    @JvmField val RING_PATH = if (BuildConfig.FLAVOR == "stall") "/owner/ringing/" else "/provider/ringing/"
   }
 
   override val reactHost: ReactHost by lazy {

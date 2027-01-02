@@ -107,7 +107,7 @@ export const phone = z.string().trim().transform((s) => s.replace(/[\s-]/g, '').
 export const email = z.string().trim().toLowerCase().pipe(z.email('Enter a valid email address'));
 export const optEmail = z.union([z.literal('').transform(() => null), email]).nullish();
 export const password = z.string().min(10, 'Use at least 10 characters').max(128).regex(/[A-Za-z]/, 'Include a letter').regex(/\d/, 'Include a number');
-export const uploadUrl = z.string().regex(/^\/uploads\/[a-f0-9-]+\.webp$/, 'Upload an image first');
+export const uploadUrl = z.string().regex(/^\/uploads\/[a-f0-9-]+\.(webp|jpg|png)$/, 'Upload an image first');
 export const optUpload = z.union([z.literal('').transform(() => null), uploadUrl]).nullish();
 export const slug = z.string().trim().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Use lowercase letters, numbers and hyphens').max(120);
 export const uuid = z.guid('Choose a valid option');
@@ -143,7 +143,7 @@ export function openapi() {
   }
   return {
     openapi: '3.1.0',
-    info: { title: 'Homiwell API', version: '1.0.0', description: 'One API for the admin console and the customer and provider mobile apps. Add `?lang=te` or an `Accept-Language` header to public, customer and provider endpoints for translated content.' },
+    info: { title: 'Shaan API', version: '1.0.0', description: 'One API for the admin console and the customer and provider mobile apps. Add `?lang=te` or an `Accept-Language` header to public, customer and provider endpoints for translated content.' },
     servers: [{ url: '/api/v1' }],
     components: { securitySchemes: { bearer: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' } } },
     paths,

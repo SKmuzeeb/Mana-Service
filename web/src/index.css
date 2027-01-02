@@ -1,46 +1,48 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
 @import '@fontsource-variable/inter';
-@import '@fontsource-variable/noto-sans-telugu';
-@import '@fontsource-variable/noto-sans-devanagari';
+@import '@fontsource-variable/anek-telugu';
+@import '@fontsource-variable/anek-devanagari';
 
-/* The colours of our phone apps, for Admin and both websites: midnight navy and champagne gold, with white cards on ivory. */
+/* The colours of our phone apps, for Admin and both websites: calm sage green for bars and main buttons, mango for small highlights, and white cards on soft sage, so long use is easy on the eyes. */
 @theme {
-  --font-sans: 'Inter Variable', 'Noto Sans Telugu Variable', 'Noto Sans Devanagari Variable', system-ui, sans-serif;
-  --color-brand: #0f1e3a;
-  --color-brand-deep: #091b3a;
-  --color-brand-soft: #e8edf7;
-  --color-canvas: #f6f3ef;
-  --color-ink: #1c1c1a;
-  --color-muted: #5f5d58;
-  --color-line: #e5e0d7;
-  --color-line-strong: #c9c3b7;
+  --font-sans: 'Inter Variable', 'Anek Telugu Variable', 'Anek Devanagari Variable', system-ui, sans-serif;
+  --color-brand: #2f7a5a;
+  --color-brand-deep: #1f5a42;
+  --color-brand-soft: #e0f0e6;
+  --color-canvas: #f1f7f3;
+  --color-ink: #1e2522;
+  --color-muted: #3e4943;
+  --color-line: #dfe8e2;
+  --color-line-strong: #bccac1;
   --color-danger: #b3372f;
   --color-danger-soft: #fbeeec;
-  --color-warn: #8f6210;
-  --color-warn-soft: #fbf4e2;
-  --color-faint: #77746d;
-  --color-ink-soft: #494845;
-  --color-line-hover: #a9a294;
-  --color-hover: #f1ede7;
-  --color-brand-hover: #1d2d4d;
-  --color-brand-soft-hover: #d9e1f1;
-  --color-avatar: #f6e8d8;
-  --color-switch: #c9c3b7;
+  --color-ok: #17602a;
+  --color-ok-soft: #e4f3e6;
+  --color-warn: #8a4b08;
+  --color-warn-soft: #fdefda;
+  --color-faint: #56625c;
+  --color-ink-soft: #444e49;
+  --color-line-hover: #93a69a;
+  --color-hover: #eaf2ed;
+  --color-brand-hover: #3a8a67;
+  --color-brand-soft-hover: #cbe4d5;
+  --color-avatar: #ffedcf;
+  --color-switch: #bccac1;
   --color-star: #b9771f;
-  --color-gold: #e8d5ba;
-  --color-gold-bright: #e6bd76;
-  --color-gold-hover: #f0e2cd;
-  --color-gold-ink: #331a08;
-  --color-bronze: #855234;
-  --color-sand: #faf1e8;
-  --color-sand-line: #eadbca;
-  --color-info: #2b4a7f;
-  --color-info-soft: #e8edf7;
+  --color-gold: #ffd08a;
+  --color-gold-bright: #ff9f1c;
+  --color-gold-hover: #ffdca6;
+  --color-gold-ink: #3b2100;
+  --color-bronze: #9A5208;
+  --color-sand: #fff6e8;
+  --color-sand-line: #f2dfbf;
+  --color-info: #1b55ae;
+  --color-info-soft: #e6eefb;
   --spacing-control: 36px;
   --radius-control: 8px;
   --radius-panel: 12px;
-  --shadow-pop: 0 1px 2px rgb(15 30 58 / 0.05), 0 12px 32px -8px rgb(15 30 58 / 0.16);
+  --shadow-pop: 0 1px 2px rgb(20 60 42 / 0.05), 0 12px 32px -8px rgb(20 60 42 / 0.16);
   --text-2xs: 11.5px;
   --text-xs: 12.5px;
   --text-sm: 13.5px;
@@ -50,18 +52,18 @@
 @layer base {
   * { border-color: var(--color-line); }
   html { color: var(--color-ink); background: var(--color-canvas); font-size: 16px; -webkit-font-smoothing: antialiased; }
-  body { font-family: var(--font-sans); font-size: var(--text-sm); line-height: 1.5; font-feature-settings: 'cv11', 'ss03'; }
+  body { font-family: var(--font-sans); font-size: var(--text-sm); line-height: 1.5; letter-spacing: -0.011em; word-spacing: 0.02em; }
   /* Telugu and Devanagari have taller marks above and below the line. */
   :lang(te), :lang(hi) { line-height: 1.7; }
-  h1, h2, h3 { text-wrap: balance; letter-spacing: -0.012em; }
+  /* Wider gaps between words and a slightly stronger letter make them easier to read. */
+  html:lang(te), html:lang(hi) { font-weight: 450; }
+  :is(html:lang(te), html:lang(hi)) body { letter-spacing: 0; word-spacing: 0.1em; }
+  h1, h2, h3 { text-wrap: balance; letter-spacing: -0.02em; word-spacing: 0.04em; }
   button:not(:disabled), [role='button'], label[for] { cursor: pointer; }
   :focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }
   ::selection { background: var(--color-brand-soft-hover); }
-  /* Our logo in the same two colours. */
-  [class^='logo-'] { fill: var(--color-brand); }
-  .logo-roof, .logo-left, .logo-right { fill: var(--color-bronze); }
-  /* Controls on the dark blue header, as in the apps. */
-  .on-navy { --color-ink: #fff; --color-ink-soft: #fff; --color-muted: #cfd3da; --color-hover: rgb(252 249 245 / 0.12); --color-canvas: rgb(252 249 245 / 0.12); --color-line: rgb(252 249 245 / 0.18); --color-avatar: #e8d5ba; color: #fff; }
+  /* Controls on the sage header, as in the apps. */
+  .on-navy { --color-ink: #fff; --color-ink-soft: #fff; --color-muted: #dceee4; --color-hover: rgb(252 249 245 / 0.12); --color-canvas: rgb(252 249 245 / 0.12); --color-line: rgb(252 249 245 / 0.18); --color-avatar: #ffd08a; color: #fff; }
   .on-navy :focus-visible { outline-color: var(--color-gold); }
   .tnum { font-variant-numeric: tabular-nums; }
 }
@@ -72,3 +74,6 @@
 }
 @keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
+
+/* Our Telugu and Hindi headings are never squeezed together, whatever their class says. */
+:is(h1, h2, h3):is(:lang(te), :lang(hi)) { letter-spacing: 0; }

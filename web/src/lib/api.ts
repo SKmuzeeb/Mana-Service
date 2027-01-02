@@ -15,6 +15,22 @@ export class ApiError extends Error {
 }
 export interface Paged<T> { data: T[]; meta: { page: number; pageSize: number; total: number } }
 
+/** Our host now and then passes on an empty "200" in place of the answer. The same request goes out again under the same number, and the server repeats its answer instead of doing the work twice. */
+async function ask(url: string, o: RequestInit): Promise<Response> {
+  const headers = { ...(o.headers as Record<string, string>), 'X-Try': [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('') };
+  for (let n = 0; ; n++) {
+    const r = await fetch(url, { ...o, headers });
+    if (r.status !== 200 || (await whole(r))) return r;
+    if (n === 3) throw new TypeError('The answer was lost');
+    await new Promise((ok) => setTimeout(ok, 300 * (n + 1)));
+  }
+}
+/** Whether the answer arrived. The host does not always say that it is empty, so the text itself is looked at. Files are not. */
+async function whole(r: Response) {
+  if (r.headers.get('content-length') === '0') return false;
+  if (r.headers.get('content-disposition') || (r.headers.get('content-type') && !r.headers.get('content-type')!.includes('json'))) return true;
+  try { return JSON.parse(await r.clone().text()) != null; } catch { return false; }
+}
 let refreshing: Promise<boolean> | null = null;
 /** The refresh token is an httpOnly cookie, so scripts never see it. The access token lives only in memory. */
 export function refresh() {
@@ -24,7 +40,7 @@ export function refresh() {
 /** False only when the server says the session is over. While it is restarting or out of reach we try again, so nobody is signed out by that. */
 async function renew(): Promise<boolean> {
   for (let n = 0; ; n++) {
-    const r = await fetch(`${BASE}${authPath}/refresh`, { method: 'POST', credentials: 'same-origin' }).catch(() => null);
+    const r = await ask(`${BASE}${authPath}/refresh`, { method: 'POST', credentials: 'same-origin' }).catch(() => null);
     if (r?.ok) { setToken((await r.json()).data.accessToken); return true; }
     if (r && r.status < 500 && r.status !== 429) { token = null; return false; }
     if (n === 4) throw new ApiError(r?.status ?? 0, 'offline', 'Cannot reach the server. Check your connection and try again.');
@@ -35,7 +51,7 @@ async function send(method: string, path: string, body?: unknown, retry = true):
   const form = body instanceof FormData;
   let res: Response;
   try {
-    res = await fetch(BASE + path, {
+    res = await ask(BASE + path, {
       method, credentials: 'same-origin', body: body === undefined ? undefined : form ? body : JSON.stringify(body),
       headers: { 'X-Language': document.documentElement.lang || 'en', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body !== undefined && !form ? { 'Content-Type': 'application/json' } : {}) },
     });

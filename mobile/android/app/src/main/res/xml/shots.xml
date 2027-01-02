@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Where the camera puts the photo that it takes for us. -->
+<paths><cache-path name="shots" path="shots/" /></paths>

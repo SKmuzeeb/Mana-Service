@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Command } from 'cmdk';
-import { Check, ChevronsUpDown, ImagePlus, LoaderCircle, Trash2, X } from 'lucide-react';
+import { Check, ChevronsUpDown, ImagePlus, LoaderCircle, Trash2, X } from '@/components/pictures';
 import { useRef, useState, type DragEvent } from 'react';
 import { toast } from 'sonner';
 import { api, qs } from '@/lib/api';
@@ -65,14 +65,15 @@ export const categoryOptions = (list: Category[] | undefined, except?: string) =
 };
 
 /* ---------- images ---------- */
-/** Photos straight from a phone are larger than the server accepts. The server keeps 1600 pixels anyway, so send no more than that. */
+/** Makes every photo small here, turned the right way: the server only checks it, and customers' phones load it faster. */
 async function shrink(file: File): Promise<Blob> {
-  if (file.size <= 1024 * 1024) return file;
   try {
-    const img = await createImageBitmap(file), scale = Math.min(1, 1600 / Math.max(img.width, img.height));
-    const c = document.createElement('canvas'); c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
-    c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height); img.close();
-    const small = await new Promise<Blob | null>((ok) => c.toBlob(ok, 'image/webp', 0.9));
+    const img = await createImageBitmap(file), scale = Math.min(1, 1280 / Math.max(img.width, img.height));
+    const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.width * scale)); c.height = Math.max(1, Math.round(img.height * scale));
+    const pen = c.getContext('2d')!; pen.imageSmoothingQuality = 'high'; pen.drawImage(img, 0, 0, c.width, c.height); img.close();
+    const as = (type: string) => new Promise<Blob | null>((ok) => c.toBlob(ok, type, 0.82));
+    let small = await as('image/webp');
+    if (small?.type !== 'image/webp' && file.type === 'image/jpeg') small = await as('image/jpeg'); // Safari cannot write WebP and gives a large PNG
     if (small && small.size <= 4 * 1024 * 1024) return small;
   } catch { /* not an image the browser can read */ }
   throw new Error('That image could not be read. Try another one.');

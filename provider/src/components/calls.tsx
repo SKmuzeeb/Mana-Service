@@ -1,12 +1,13 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BellRing, CalendarClock, Check, IndianRupee, LocateFixed, MapPin, Smartphone, X } from 'lucide-react';
+import { BellRing, CalendarClock, Check, IndianRupee, LocateFixed, MapPin, Smartphone, TriangleAlert, X } from '@/components/pictures';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { api, ApiError } from '@/lib/api';
-import { useI18n, useT } from '@/lib/i18n';
+import { spoken, useI18n, useT } from '@/lib/i18n';
 import { clock, inr, today, weekdayDate } from '@/lib/utils';
+import { quantity } from '@/lib/units';
 import { inApp } from '@/public/get-app';
 import { linked, tellPhone, usePhone } from '@/public/phone';
 import { useSession } from '@/public/session';
@@ -17,13 +18,14 @@ function useRing(on: boolean) {
   const [silent, setSilent] = useState(false);
   useEffect(() => {
     if (!on || linked) return; // in our app the phone itself rings
-    const a = new Audio(`${import.meta.env.BASE_URL}ring.mp3`); a.loop = true;
-    const play = () => a.play().then(() => setSilent(false), () => setSilent(true)), shake = () => navigator.vibrate?.([600, 300, 600]);
+    const a = new Audio(`${import.meta.env.BASE_URL}ring.mp3`); a.loop = true; a.volume = 0.55;
+    const play = () => a.play().then(() => setSilent(false), () => setSilent(true)), shake = () => navigator.vibrate?.([400, 200, 400]);
     void play(); shake();
-    const beat = setInterval(shake, 2400), title = document.title; let flip = false;
-    const blink = setInterval(() => { flip = !flip; document.title = flip ? '🔔 Homiwell' : title; }, 1000);
+    const rise = setInterval(() => { a.volume = Math.min(1, a.volume + 0.15); }, 1600); // starts softly
+    const beat = setInterval(shake, 3200), title = document.title; let flip = false;
+    const blink = setInterval(() => { flip = !flip; document.title = flip ? '🔔 Shaan' : title; }, 1000);
     document.addEventListener('pointerdown', play);
-    return () => { a.pause(); clearInterval(beat); clearInterval(blink); document.title = title; navigator.vibrate?.(0); document.removeEventListener('pointerdown', play); };
+    return () => { a.pause(); clearInterval(rise); clearInterval(beat); clearInterval(blink); document.title = title; navigator.vibrate?.(0); document.removeEventListener('pointerdown', play); };
   }, [on]);
   return silent;
 }
@@ -35,15 +37,16 @@ export function Calls() {
   const { data } = useQuery({ queryKey: ['/provider/offers', lang], queryFn: () => api.get<Offer[]>(`/provider/offers?lang=${lang}`), enabled: !!user, refetchInterval: 4000, refetchIntervalInBackground: true, staleTime: 0 });
   const [busy, setBusy] = useState<'yes' | 'no' | null>(null), [gone, setGone] = useState<string[]>([]);
   const list = (user && data ? data : []).filter((o) => !gone.includes(o.id)), o = list[0], silent = useRing(!!o), box = useRef<HTMLDivElement>(null);
-  const when = (x: Offer) => `${x.scheduledDate === today() ? t('Today') : x.scheduledDate === today(1) ? t('Tomorrow') : weekdayDate(x.scheduledDate)}, ${clock(x.startTime)}`;
+  const when = (x: Offer) => x.instant ? t('Bring it now') : `${x.scheduledDate === today() ? t('Today') : x.scheduledDate === today(1) ? t('Tomorrow') : weekdayDate(x.scheduledDate)}, ${clock(x.startTime)}`;
+  const what = (x: Offer) => [x.stallName, x.serviceName, quantity(x.quantity, x.unit, t)].filter(Boolean).join(' • ');
   const ids = list.map((x) => x.id).join();
-  useEffect(() => { if (linked && ids) tellPhone({ type: 'ring', jobs: list.map((x) => ({ id: x.id, key: x.key, service: x.serviceName, when: when(x), place: x.place ?? '', price: x.total == null ? '' : inr(x.total), distance: x.distanceKm == null ? '' : `${x.distanceKm} km` })) }); }, [ids]); // eslint-disable-line
+  useEffect(() => { if (linked && ids) tellPhone({ type: 'ring', jobs: list.map((x) => ({ id: x.id, key: x.key, service: what(x), when: when(x), place: x.place ?? '', price: x.providerEarning == null ? '' : inr(x.providerEarning), distance: x.distanceKm == null ? '' : `${x.distanceKm} km` })) }); }, [ids]); // eslint-disable-line
   useEffect(() => { if (!o) return; box.current?.focus(); document.body.style.overflow = 'hidden'; return () => { document.body.style.overflow = ''; }; }, [o?.id]); // eslint-disable-line
   if (!o) return null;
   const answer = async (yes: boolean) => {
     setBusy(yes ? 'yes' : 'no');
     try {
-      const r = await api.post<{ bookingId: string | null }>(`/provider/offers/${o.id}/${yes ? 'accept' : 'decline'}`);
+      const r = await api.post<{ bookingId: string | null }>(`/provider/offers/${o.id}/${yes ? 'accept' : 'decline'}`, yes ? await spotNow() : {});
       setGone((g) => [...g, o.id]); tellPhone({ type: 'stop', id: o.id });
       if (yes) { toast.success(t('The job is yours. The customer has been told.')); go(`/jobs/${r.bookingId}`); }
     } catch (e) {
@@ -54,12 +57,14 @@ export function Calls() {
   };
   return <div ref={box} tabIndex={-1} role="alertdialog" aria-modal="true" aria-labelledby="call-t" aria-describedby="call-d" className="fixed inset-0 z-60 flex flex-col items-center justify-center overflow-y-auto bg-brand-deep px-5 py-8 outline-none">
     <div className="my-auto w-full max-w-sm"><div className="text-center text-white"><span className="relative mx-auto grid size-20 place-items-center"><span className="absolute inset-0 rounded-full bg-white/15 motion-safe:animate-ping" /><span className="relative grid size-20 place-items-center rounded-full bg-white/15"><BellRing className="size-9" /></span></span>
-      <h2 id="call-t" className="mt-5 text-[26px] font-semibold tracking-tight">{t('New job near you')}</h2>{list.length > 1 && <p className="mt-1 text-sm text-white/80">{t('{n} jobs are waiting for your answer', { n: list.length })}</p>}{silent && <p className="mt-1 text-sm text-white/80">{t('Tap anywhere to hear the sound')}</p>}</div>
-      <div id="call-d" className="mt-6 rounded-[20px] bg-white p-5"><p className="text-lg font-semibold leading-snug">{o.serviceName}</p><ul className="mt-4 space-y-3 text-base"><Line icon={<CalendarClock />}><span className="tnum">{when(o)}</span></Line>{(o.place || o.distanceKm != null) && <Line icon={<MapPin />}>{o.place}{o.distanceKm != null && <span className="tnum block text-sm text-muted">{t('{n} km from you', { n: o.distanceKm })}</span>}</Line>}<Line icon={<IndianRupee />}><span className="tnum font-semibold">{o.total == null ? t('Price is set after seeing the work') : inr(o.total)}</span></Line></ul></div>
+      <h2 id="call-t" className="mt-5 text-[26px] font-semibold tracking-tight">{spoken(t, 'provider', o.delivery)('New job near you')}</h2>{list.length > 1 && <p className="mt-1 text-sm text-white/80">{t('{n} jobs are waiting for your answer', { n: list.length })}</p>}{silent && <p className="mt-1 text-sm text-white/80">{t('Tap anywhere to hear the sound')}</p>}</div>
+      <div id="call-d" className="mt-6 rounded-[20px] bg-white p-5"><p className="text-lg font-semibold leading-snug">{what(o)}</p>{!!o.items && o.items.length > 1 && <p className="mt-1 text-sm text-muted">{o.items.map((x) => `${x.name} ${quantity(x.quantity, x.unit, t)}`).join(', ')}</p>}<ul className="mt-4 space-y-3 text-base"><Line icon={<CalendarClock />}><span className="tnum">{when(o)}</span></Line>{(o.place || o.distanceKm != null) && <Line icon={<MapPin />}>{o.place}{o.distanceKm != null && <span className="tnum block text-sm text-muted">{t('{n} km from you', { n: o.distanceKm })}</span>}</Line>}{!o.delivery && <Line icon={<IndianRupee />}><span className="tnum font-semibold">{o.providerEarning == null ? t('Price is set after seeing the work') : t('You earn {amount}', { amount: inr(o.providerEarning) })}</span></Line>}{o.clash && <Line icon={<TriangleAlert />}>{t('You already have another job at this time.')}</Line>}</ul></div>
       <div className="mt-6 grid grid-cols-2 gap-3"><Button variant="outline" className="h-15 text-base" loading={busy === 'no'} disabled={!!busy} onClick={() => answer(false)}><X />{t('Decline')}</Button><Button className="h-15 bg-gold text-base font-semibold text-gold-ink hover:bg-gold-hover" loading={busy === 'yes'} disabled={!!busy} onClick={() => answer(true)}><Check />{t('Accept')}</Button></div>
     </div></div>;
 }
 
+/** Where they are when they accept, if they share that and it is found within a few seconds. */
+const spotNow = () => new Promise<{ latitude?: number; longitude?: number }>((done) => { if (!localStorage.getItem('seva-near') || !navigator.geolocation) return done({}); setTimeout(() => done({}), 4000); navigator.geolocation.getCurrentPosition((p) => done({ latitude: p.coords.latitude, longitude: p.coords.longitude }), () => done({}), { maximumAge: 120_000, timeout: 4000 }); });
 /** Sends the provider's position now and then, once they have allowed it. */
 function usePosition() {
   const [allowed, setAllowed] = useState<boolean | null>(null);

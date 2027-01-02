@@ -1,4 +1,4 @@
-import { SearchX } from 'lucide-react';
+import { SearchX } from '@/components/pictures';
 import { useEffect, useState } from 'react';
 import { useDebounced } from '@/lib/hooks';
 import { useT } from '@/lib/i18n';

@@ -1,0 +1,37 @@
+# Makes the phone apps and sends them, after deploy.yml has put the website and server online:
+#   the apps behind the QR codes (installed ones then offer the update), and the Google Play copies of that environment for their testers
+# A change to how the apps are made is tried here first on a release branch, with a throwaway key. Nothing is sent then.
+name: Apps
+on:
+  workflow_call:
+    inputs: { env: { type: string, required: true } }
+  push:
+    branches: ['release/**']
+    paths: [.github/workflows/apps.yml, mobile/build-apps.ts, mobile/bundle.mjs]
+permissions: { contents: read }
+jobs:
+  apps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350 # production waits until its new version is switched on in Catalyst
+    environment: ${{ inputs.env }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm, cache-dependency-path: '**/package-lock.json' }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 17 }
+      - run: npm ci
+      - run: npm ci
+        working-directory: mobile
+      - run: chmod +x mobile/android/gradlew
+      - if: inputs.env
+        run: node deploy/send-apps.ts ${{ inputs.env }}
+        env:
+          APP_SETTINGS: ${{ secrets.APP_SETTINGS }}
+          APP_KEYS: ${{ secrets.APP_KEYS }} # from `npm run pipeline:keys`, one per GitHub environment
+      - if: ${{ !inputs.env }}
+        run: node mobile/build-apps.ts --store dev --trial
+        env: # throwaway values, only so that the settings can be read
+          DATABASE_URL: postgres://none@localhost/none
+          JWT_SECRET: ci-only-ci-only-ci-only-ci-only-ci-only
+          ENCRYPTION_KEY: '0000000000000000000000000000000000000000000000000000000000000000'

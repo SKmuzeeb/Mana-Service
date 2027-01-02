@@ -1,0 +1,12 @@
+import { View } from 'react-native';
+import { ShieldCheck } from './icons';
+import { Deep, T } from './kit';
+import { C, lift, R, row } from './theme';
+
+/** A code that the customer reads out: one to start the work, one to finish it. */
+export function CodeCard({ title, code, children }: { title: string; code: string; children: string }) {
+  return <View accessible accessibilityLabel={`${title}: ${code.split('').join(' ')}. ${children}`} style={[{ borderRadius: R.xl }, lift]}><Deep style={{ borderRadius: R.xl, padding: 20, gap: 14 }}><View style={{ position: 'absolute', right: -60, top: -80, width: 200, height: 200, borderRadius: 100, borderWidth: 1, borderColor: 'rgba(230,189,118,0.3)' }} />
+    <View style={[row, { gap: 8 }]}><ShieldCheck size={22} color={C.goldBright} /><T s="lead" color={C.gold}>{title}</T></View>
+    <View style={{ flexDirection: 'row', gap: 10 }}>{code.split('').map((x, n) => <View key={n} style={{ flex: 1, height: 64, borderRadius: R.m, backgroundColor: C.white, alignItems: 'center', justifyContent: 'center' }}><T s="huge" color={C.sage}>{x}</T></View>)}</View>
+    <T color={C.onDeep}>{children}</T></Deep></View>;
+}

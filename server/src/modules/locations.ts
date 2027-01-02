@@ -12,7 +12,8 @@ const tag = 'Locations';
 
 const select = `SELECT l.id, l.parent_id, l.type, l.name, l.pincode, l.latitude, l.longitude, l.is_active, l.created_at, ${placeOf('l.id')} place,
   (SELECT count(*) FROM locations c WHERE c.parent_id = l.id) child_count,
-  (SELECT count(*) FROM service_locations sl WHERE sl.location_id = l.id) service_count,
+  (SELECT count(*) FROM service_locations sl WHERE sl.location_id = l.id AND sl.offered) service_count,
+  (SELECT count(*) FROM services s WHERE s.status = 'published' AND s.deleted_at IS NULL AND offered_at(s.id, s.all_locations, l.path)) offered_count,
   (SELECT count(*) FROM provider_areas pa WHERE pa.location_id = l.id) provider_count FROM locations l`;
 /** A place is usable only when it and everything above it is enabled. */
 export const liveLocation = (alias: string) => `NOT EXISTS (SELECT 1 FROM locations up WHERE up.id = ANY(${alias}.path) AND NOT up.is_active)`;
@@ -27,6 +28,7 @@ route('get', '/admin/locations', { tag, summary: 'List or search locations', aut
   ]);
   return new Page(data, q, total!.n);
 });
+route('get', '/admin/locations/wanted', { tag, summary: 'Places where people asked us to come, most wanted first', auth: 'admin', perm: 'locations.view' }, () => rows(`SELECT min(place) place, count(*) n, max(created_at) last_at, coalesce(array_agg(phone ORDER BY created_at DESC) FILTER (WHERE phone IS NOT NULL), '{}') phones FROM area_requests GROUP BY lower(place) ORDER BY n DESC, last_at DESC LIMIT 100`));
 route('get', '/admin/locations/summary', { tag, summary: 'How many locations exist at each level', auth: 'admin', perm: 'locations.view' }, () => rows('SELECT type, count(*) total, count(*) FILTER (WHERE is_active) active FROM locations GROUP BY type ORDER BY location_rank(type)'));
 route('get', '/admin/locations/export', { tag, summary: 'Export every place below the state level as CSV, in the import format', auth: 'admin', perm: 'locations.view' }, async ({ res }) => {
   const data = await rows(`SELECT l.type, l.name, l.pincode, l.latitude, l.longitude, l.is_active, (SELECT jsonb_object_agg(CASE WHEN a.type IN ('city','town','village') THEN 'place' ELSE a.type END, a.name) FROM locations a WHERE a.id = ANY(l.path) AND a.id <> l.id) up FROM locations l WHERE l.type NOT IN ('country','state') ORDER BY l.path`);
@@ -105,7 +107,7 @@ route('get', '/admin/locations/:id', { tag, summary: 'Location with its ancestor
   if (!l) throw notFound('Location');
   const [ancestors, services, providers] = await Promise.all([
     rows('SELECT a.id, a.name, a.type, a.is_active FROM locations l JOIN locations a ON a.id = ANY(l.path) WHERE l.id = $1 ORDER BY location_rank(a.type)', [params.id]),
-    rows(`SELECT s.id, ${nameOf('service', 's.id')} AS name, s.status, sl.location_id = $1 direct FROM services s JOIN service_locations sl ON sl.service_id = s.id JOIN locations h ON h.id = $1 AND sl.location_id = ANY(h.path) WHERE s.deleted_at IS NULL ORDER BY name`, [params.id]),
+    rows(`SELECT s.id, ${nameOf('service', 's.id')} AS name, s.status, ${nameOf('category', 's.category_id')} category_name, offered_at(s.id, s.all_locations, h.path) offered FROM services s JOIN locations h ON h.id = $1 WHERE s.deleted_at IS NULL AND s.status <> 'archived' ORDER BY category_name, name`, [params.id]),
     rows(`SELECT DISTINCT p.id, p.full_name, p.status, p.photo_url FROM providers p JOIN provider_areas pa ON pa.provider_id = p.id JOIN locations h ON h.id = $1 AND pa.location_id = ANY(h.path) ORDER BY p.full_name LIMIT 100`, [params.id]),
   ]);
   return { ...l, ancestors, services, providers };
@@ -122,15 +124,18 @@ route('patch', '/admin/locations/:id', { tag, summary: 'Edit, enable or disable 
   await audit(user, 'update', 'location', l.id, b.isActive === undefined ? `Updated location "${l.name}"` : `${b.isActive ? 'Enabled' : 'Disabled'} location "${l.name}"`);
   return one(`${select} WHERE l.id = $1`, [l.id]);
 });
-route('put', '/admin/locations/:id/services', { tag, summary: 'Set which services are offered at a location. Services available everywhere are not affected.', auth: 'admin', perm: 'locations.manage', body: z.object({ serviceIds: z.array(uuid).max(1000) }) }, ({ params, body: b, user }) => tx(async (db) => {
-  const l = await one('SELECT name FROM locations WHERE id = $1', [params.id], db);
+route('put', '/admin/locations/:id/services', { tag, summary: 'Switch services on or off at a location and everything inside it. Services that are not named keep their setting.', auth: 'admin', perm: 'locations.manage', body: z.object({ on: z.array(uuid).max(5000).default([]), off: z.array(uuid).max(5000).default([]) }) }, ({ params, body: b, user }) => tx(async (db) => {
+  const l = await one('SELECT name, parent_id FROM locations WHERE id = $1', [params.id], db);
   if (!l) throw notFound('Location');
-  const everywhere = await one('SELECT 1 FROM services WHERE id = ANY($1::uuid[]) AND all_locations', [b.serviceIds], db);
-  if (everywhere) throw invalid('serviceIds', 'A selected service is already available everywhere');
-  const stranded = await one(`SELECT ${nameOf('service', 's.id')} AS name FROM services s JOIN service_locations sl ON sl.service_id = s.id AND sl.location_id = $1 WHERE s.status = 'published' AND s.deleted_at IS NULL AND s.id <> ALL($2::uuid[]) AND (SELECT count(*) FROM service_locations x WHERE x.service_id = s.id) = 1 LIMIT 1`, [params.id, b.serviceIds], db);
+  if (b.on.some((id) => b.off.includes(id))) throw invalid('on', 'A service cannot be both on and off');
+  for (const [ids, on] of [[b.on, true], [b.off, false]] as const) {
+    if (!ids.length) continue;
+    // Without its own setting the place follows the area above it. Only a difference from that is kept.
+    await db.query('DELETE FROM service_locations WHERE location_id = $1 AND service_id = ANY($2::uuid[]) AND offered <> $3', [params.id, ids, on]);
+    await db.query('INSERT INTO service_locations (service_id, location_id, offered) SELECT s.id, h.id, $3 FROM services s JOIN locations h ON h.id = $1 WHERE s.id = ANY($2::uuid[]) AND s.deleted_at IS NULL AND offered_at(s.id, s.all_locations, h.path) <> $3 ON CONFLICT DO NOTHING', [params.id, ids, on]);
+  }
+  const stranded = await one(`SELECT ${nameOf('service', 's.id')} AS name FROM services s WHERE s.id = ANY($1::uuid[]) AND s.status = 'published' AND s.deleted_at IS NULL AND NOT s.all_locations AND NOT EXISTS (SELECT 1 FROM service_locations x WHERE x.service_id = s.id AND x.offered) LIMIT 1`, [b.off], db);
   if (stranded) throw conflict(`"${stranded.name}" is published and has no other location. Unpublish it first`);
-  await db.query('DELETE FROM service_locations WHERE location_id = $1 AND service_id <> ALL($2::uuid[])', [params.id, b.serviceIds]);
-  await db.query('INSERT INTO service_locations SELECT id, $1 FROM unnest($2::uuid[]) id ON CONFLICT DO NOTHING', [params.id, b.serviceIds]);
   await audit(user, 'update', 'location', params.id!, `Changed services offered in "${l.name}"`, undefined, db);
 }));
 route('delete', '/admin/locations/:id', { tag, summary: 'Delete an unused location', auth: 'admin', perm: 'locations.manage' }, ({ params, user }) => tx(async (db) => {

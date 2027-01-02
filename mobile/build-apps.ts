@@ -1,5 +1,6 @@
-// Builds both signed Android apps and puts them where the API serves them. Run with `npm run apps`.
-// For a deployed environment: `npm run apps:upload prod` builds them for its address and saves them there. `--store prod` makes the Google Play files.
+// Builds the three signed Android apps and puts them where the API serves them. Run with `npm run apps`.
+// Google Play gets the customer and the provider app only; StallResto stays a direct download for now.
+// For a deployed environment: `npm run apps:upload prod` builds them for its address and saves them there. `--store prod` (or dev, qa) makes the Google Play files. `--trial` lets GitHub check that they build, with a throwaway key.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -16,6 +17,7 @@ writeFileSync(join(here, 'local.properties'), `sdk.dir=${sdk.replaceAll('\\', '/
 
 // Every update must be signed with the same key, or phones refuse it. It is made once and never replaced.
 if (!existsSync(join(signing, 'signing.properties'))) {
+  if (process.env.CI && !process.argv.includes('--trial')) { console.error('The signing key is missing. Run `npm run pipeline:keys` on the office computer once.'); process.exit(1); }
   mkdirSync(signing, { recursive: true });
   const password = randomBytes(24).toString('hex');
   execFileSync(process.env.JAVA_HOME ? join(process.env.JAVA_HOME, 'bin/keytool') : 'keytool', ['-genkeypair', '-keystore', join(signing, 'mana.p12'), '-storetype', 'PKCS12', '-alias', 'mana', '-keyalg', 'RSA', '-keysize', '4096', '-validity', '10950', '-dname', 'CN=Mana Services', '-storepass:env', 'MANA_KEY'], { stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, MANA_KEY: password } });
@@ -24,7 +26,7 @@ if (!existsSync(join(signing, 'signing.properties'))) {
 }
 
 const at = process.argv.findIndex((a) => a === '--stage' || a === '--store'), stage = at > 0 && process.argv[at + 1] ? envFrom(process.argv[at + 1]) : undefined;
-const urls = stage ? { customer: ADDRESSES[stage], provider: `${ADDRESSES[stage]}/work` } : await siteUrls(), buildNumber = Math.floor(Date.now() / 60_000);
+const urls = stage ? { customer: ADDRESSES[stage], provider: `${ADDRESSES[stage]}/work`, stall: `${ADDRESSES[stage]}/stallresto` } : await siteUrls(), buildNumber = Math.floor(Date.now() / 60_000);
 const store = process.argv.includes('--store');
 for (const app of APPS) {
   if (store && !urls[app].startsWith('https://')) { console.error('Google Play needs the real websites. Run: npm run apps:store -- prod'); process.exit(1); }
@@ -32,14 +34,19 @@ for (const app of APPS) {
 }
 // The connection to Firebase, kept out of the public code. Both apps still work without it, but cannot ring on a locked phone.
 const fcmFile = join(mobile, '../deploy/private/firebase.json');
-const fcm = existsSync(fcmFile) ? (JSON.parse(readFileSync(fcmFile, 'utf8')) as { project: string; apiKey: string; sender: string; customer: string; provider: string }) : null;
+const fcm = existsSync(fcmFile) ? (JSON.parse(readFileSync(fcmFile, 'utf8')) as { project: string; apiKey: string; sender: string; customer: string; provider: string; stall?: string; storeCustomer?: string; storeProvider?: string; storeDevCustomer?: string; storeDevProvider?: string; storeQaCustomer?: string; storeQaProvider?: string }) : null;
+if (fcm && !fcm.stall) console.warn('StallResto is not registered in Firebase yet, so it rings only while it is open. Put its app id in deploy/private/firebase.json as "stall".');
 if (!fcm) console.warn('deploy/private/firebase.json is missing, so these apps cannot ring on a locked phone.');
-const push = fcm ? [`-PfcmProject=${fcm.project}`, `-PfcmApiKey=${fcm.apiKey}`, `-PfcmSender=${fcm.sender}`, `-PfcmApp_customer=${fcm.customer}`, `-PfcmApp_provider=${fcm.provider}`] : [];
+// The copies in Google Play have their own app ids, so Firebase knows them separately.
+const tag = stage === 'dev' ? 'storeDev' : stage === 'qa' ? 'storeQa' : 'store', inStore = { customer: fcm?.[`${tag}Customer`], provider: fcm?.[`${tag}Provider`] };
+if (fcm && store && tag !== 'store' && !(inStore.customer && inStore.provider)) console.warn(`The Google Play copies of ${stage} are not registered in Firebase yet, so they ring only while they are open.`);
+if (fcm && store && tag === 'store' && !(inStore.customer && inStore.provider)) { console.error('Register com.homiwell.app and com.homiwell.provider in Firebase, and put their app ids in deploy/private/firebase.json as "storeCustomer" and "storeProvider".'); process.exit(1); }
+const push = fcm ? [`-PfcmProject=${fcm.project}`, `-PfcmApiKey=${fcm.apiKey}`, `-PfcmSender=${fcm.sender}`, `-PfcmApp_customer=${store ? inStore.customer ?? '' : fcm.customer}`, `-PfcmApp_provider=${store ? inStore.provider ?? '' : fcm.provider}`, ...(fcm.stall ? [`-PfcmApp_stall=${fcm.stall}`] : [])] : [];
 await appCode(!!stage);
-const tasks = store ? ['bundleCustomerRelease', 'bundleProviderRelease'] : ['assembleCustomerRelease', 'assembleProviderRelease'];
-const r = spawnSync(win ? 'cmd.exe' : join(here, 'gradlew'), [...(win ? ['/c', join(here, 'gradlew.bat')] : []), ...tasks, `-PcustomerUrl=${urls.customer}`, `-PproviderUrl=${urls.provider}`, `-PbuildNumber=${buildNumber}`, ...(store ? ['-Pstore=yes'] : []), ...push, ...(process.argv.includes('--emulator') ? ['-PreactNativeArchitectures=x86_64,arm64-v8a'] : []), '--console=plain', '-q'], { cwd: here, stdio: 'inherit' });
+const tasks = store ? ['bundleCustomerRelease', 'bundleProviderRelease'] : ['assembleCustomerRelease', 'assembleProviderRelease', 'assembleStallRelease'];
+const r = spawnSync(win ? 'cmd.exe' : join(here, 'gradlew'), [...(win ? ['/c', join(here, 'gradlew.bat')] : []), ...tasks, `-PcustomerUrl=${urls.customer}`, `-PproviderUrl=${urls.provider}`, `-PstallUrl=${urls.stall}`, `-PbuildNumber=${buildNumber}`, `-Pstage=${stage === 'prod' ? '' : stage ?? 'dev'}`, ...(store ? ['-Pstore=yes'] : []), ...push, ...(process.argv.includes('--emulator') ? ['-PreactNativeArchitectures=x86_64,arm64-v8a'] : []), '--console=plain', '-q'], { cwd: here, stdio: 'inherit' });
 if (r.status) process.exit(r.status);
-if (store) { for (const app of APPS) console.log(`Upload to Google Play: mobile/android/app/build/outputs/bundle/${app}Release/app-${app}-release.aab`); process.exit(); }
+if (store) { for (const app of APPS.filter((a) => a !== 'stall')) console.log(`Upload to Google Play: mobile/android/app/build/outputs/bundle/${app}Release/app-${app}-release.aab`); process.exit(); }
 
 const out = stage ? join(config.appsDir, stage) : config.appsDir;
 mkdirSync(out, { recursive: true });
@@ -52,11 +59,11 @@ const made = Object.fromEntries(APPS.map((app) => {
 writeFileSync(join(out, 'apps.json'), JSON.stringify(made, null, 2));
 for (const app of APPS) console.log(`Built ${app}.apk, ${(made[app]!.bytes / 1024 / 1024).toFixed(1)} MB`);
 
-/** The app's own code goes into both apps. GitHub turns it into the form that phones start fastest (.github/workflows/app-code.yml), because Windows may block that tool here. Without it, for trying things out, the app starts a little slower. */
+/** The app's own code goes into every app. GitHub turns it into the form that phones start fastest (.github/workflows/app-code.yml), because Windows may block that tool here. Without it, for trying things out, the app starts a little slower. */
 async function appCode(release: boolean) {
   const to = join(here, 'app/js');
   rmSync(to, { recursive: true, force: true });
-  if (!release) { execFileSync(process.execPath, [join(mobile, 'bundle.mjs')], { stdio: 'inherit' }); return; }
+  if (!release || process.env.CI) { execFileSync(process.execPath, [join(mobile, 'bundle.mjs'), ...(process.env.CI ? ['--fast'] : [])], { stdio: 'inherit' }); return; } // GitHub itself can use the tool
   const run = (cmd: string, args: string[]) => execFileSync(cmd, args, { cwd: join(mobile, '..'), encoding: 'utf8' }).trim();
   if (run('git', ['status', '--porcelain', 'mobile', 'shared'])) { console.error('Commit and push the changes in mobile/ and shared/ first.'); process.exit(1); }
   const sha = run('git', ['rev-parse', 'HEAD']);

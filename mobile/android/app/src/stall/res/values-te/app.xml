@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_news">మీ ఆర్డర్‌ల అప్‌డేట్స్</string>
+    <string name="channel_jobs">మోగే కొత్త ఆర్డర్లు</string>
+    <string name="new_job">కొత్త ఆర్డర్</string>
+    <string name="more_jobs">%1$d ఆర్డర్లు మీ జవాబు కోసం చూస్తున్నాయి</string>
+    <string name="job_yours">ఆర్డర్ తీసుకున్నారు. డెలివరీ వ్యక్తికి కాల్ చేస్తున్నాం.</string>
+    <string name="job_taken">ఈ ఆర్డర్‌కి ముందే జవాబు ఇచ్చారు లేదా క్యాన్సిల్ అయింది</string>
+    <string name="answer_first">“తీసుకుంటాను” లేదా “వద్దు” నొక్కండి</string>
+</resources>
