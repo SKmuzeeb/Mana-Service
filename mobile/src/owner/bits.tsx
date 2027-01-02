@@ -26,12 +26,12 @@ export function orderStep(o: StallOrder): [MarkTone, string] {
   return o.readyAt ? ['green', 'Ready'] : ['blue', 'Prepare it'];
 }
 /** What to pack: the photo, how many and the name. */
-export const Things = ({ o, light }: { o: StallOrder; light?: boolean }) => { const t = useT(); return <View style={{ gap: 10 }}>{o.items.map((x) => <View key={x.serviceId} style={[row, { gap: 12 }]}><Photo src={x.thumbnailUrl} icon={x.icon} style={{ width: 56, height: 56, borderRadius: R.m }} /><View style={{ flex: 1, gap: 1 }}><T w="semi" color={light ? C.white : C.ink}>{x.name}</T>{x.details.map((d) => <T key={d.label} s="small" color={light ? C.onDeep : C.soft}>{`${d.label}: ${d.value}`}</T>)}</View><T s="lead" w="bold" color={light ? C.gold : C.bronze}>{x.unit === 'piece' || x.unit === 'plate' ? `${x.quantity} ×` : qty(x.quantity, x.unit, t)}</T></View>)}</View>; };
+export const Things = ({ o, light }: { o: StallOrder; light?: boolean }) => { const t = useT(); return <View style={{ gap: 10 }}>{o.items.map((x) => <View key={x.serviceId} style={[row, { gap: 12 }]}><Photo src={x.thumbnailUrl} icon={x.icon} style={{ width: 56, height: 56, borderRadius: R.m }} /><View style={{ flex: 1, gap: 1 }}><T w="semi" color={light ? C.white : C.ink}>{x.name}</T>{x.details.map((d) => <T key={d.label} s="small" color={light ? C.onDeep : C.soft}>{`${d.label}: ${d.value}`}</T>)}</View><T s="lead" color={light ? C.gold : C.bronze}>{x.unit === 'piece' || x.unit === 'plate' ? `${x.quantity} ×` : qty(x.quantity, x.unit, t)}</T></View>)}</View>; };
 
 export function OrderCard({ o }: { o: StallOrder }) {
   const t = useT(), nav = useGo(), [tone, text] = orderStep(o), open = !['completed', 'cancelled', 'rejected'].includes(o.status);
   return <Card label={o.code} onPress={() => nav.navigate('Order', { id: o.id })} style={{ gap: 12 }}>
-    <View style={[row, { justifyContent: 'space-between', gap: 8 }]}><Mark tone={tone}>{t(text)}</Mark><T s="lead" w="bold" color={C.sage}>{inr(o.price)}</T></View>
+    <View style={[row, { justifyContent: 'space-between', gap: 8 }]}><Mark tone={tone}>{t(text)}</Mark><T s="lead" color={C.sage}>{inr(o.price)}</T></View>
     <Things o={o} />
     {open && o.stallAnswer !== 'waiting' && <Rider o={o} />}
     <T s="small" color={C.soft}>{[o.code, o.customerName, ago(o.completedAt ?? o.createdAt, t)].filter(Boolean).join(' • ')}</T>
@@ -64,32 +64,32 @@ export function Answer({ o }: { o: StallOrder }) {
 }
 export function NewOrder({ o }: { o: StallOrder }) {
   const t = useT();
-  return <View accessibilityLiveRegion="assertive" style={{ backgroundColor: C.slate, borderRadius: R.l, padding: 16, gap: 14 }}><View style={[row, { gap: 10 }]}><BellRing size={20} color={C.gold} /><T w="semi" color={C.gold} style={{ flex: 1 }}>{t('New order')}</T><T s="title" w="bold" color={C.white}>{inr(o.price)}</T></View><Things o={o} light />{!!o.customerNotes && <T color={C.white}>{`“${o.customerNotes}”`}</T>}<T s="small" color={C.onDeep}>{[o.code, o.customerName, ago(o.createdAt, t)].filter(Boolean).join(' • ')}</T><Answer o={o} /></View>;
+  return <View accessibilityLiveRegion="assertive" style={{ backgroundColor: C.slate, borderRadius: R.l, padding: 16, gap: 14 }}><View style={[row, { gap: 10 }]}><BellRing size={20} color={C.gold} /><T w="semi" color={C.gold} style={{ flex: 1 }}>{t('New order')}</T><T s="title" color={C.white}>{inr(o.price)}</T></View><Things o={o} light />{!!o.customerNotes && <T color={C.white}>{`“${o.customerNotes}”`}</T>}<T s="small" color={C.onDeep}>{[o.code, o.customerName, ago(o.createdAt, t)].filter(Boolean).join(' • ')}</T><Answer o={o} /></View>;
 }
 
 /** Open or closed, with one touch. */
 export function OpenSwitch({ x }: { x: OwnStall }) {
   const t = useT(), save = useAction((isOpen: boolean) => api.patch('/owner/stall/open', { isOpen }), { success: (_r, on) => (on ? 'You are open. Customers can order now.' : 'You are closed. No orders come.') }), on = save.isPending ? !!save.variables : x.isOpen;
-  return <View style={[row, { gap: 14, backgroundColor: on ? C.gold : C.glass, borderWidth: 1, borderColor: on ? C.gold : C.glassLine, borderRadius: R.l, paddingHorizontal: 16, paddingVertical: 12 }]}><View style={{ flex: 1 }}><T s="lead" w="semi" color={on ? C.goldInk : C.white}>{t(on ? 'You are open' : 'You are closed')}</T><T s="small" color={on ? C.goldInk : C.onDeep}>{t(on ? 'This phone rings when an order comes.' : 'Turn this on to get orders again.')}</T></View><Switch accessibilityLabel={t('Taking orders')} value={on} disabled={save.isPending} onValueChange={(v) => save.mutate(v)} trackColor={{ true: C.sage, false: '#7C8C84' }} thumbColor={C.white} style={{ transform: [{ scale: 1.15 }] }} /></View>;
+  return <View style={[row, { gap: 14, backgroundColor: C.glass, borderWidth: 1, borderColor: C.glassLine, borderRadius: R.l, paddingHorizontal: 16, paddingVertical: 12 }]}><View style={{ flex: 1 }}><T s="lead" color={C.white}>{t(on ? 'You are open' : 'You are closed')}</T><T s="small" color={C.onDeep}>{t(on ? 'This phone rings when an order comes.' : 'Turn this on to get orders again.')}</T></View><Switch accessibilityLabel={t('Taking orders')} value={on} disabled={save.isPending} onValueChange={(v) => save.mutate(v)} trackColor={{ true: C.mango, false: '#7C8C84' }} thumbColor={C.white} style={{ transform: [{ scale: 1.15 }] }} /></View>;
 }
 /** What still keeps customers away. */
 export function StallNotice({ x }: { x: OwnStall }) {
   const t = useT(), nav = useGo();
   if (x.state === 'rejected') return <Card style={{ gap: 12 }}><Notice tone="red" icon={CircleAlert} title={t('Please change something')}>{x.stateReason}</Notice><Button onPress={() => nav.navigate('Shop')}>{t('Change and send again')}</Button></Card>;
   const pending = x.state === 'pending' && <Notice tone="amber" icon={Clock} title={t('Our office is checking your details')}>{t('We tell you when you are live. Until then, add your items.')}</Notice>;
-  return <>{pending}{!x.itemCount && <Card style={{ alignItems: 'center', gap: 12, paddingVertical: 24 }}><Dot icon={x.type === 'restaurant' ? Utensils : Store} size={64} tone="amber" /><T s="title" w="bold" center>{t('Add your first item')}</T><T color={C.soft} center>{t('A name, a price and a photo are enough.')}</T><Button icon={Plus} style={{ alignSelf: 'stretch' }} onPress={() => nav.navigate('Dish')}>{t('Add item')}</Button></Card>}</>;
+  return <>{pending}{!x.itemCount && <Card style={{ alignItems: 'center', gap: 12, paddingVertical: 24 }}><Dot icon={x.type === 'restaurant' ? Utensils : Store} size={64} tone="amber" /><T s="title" center>{t('Add your first item')}</T><T color={C.soft} center>{t('A name, a price and a photo are enough.')}</T><Button icon={Plus} style={{ alignSelf: 'stretch' }} onPress={() => nav.navigate('Dish')}>{t('Add item')}</Button></Card>}</>;
 }
 /** The first step for somebody new. */
 export function AddStall() {
   const t = useT(), nav = useGo();
-  return <View style={{ gap: 12 }}><H>{t('What do you have?')}</H>{([['restaurant', Utensils, 'Restaurant', 'Tiffins, meals, biryani, tea and snacks.'], ['stall', Store, 'Stall or shop', 'Vegetables, chicken, milk, kirana and more.']] as [OwnStall['type'], Icon, string, string][]).map(([k, I, a, b]) => <Card key={k} label={t(a)} onPress={() => nav.navigate('Shop', { type: k })} style={[row, { gap: 16, padding: 20 }]}><Dot icon={I} size={56} tone="amber" /><View style={{ flex: 1 }}><T s="title" w="bold">{t(a)}</T><T color={C.soft}>{t(b)}</T></View></Card>)}</View>;
+  return <View style={{ gap: 12 }}><H>{t('What do you have?')}</H>{([['restaurant', Utensils, 'Restaurant', 'Tiffins, meals, biryani, tea and snacks.'], ['stall', Store, 'Stall or shop', 'Vegetables, chicken, milk, kirana and more.']] as [OwnStall['type'], Icon, string, string][]).map(([k, I, a, b]) => <Card key={k} label={t(a)} onPress={() => nav.navigate('Shop', { type: k })} style={[row, { gap: 16, padding: 20 }]}><Dot icon={I} size={56} tone="amber" /><View style={{ flex: 1 }}><T s="title">{t(a)}</T><T color={C.soft}>{t(b)}</T></View></Card>)}</View>;
 }
 export function AlertsHelp() {
   const t = useT(), s = usePhoneState(), steps: [Icon, string, string, string, () => void][] = [];
   if (s && !s.notifications) steps.push([BellRing, 'Turn on order alerts', 'Without this, your phone cannot ring for new orders.', 'Turn on', () => void askNotifications()]);
   if (s?.notifications && !s.fullScreen) steps.push([Smartphone, 'Show orders on the locked phone', 'Then you can accept an order without unlocking.', 'Allow', () => phone.allow('fullScreen')]);
   if (!steps.length) return null;
-  return <Card style={{ gap: 16 }}><H>{t('Get this phone ready')}</H>{steps.map(([I, a, b, act, run]) => <View key={a} style={[row, { gap: 12 }]}><Dot icon={I} tone="amber" /><View style={{ flex: 1 }}><T s="lead" w="semi">{t(a)}</T><T s="small" color={C.soft}>{t(b)}</T></View><Button small onPress={run}>{t(act)}</Button></View>)}</Card>;
+  return <Card style={{ gap: 16 }}><H>{t('Get this phone ready')}</H>{steps.map(([I, a, b, act, run]) => <View key={a} style={[row, { gap: 12 }]}><Dot icon={I} tone="amber" /><View style={{ flex: 1 }}><T s="lead">{t(a)}</T><T s="small" color={C.soft}>{t(b)}</T></View><Button small onPress={run}>{t(act)}</Button></View>)}</Card>;
 }
 /** A photo from the phone. It is sent at once, so saving the page is quick. */
 export function PhotoPick({ value, onChange, high = 170 }: { value: string | null; onChange: (u: string | null) => void; high?: number }) {

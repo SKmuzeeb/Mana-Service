@@ -1,18 +1,18 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
-@import '@fontsource-variable/plus-jakarta-sans';
+@import '@fontsource-variable/inter';
 @import '@fontsource-variable/anek-telugu';
 @import '@fontsource-variable/anek-devanagari';
 
 /* The colours of our phone apps, for Admin and both websites: calm sage green for bars and main buttons, mango for small highlights, and white cards on soft sage, so long use is easy on the eyes. */
 @theme {
-  --font-sans: 'Plus Jakarta Sans Variable', 'Anek Telugu Variable', 'Anek Devanagari Variable', system-ui, sans-serif;
+  --font-sans: 'Inter Variable', 'Anek Telugu Variable', 'Anek Devanagari Variable', system-ui, sans-serif;
   --color-brand: #2f7a5a;
   --color-brand-deep: #1f5a42;
   --color-brand-soft: #e0f0e6;
   --color-canvas: #f1f7f3;
   --color-ink: #1e2522;
-  --color-muted: #57625c;
+  --color-muted: #3e4943;
   --color-line: #dfe8e2;
   --color-line-strong: #bccac1;
   --color-danger: #b3372f;
@@ -21,7 +21,7 @@
   --color-ok-soft: #e4f3e6;
   --color-warn: #8a4b08;
   --color-warn-soft: #fdefda;
-  --color-faint: #69746e;
+  --color-faint: #56625c;
   --color-ink-soft: #444e49;
   --color-line-hover: #93a69a;
   --color-hover: #eaf2ed;
@@ -52,13 +52,13 @@
 @layer base {
   * { border-color: var(--color-line); }
   html { color: var(--color-ink); background: var(--color-canvas); font-size: 16px; -webkit-font-smoothing: antialiased; }
-  body { font-family: var(--font-sans); font-size: var(--text-sm); line-height: 1.5; word-spacing: 0.05em; }
+  body { font-family: var(--font-sans); font-size: var(--text-sm); line-height: 1.5; letter-spacing: -0.011em; word-spacing: 0.02em; }
   /* Telugu and Devanagari have taller marks above and below the line. */
   :lang(te), :lang(hi) { line-height: 1.7; }
   /* Wider gaps between words and a slightly stronger letter make them easier to read. */
   html:lang(te), html:lang(hi) { font-weight: 450; }
-  :is(html:lang(te), html:lang(hi)) body { word-spacing: 0.1em; }
-  h1, h2, h3 { text-wrap: balance; letter-spacing: -0.012em; word-spacing: 0.07em; }
+  :is(html:lang(te), html:lang(hi)) body { letter-spacing: 0; word-spacing: 0.1em; }
+  h1, h2, h3 { text-wrap: balance; letter-spacing: -0.02em; word-spacing: 0.04em; }
   button:not(:disabled), [role='button'], label[for] { cursor: pointer; }
   :focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }
   ::selection { background: var(--color-brand-soft-hover); }

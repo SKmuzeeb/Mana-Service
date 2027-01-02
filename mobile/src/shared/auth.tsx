@@ -14,7 +14,7 @@ import { Button, Card, Head, Input, Notice, Screen, T } from '../ui/kit';
 import { Brand } from '../ui/logo';
 import { PlacePick } from '../ui/place';
 import { Shade, Slides } from '../ui/slides';
-import { C, R, row } from '../ui/theme';
+import { C, R, row, SIZE } from '../ui/theme';
 import { KindPick } from './kind';
 import { LanguageButton } from './language';
 import { useGo } from './nav';
@@ -79,7 +79,7 @@ export function Reset() {
   </Frame>;
   return <Frame title={t('Choose a new password')} sub={t(sent.login.includes('@') ? 'If {who} has an account, a 6-digit code is in its inbox.' : 'If {who} has an account, a 6-digit code is in the inbox of its email address.', { who: sent.login })} below={below}>
     {sent.testCode ? <Notice tone="amber">{t('Test mode: nothing was sent. Your code is {code}.', { code: sent.testCode })}</Notice> : <T s="small" color={C.soft}>{t('It can take a minute. Please also look in your spam folder.')}</T>}
-    <Input name="6-digit code" mono keyboardType="number-pad" autoComplete="one-time-code" maxLength={6} value={f.v.code} onChangeText={(x) => f.put('code')(x.replace(/\D/g, ''))} error={f.errors.code} style={{ fontSize: 22, letterSpacing: 8 }} />
+    <Input name="6-digit code" keyboardType="number-pad" autoComplete="one-time-code" maxLength={6} value={f.v.code} onChangeText={(x) => f.put('code')(x.replace(/\D/g, ''))} error={f.errors.code} style={{ fontSize: SIZE.title[0], letterSpacing: 8 }} />
     <Input name="New password" placeholder={t('Create a password')} secret autoCapitalize="none" autoComplete="new-password" hint="10+ characters, with at least a letter and a number." value={f.v.newPassword} onChangeText={f.put('newPassword')} error={f.errors.newPassword} />
     {!!(f.error || again.error) && <Notice tone="red">{t(f.error || again.error)}</Notice>}
     <Button next busy={f.busy} onPress={() => void f.submit()}>{t('Save and sign in')}</Button>

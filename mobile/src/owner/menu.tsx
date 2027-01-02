@@ -9,7 +9,7 @@ import type { Dish, StallGroup } from '../lib/types';
 import { useGo } from '../shared/nav';
 import { Food, ChevronRight, Plus, Search, SearchX, Trash } from '../ui/icons';
 import { Button, Card, Chip, Confirm, Empty, Failed, Field, Head, Input, Loading, Notice, Screen, T } from '../ui/kit';
-import { C, row } from '../ui/theme';
+import { C, row, SIZE } from '../ui/theme';
 import { toast } from '../ui/toast';
 import { AddStall, ItemPhoto, PhotoPick, useOwn } from './bits';
 import { Tap } from '../ui/motion';
@@ -23,12 +23,12 @@ const steps = (unit: string) => (unit === 'kg' || unit === 'litre' ? [0.1, 0.25,
 export function Menu() {
   const t = useT(), nav = useGo(), { stall: x, me } = useOwn(), q = useMenu(!!x), [term, setTerm] = useState(''), all = q.data, list = all?.filter((i) => `${i.name} ${Object.values(i.names ?? {}).join(' ')}`.toLowerCase().includes(term.trim().toLowerCase())), parts = [...new Set(list?.map((i) => i.categoryName))];
   return <Screen refresh={q.refetch} head={<Head back={false} flat title={t(x?.type === 'stall' ? 'Your items' : 'Your menu')} sub={all?.length ? t('{n} items', { n: all.length }) : undefined}>{!!all && all.length > 8 && <Input icon={Search} placeholder={t('Search your items')} value={term} onChangeText={setTerm} />}</Head>} footer={x ? <Button icon={Plus} onPress={() => nav.navigate('Dish')}>{t('Add item')}</Button> : undefined}>
-    {me && !x ? <AddStall /> : q.error && !all ? <Failed error={q.error} retry={q.refetch} /> : !list ? <Loading rows={5} height={84} /> : !all!.length ? <Empty icon={Food} title={t('Add your first item')}>{t('A name, a price and a photo are enough.')}</Empty> : !list.length ? <Empty icon={SearchX} title={t('No matches')} /> : parts.map((p) => <View key={p} style={{ gap: 8 }}>{parts.length > 1 && <T s="lead" w="semi" color={C.bronze}>{p}</T>}{list.filter((i) => i.categoryName === p).map((i) => <Row key={i.id} i={i} />)}</View>)}
+    {me && !x ? <AddStall /> : q.error && !all ? <Failed error={q.error} retry={q.refetch} /> : !list ? <Loading rows={5} height={84} /> : !all!.length ? <Empty icon={Food} title={t('Add your first item')}>{t('A name, a price and a photo are enough.')}</Empty> : !list.length ? <Empty icon={SearchX} title={t('No matches')} /> : parts.map((p) => <View key={p} style={{ gap: 8 }}>{parts.length > 1 && <T s="lead" color={C.bronze}>{p}</T>}{list.filter((i) => i.categoryName === p).map((i) => <Row key={i.id} i={i} />)}</View>)}
   </Screen>;
 }
 function Row({ i }: { i: Dish }) {
   const t = useT(), nav = useGo(), save = useAction((inStock: boolean) => api.patch(`/owner/items/${i.id}`, { inStock })), on = save.isPending ? !!save.variables : i.inStock;
-  return <Card style={[row, { padding: 12, gap: 8 }]}><Tap accessibilityRole="button" accessibilityLabel={`${i.name}, ${inr(i.price)}`} onPress={() => nav.navigate('Dish', { id: i.id })} style={[row, { flex: 1, gap: 12 }]}><View style={{ opacity: on ? 1 : 0.45 }}><ItemPhoto src={i.photoUrl} /></View><View style={{ flex: 1, gap: 2 }}><T s="lead" w="semi" numberOfLines={2} color={on ? C.ink : C.faint}>{i.name}</T><T w="semi" color={C.sage}>{`${inr(i.price)} / ${t(i.unit)}`}</T></View><ChevronRight size={20} color={C.soft} /></Tap>
+  return <Card style={[row, { padding: 12, gap: 8 }]}><Tap accessibilityRole="button" accessibilityLabel={`${i.name}, ${inr(i.price)}`} onPress={() => nav.navigate('Dish', { id: i.id })} style={[row, { flex: 1, gap: 12 }]}><View style={{ opacity: on ? 1 : 0.45 }}><ItemPhoto src={i.photoUrl} /></View><View style={{ flex: 1, gap: 2 }}><T s="lead" numberOfLines={2} color={on ? C.ink : C.faint}>{i.name}</T><T w="semi" color={C.sage}>{`${inr(i.price)} / ${t(i.unit)}`}</T></View><ChevronRight size={20} color={C.soft} /></Tap>
     <View style={{ alignItems: 'center', width: 74 }}><Switch accessibilityLabel={`${i.name}: ${t('In stock')}`} value={on} disabled={save.isPending} onValueChange={(v) => save.mutate(v)} trackColor={{ true: C.sage, false: C.strong }} thumbColor={C.white} /><T s="tiny" w="semi" color={on ? C.soft : C.bad} fit>{t(on ? 'Available' : 'Sold out')}</T></View></Card>;
 }
 
@@ -51,7 +51,7 @@ function DishForm({ i, group, food, categoryId, last }: { i?: Dish; group?: Stal
   return <Screen key={round} head={<Head title={t(i ? 'Change item' : 'Add item')} />} footer={<View style={{ flexDirection: 'row', gap: 8 }}>{!i && <Button kind="line" busy={f.busy && again} disabled={f.busy} style={{ flex: 1 }} onPress={() => send(true)}>{t('Save, add next')}</Button>}<Button busy={f.busy && !again} disabled={f.busy} style={{ flex: 1 }} onPress={() => send(false)}>{t('Save')}</Button></View>}>
     <Card style={{ gap: 18 }}><PhotoPick value={f.v.photoUrl} onChange={f.put('photoUrl')} />
       <Input name="Name of the item" need placeholder={t(food ? 'Such as Chicken biryani' : 'Such as Tomatoes')} maxLength={120} value={f.v.name} onChangeText={f.put('name')} error={f.errors.name} />
-      <Input name="Price" need before="₹" keyboardType="decimal-pad" maxLength={8} value={f.v.price} onChangeText={(x) => f.put('price')(x.replace(/[^\d.]/g, ''))} error={f.errors.price} style={{ fontSize: 20 }} />
+      <Input name="Price" need before="₹" keyboardType="decimal-pad" maxLength={8} value={f.v.price} onChangeText={(x) => f.put('price')(x.replace(/[^\d.]/g, ''))} error={f.errors.price} style={{ fontSize: SIZE.title[0] }} />
       <Field name="This price is for one"><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 9 }}>{units.map((u) => <Chip key={u} on={u === f.v.unit} onPress={() => { f.put('unit')(u); if (!steps(u).includes(f.v.step)) f.put('step')(1); }}>{t(u)}</Chip>)}</View></Field>
       {['kg', 'litre'].includes(f.v.unit) && <Field name="Customers can buy in steps of"><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 9 }}>{[...new Set([...steps(f.v.unit), f.v.step])].sort((a, b) => a - b).map((n) => <Chip key={n} on={n === f.v.step} onPress={() => f.put('step')(n)}>{qty(n, f.v.unit, t)}</Chip>)}</View></Field>}
       {!!group?.parts.length && <Field name="Part of the menu"><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 9 }}>{[...group.parts, { id: categoryId, name: t('Other') }].map((p) => <Chip key={p.id} on={p.id === f.v.categoryId} onPress={() => f.put('categoryId')(p.id)}>{p.name}</Chip>)}</View></Field>}

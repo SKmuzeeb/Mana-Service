@@ -1,15 +1,16 @@
 // Banners and campaigns from Admin. They glide past slowly by themselves, and a finger can move them too.
 import { useIsFocused } from '@react-navigation/native';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Easing, Image, PanResponder, View } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, Image, type ImageSourcePropType, PanResponder, View } from 'react-native';
 import { pic } from '../lib/api';
 import { date, inr } from '../lib/format';
 import { useT } from '../lib/i18n';
 import type { Promotion } from '../lib/types';
 import { useWeb } from '../shared/web';
-import { T } from './kit';
-import { Shade } from './slides';
-import { C, lift, R } from './theme';
+import { ArrowRight } from './icons';
+import { Deep, T } from './kit';
+import { pictures } from './pictures';
+import { C, lift, R, row } from './theme';
 import { Tap } from './motion';
 
 const STAY = 4600, GLIDE = 1300, GAP = 12;
@@ -34,14 +35,22 @@ export function Banners({ list, width, onOpen }: { list: Promotion[]; width: num
   }), [many, step, width, x]);
   if (!n) return null;
   const all = many ? [...items, ...items, ...items] : items, now = ((at % n) + n) % n;
-  return <View style={{ gap: 12 }}><View {...drag.panHandlers} style={{ overflow: 'visible' }}><Animated.View style={{ flexDirection: 'row', gap: GAP, paddingLeft: 16, transform: [{ translateX: x }] }}>{all.map((p, i) => <Banner key={i} p={p} width={width} tone={i % n} hidden={many && i !== at} onPress={() => (p.linkUrl ? web(p.name, p.linkUrl) : onOpen(p))} />)}</Animated.View></View>
+  return <View style={{ gap: 12 }}><View {...drag.panHandlers} style={{ overflow: 'visible' }}><Animated.View style={{ flexDirection: 'row', gap: GAP, paddingLeft: 16, transform: [{ translateX: x }] }}>{all.map((p, i) => <Banner key={i} p={p} width={width} hidden={many && i !== at} onPress={() => (p.linkUrl ? web(p.name, p.linkUrl) : onOpen(p))} />)}</Animated.View></View>
     {many && <View accessible={false} style={{ flexDirection: 'row', justifyContent: 'center', gap: 6 }}>{items.map((p, i) => <View key={p.id} style={{ width: i === now ? 22 : 6, height: 6, borderRadius: 3, backgroundColor: i === now ? C.sage : C.strong }} />)}</View>}</View>;
 }
-function Banner({ p, width, tone, hidden, onPress }: { p: Promotion; width: number; tone: number; hidden: boolean; onPress: () => void }) {
-  const t = useT(), uri = pic(p.bannerUrl), own = p.type === 'banner', light = !uri && tone % 2 === 1, ink = light ? C.goldInk : C.white;
-  return <Tap accessibilityRole="button" accessibilityLabel={p.name} accessibilityElementsHidden={hidden} importantForAccessibility={hidden ? 'no-hide-descendants' : 'yes'} onPress={onPress} style={[{ width, height: Math.round(width / 2), borderRadius: R.l, overflow: 'hidden', backgroundColor: light ? C.gold : C.sage }, lift]}>
-    {uri ? <Image source={{ uri }} resizeMode="cover" resizeMethod="resize" style={{ position: 'absolute', width: '100%', height: '100%' }} /> : [180, 290].map((s) => <View key={s} style={{ position: 'absolute', right: -s / 3, top: -s / 2.5, width: s, height: s, borderRadius: s / 2, borderWidth: 1, borderColor: light ? 'rgba(133,82,52,0.28)' : 'rgba(230,189,118,0.35)' }} />)}
-    {!own && <>{!!uri && <Shade start={0.2} to={0.94} />}<View style={{ flex: 1, padding: 16, justifyContent: 'space-between' }}>{p.discountValue != null ? <View style={{ alignSelf: 'flex-start', backgroundColor: light ? C.bronze : C.gold, borderRadius: R.pill, paddingHorizontal: 11, paddingVertical: 5 }}><T s="small" w="semi" color={light ? C.white : C.goldInk}>{t('Save {amount}', { amount: p.discountType === 'percent' ? `${p.discountValue}%` : inr(p.discountValue) })}</T></View> : <View />}
-      <View style={{ gap: 2 }}><T s="title" w="bold" color={ink} numberOfLines={2}>{p.name}</T><T s="small" color={light ? C.goldInk : C.onDeep} numberOfLines={2}>{[p.minOrder > 0 ? t('On bookings of {amount} or more', { amount: inr(p.minOrder) }) : p.description, t('Until {date}', { date: date(p.endsAt) })].filter(Boolean).join(' · ')}</T></View></View></>}
-    {!!p.linkUrl && <View style={{ position: 'absolute', right: 10, top: 10, backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: R.pill, paddingHorizontal: 8, paddingVertical: 3 }}><T s="tiny" w="semi" color={C.white}>{t('Ad')}</T></View>}</Tap>;
+function Banner({ p, width, hidden, onPress }: { p: Promotion; width: number; hidden: boolean; onPress: () => void }) {
+  const uri = pic(p.bannerUrl), own = p.type === 'banner';
+  return <Tap accessibilityRole="button" accessibilityLabel={own ? p.name : undefined} accessibilityElementsHidden={hidden} importantForAccessibility={hidden ? 'no-hide-descendants' : 'yes'} onPress={onPress} style={[{ width, height: Math.round(width * 0.52), borderRadius: R.xl, overflow: 'hidden', backgroundColor: C.deepEnd }, lift]}>
+    {own ? !!uri && <Image source={{ uri }} resizeMode="cover" resizeMethod="resize" style={{ position: 'absolute', width: '100%', height: '100%' }} /> : <Offer p={p} photo={uri ? { uri } : pictures.help} width={width} />}
+    {!!p.linkUrl && <Ad />}</Tap>;
+}
+const Ad = () => { const t = useT(); return <View style={{ position: 'absolute', right: 10, top: 10, backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: R.pill, paddingHorizontal: 8, paddingVertical: 3 }}><T s="tiny" w="semi" color={C.white}>{t('Ad')}</T></View>; };
+/** An offer: how much they save is the largest thing on the page, then the button. The photo only keeps it company. */
+function Offer({ p, photo, width }: { p: Promotion; photo: ImageSourcePropType; width: number }) {
+  const t = useT(), side = Math.round(width * 0.37), save = p.discountValue == null ? null : t('{amount} off', { amount: p.discountType === 'percent' ? `${p.discountValue}%` : inr(p.discountValue) });
+  return <Deep style={{ flex: 1, flexDirection: 'row' }}>
+    <View style={{ flex: 1, paddingLeft: 18, paddingVertical: 14, justifyContent: 'space-between' }}>
+      <View><T s="lead" color={C.white} numberOfLines={save ? 1 : 2}>{p.name}</T>{save && <T s="amount" color={C.mango} fit>{save}</T>}<T s="small" color={C.white} numberOfLines={2}>{[p.minOrder > 0 ? t('On bookings of {amount} or more', { amount: inr(p.minOrder) }) : p.description, t('Until {date}', { date: date(p.endsAt) })].filter(Boolean).join(' · ')}</T></View>
+      <View style={[row, { alignSelf: 'flex-start', gap: 6, backgroundColor: C.mango, borderRadius: R.pill, paddingHorizontal: 16, minHeight: 38 }]}><T s="body" w="semi" color={C.mangoInk}>{t('Book now')}</T><ArrowRight size={17} color={C.mangoInk} /></View></View>
+    <View style={{ width: side, marginLeft: 8, marginTop: 14, borderTopLeftRadius: side / 2, overflow: 'hidden' }}><Image source={photo} fadeDuration={0} resizeMode="cover" style={{ width: '100%', height: '100%' }} /></View></Deep>;
 }

@@ -20,7 +20,7 @@ function Big({ photo, onClose, onRemove }: { photo: WorkPhoto; onClose: () => vo
   const t = useT(), i = useSafeAreaInsets();
   return <Modal visible transparent statusBarTranslucent navigationBarTranslucent animationType="fade" onRequestClose={onClose}><Pressable accessibilityLabel={t('Close')} onPress={onClose} style={{ flex: 1, backgroundColor: 'rgba(4, 20, 26, 0.96)', justifyContent: 'center' }}>
     <Appear rise={24}><Image source={{ uri: pic(photo.url)! }} resizeMode="contain" style={{ width: '100%', height: '100%' }} /></Appear></Pressable>
-    <View style={[row, { position: 'absolute', top: i.top + 10, left: 16, right: 16, justifyContent: 'space-between' }]}><T s="title" w="bold" color={C.white}>{t(NAME[photo.stage])}</T><IconButton icon={X} label={t('Close')} bg="rgba(255,255,255,0.16)" color={C.white} onPress={onClose} /></View>
+    <View style={[row, { position: 'absolute', top: i.top + 10, left: 16, right: 16, justifyContent: 'space-between' }]}><T s="title" color={C.white}>{t(NAME[photo.stage])}</T><IconButton icon={X} label={t('Close')} bg="rgba(255,255,255,0.16)" color={C.white} onPress={onClose} /></View>
     {onRemove && <View style={{ position: 'absolute', bottom: i.bottom + 20, left: 16, right: 16 }}><Button kind="bad" onPress={onRemove}>{t('Remove photo')}</Button></View>}
   </Modal>;
 }

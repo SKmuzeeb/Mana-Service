@@ -47,7 +47,7 @@ for (const type of ['customer', 'provider'] as const) {
     const w = new Where();
     const lang = w.param(await requestLanguage(req));
     w.add(`b.${own} = ? AND ${lang}::text IS NOT NULL`, user!.profileId).when(q.status?.length, 'b.status = ANY(?)', q.status);
-    const [data, total] = await Promise.all([rows(`SELECT ${card(lang, type)} FROM bookings b ${w.sql} ORDER BY ${q.sort === 'soonest' ? 'b.scheduled_date, b.start_time' : 'coalesce(b.completed_at, b.scheduled_date + b.start_time) DESC'}, b.id ${limit(q)}`, w.values), one(`SELECT count(*) n FROM bookings b ${w.sql}`, w.values)]);
+    const [data, total] = await Promise.all([rows(`SELECT ${card(lang, type)} FROM bookings b ${w.sql} ORDER BY ${q.sort === 'soonest' ? 'b.scheduled_date, b.start_time' : 'b.scheduled_date DESC, b.start_time DESC'}, b.id ${limit(q)}`, w.values), one(`SELECT count(*) n FROM bookings b ${w.sql}`, w.values)]);
     return new Page(data, q, total!.n);
   });
   // The other party's phone number appears only while the job is open.

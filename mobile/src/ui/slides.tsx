@@ -44,7 +44,7 @@ export function Slides({ items, height, style, big, pad = 16, bottom = 16, child
     {items.map((x, i) => <Picture key={i} src={x.src} on={i === n} still={still} flip={i % 2 === 1} />)}
     <Shade start={big ? 0.38 : 0.2} to={big ? 1 : 0.94} />{children}
     <View style={{ position: 'absolute', left: pad, right: pad, bottom, gap: big ? 16 : 10 }}>
-      <Rise id={n} still={still}><View accessible accessibilityLiveRegion="none"><T s={big ? 'huge' : 'title'} w="bold" color={C.white} accessibilityRole="header">{one.title}</T><T s={big ? 'lead' : 'small'} color={C.onDeep} style={{ marginTop: big ? 6 : 2 }}>{one.text}</T></View></Rise>
+      <Rise id={n} still={still}><View accessible accessibilityLiveRegion="none"><T s={big ? 'huge' : 'title'} color={C.white} accessibilityRole="header">{one.title}</T><T s={big ? 'body' : 'small'} color={C.onDeep} style={{ marginTop: big ? 6 : 2 }}>{one.text}</T></View></Rise>
       <View style={{ flexDirection: 'row', gap: 6 }}>{items.map((_, i) => <Bar key={i} state={i < n ? 'past' : i === n ? 'now' : 'next'} still={still} />)}</View>
     </View>
   </View>;

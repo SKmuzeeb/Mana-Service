@@ -6,7 +6,7 @@ const css = `
 #splash.gone{opacity:0;pointer-events:none}
 .brand-loader{justify-items:center;text-align:center}
 .brand-loader svg{display:block;width:min(222px,60vw);height:auto;overflow:visible}
-.brand-loader p{margin:22px 0 0;padding:0 20px;font:500 17px/1.6 'Plus Jakarta Sans Variable','Anek Telugu Variable','Anek Devanagari Variable',system-ui,sans-serif;color:#2f7a5a}
+.brand-loader p{margin:22px 0 0;padding:0 20px;font:500 17px/1.6 'Inter Variable','Anek Telugu Variable','Anek Devanagari Variable',system-ui,sans-serif;color:#2f7a5a}
 .brand-loader i{position:relative;overflow:hidden;width:132px;height:3px;margin-top:20px;border-radius:3px;background:#d3e3d9}
 .brand-loader i::after{content:'';position:absolute;inset:0;width:45%;border-radius:3px;background:#ff9f1c;animation:brand-bar 1.2s ease-in-out infinite}
 .brand-loader .logo-cone{animation:brand-on .5s linear both,brand-light 1.6s .6s ease-in-out infinite}

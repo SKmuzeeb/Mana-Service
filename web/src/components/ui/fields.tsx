@@ -23,8 +23,8 @@ export function NumberInput({ value, onChange, prefix, suffix, className, ...p }
 export function SearchInput({ value, onChange, placeholder, className }: { value: string; onChange: (v: string) => void; placeholder: string; className?: string }) {
   const t = useT();
   return <div className={cn('relative', className)}>
-    <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
-    <Input type="search" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} aria-label={placeholder} className="px-9 [&::-webkit-search-cancel-button]:hidden" />
+    <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-brand" />
+    <Input type="search" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} aria-label={placeholder} className="border-brand px-9 placeholder:text-muted [&::-webkit-search-cancel-button]:hidden" />
     {value && <button type="button" onClick={() => onChange('')} aria-label={t('Clear')} className="absolute right-2 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded text-muted hover:text-ink"><X className="size-3.5" /></button>}
   </div>;
 }

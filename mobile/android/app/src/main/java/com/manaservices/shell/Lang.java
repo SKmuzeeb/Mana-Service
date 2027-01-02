@@ -22,9 +22,9 @@ final class Lang {
     static void fonts(View v) {
         if (v instanceof ViewGroup g) { for (int i = 0; i < g.getChildCount(); i++) fonts(g.getChildAt(i)); return; }
         if (!(v instanceof TextView t)) return;
-        String l = chosen(v.getContext()), family = "te".equals(l) ? "AnekTelugu" : "hi".equals(l) ? "AnekHindi" : "Jakarta";
+        String l = chosen(v.getContext()), family = "te".equals(l) ? "AnekTelugu" : "hi".equals(l) ? "AnekHindi" : "Inter";
         boolean bold = t.getTypeface() != null && t.getTypeface().isBold();
-        try { t.setTypeface(Typeface.createFromAsset(v.getContext().getAssets(), "fonts/" + family + (bold ? "-Bold.ttf" : "-Medium.ttf"))); }
+        try { t.setTypeface(Typeface.createFromAsset(v.getContext().getAssets(), "fonts/" + family + (bold ? "-Bold.ttf" : "-Regular.ttf"))); }
         catch (RuntimeException e) { Log.w("Lang", "A font is missing", e); }
     }
 }

@@ -1,6 +1,7 @@
-A calm new look for the whole app, with a new logo.
-- Coming and past bookings are on one page
-- Bills and other pages open inside the app
-- Providers can add photos of their work
-- If a job is not done well, ask for a free redo
+Easier to read and easier to use.
+- Bigger and darker texts
+- A clear search bar
+- Offers are shown at the top of Home
+- Your start code is easy to see
+- Job history is in the right order
 - Many small fixes

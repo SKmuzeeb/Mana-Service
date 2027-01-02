@@ -61,7 +61,7 @@ function Bar({ state, navigation, tabs = TABS }: BottomTabBarProps & { tabs?: ty
 /** The chosen one is filled and stands on a soft pill that grows from its middle. */
 function BarItem({ icon: I, name, on, onPress }: { icon: Icon; name: string; on: boolean; onPress: () => void }) {
   const at = useGlide(on, 240);
-  return <Tap depth={0.92} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={onPress} style={{ flex: 1, alignItems: 'center', gap: 2, paddingVertical: 4, marginHorizontal: 2 }}><View style={{ width: 60, height: 32, alignItems: 'center', justifyContent: 'center' }}><Animated.View style={{ position: 'absolute', width: 60, height: 32, borderRadius: R.m, backgroundColor: C.tint, opacity: at, transform: [{ scaleX: at.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }) }] }} /><I size={25} on={on} color={on ? C.sage : C.soft} /></View><T s="tiny" w={on ? 'bold' : 'semi'} color={on ? C.sage : C.soft} fit>{name}</T></Tap>;
+  return <Tap depth={0.92} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={onPress} style={{ flex: 1, alignItems: 'center', gap: 2, paddingVertical: 4, marginHorizontal: 2 }}><View style={{ width: 60, height: 32, alignItems: 'center', justifyContent: 'center' }}><Animated.View style={{ position: 'absolute', width: 60, height: 32, borderRadius: R.m, backgroundColor: C.tint, opacity: at, transform: [{ scaleX: at.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }) }] }} /><I size={25} on={on} color={on ? C.sage : C.soft} /></View><T s="tiny" w="semi" color={on ? C.sage : C.soft} fit>{name}</T></Tap>;
 }
 const Explore = () => <Services tab />;
 const bar = (p: BottomTabBarProps) => (isProvider ? <WorkBar {...p} /> : <Bar {...p} />);
@@ -104,7 +104,7 @@ class Guard extends Component<{ children: ReactNode }, { broken: boolean; n: num
   componentDidCatch(e: Error) { phone.drawn(); report(e, 'page'); console.error(e); }
   render() { return this.state.broken ? <Broken again={() => { cache.clear(); this.setState((s) => ({ broken: false, n: s.n + 1 })); }} /> : <View key={this.state.n} style={{ flex: 1 }}>{this.props.children}</View>; }
 }
-const Broken = ({ again }: { again: () => void }) => { const t = useT(); return <View style={{ flex: 1, backgroundColor: C.bg, justifyContent: 'center', padding: 28, gap: 14 }}><View style={{ alignSelf: 'center' }}><Dot icon={CircleAlert} size={76} tone="amber" /></View><T s="title" w="bold" center>{t('Something went wrong')}</T><T center color={C.soft}>{t('Your bookings are safe. Tap below to continue.')}</T><Button onPress={again}>{t('Continue')}</Button></View>; };
+const Broken = ({ again }: { again: () => void }) => { const t = useT(); return <View style={{ flex: 1, backgroundColor: C.bg, justifyContent: 'center', padding: 28, gap: 14 }}><View style={{ alignSelf: 'center' }}><Dot icon={CircleAlert} size={76} tone="amber" /></View><T s="title" center>{t('Something went wrong')}</T><T center color={C.soft}>{t('Your bookings are safe. Tap below to continue.')}</T><Button onPress={again}>{t('Continue')}</Button></View>; };
 
 export default function App() {
   useEffect(() => { const s = AppState.addEventListener('change', (x) => focusManager.setFocused(x === 'active')); return () => s.remove(); }, []);

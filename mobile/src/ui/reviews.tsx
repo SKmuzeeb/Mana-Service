@@ -10,7 +10,7 @@ import { Tap } from './motion';
 
 export interface Said { id?: string; rating: number; comment: string; adminResponse: string | null; createdAt: string; customerName: string; serviceName?: string }
 const STAY = 4500;
-const Top = ({ r }: { r: Said }) => { const t = useT(); return <View style={[row, { gap: 12 }]}><Avatar name={r.customerName} size={40} /><View style={{ flex: 1 }}><T s="lead" w="semi" numberOfLines={1}>{r.customerName}</T><T s="small" color={C.soft} numberOfLines={1}>{[r.serviceName, ago(r.createdAt, t)].filter(Boolean).join(' • ')}</T></View><Stars value={r.rating} size={16} /></View>; };
+const Top = ({ r }: { r: Said }) => { const t = useT(); return <View style={[row, { gap: 12 }]}><Avatar name={r.customerName} size={40} /><View style={{ flex: 1 }}><T s="lead" numberOfLines={1}>{r.customerName}</T><T s="small" color={C.soft} numberOfLines={1}>{[r.serviceName, ago(r.createdAt, t)].filter(Boolean).join(' • ')}</T></View><Stars value={r.rating} size={16} /></View>; };
 /** One review at a time. It moves on by itself until somebody touches it, and can be swiped. */
 export function ReviewCard({ title, list, count, onAll }: { title: string; list: Said[]; count: number; onAll: () => void }) {
   const t = useT(), [width, setWidth] = useState(0), [at, setAt] = useState(0), [still, setStill] = useState(false), box = useRef<FlatList<Said>>(null), n = Math.min(list.length, 10), now = Math.min(at, n - 1);

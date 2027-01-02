@@ -22,5 +22,5 @@ export function Toaster() {
   if (!note) return null;
   const I = note.tone === 'good' ? CircleCheck : CircleAlert;
   return <View pointerEvents="none" style={{ position: 'absolute', top: top + 10, left: 16, right: 16 }}><Animated.View accessibilityLiveRegion="polite" style={[row, lift, { gap: 12, backgroundColor: note.tone === 'good' ? C.gold : C.bad, borderRadius: R.m, padding: 16, opacity: at, transform: [{ translateY: at.interpolate({ inputRange: [0, 1], outputRange: [-30, 0] }) }] }]}>
-    <I size={26} color={note.tone === 'good' ? C.goldInk : C.white} /><T w="medium" color={note.tone === 'good' ? C.goldInk : C.white} style={{ flex: 1 }}>{t(note.text)}</T></Animated.View></View>;
+    <I size={26} color={note.tone === 'good' ? C.goldInk : C.white} /><T w="semi" color={note.tone === 'good' ? C.goldInk : C.white} style={{ flex: 1 }}>{t(note.text)}</T></Animated.View></View>;
 }
